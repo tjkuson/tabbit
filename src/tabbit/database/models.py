@@ -1,3 +1,7 @@
+# SQLAlchemy's ORM constructors return Any-parameterized types, which
+# are assignable to Mapped[T] but not subtypes of it.
+# ty: ignore[unsound-assignment]
+
 """Database models.
 
 This model contains the SQLAlchemy ORM models that represent the

@@ -38,22 +38,6 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           exit "$exit_code"
 
-  mypy:
-    name: mypy
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Checkout the repository
-        uses: actions/checkout@v7
-      - name: Install the latest version of uv
-        uses: astral-sh/setup-uv@v10.4.2
-      - name: Sync environment
-        run: |
-          uv sync --locked
-      - name: Check types
-        run: |
-          uv run --locked mypy src tests
-
   test:
     name: test
     runs-on: ubuntu-latest

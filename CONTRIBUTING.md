@@ -17,7 +17,6 @@ When sending a patch, ensure code passes checks and the test suite.
 
 ```shell
 uv run pytest
-uv run mypy src tests
 pre-commit run --all-files
 ```
 
@@ -54,8 +53,8 @@ uv run coverage report
 
 ### Typing
 
-All code must be type-annotated and type-checked with `mypy`. Avoid using
-`# type: ignore`, `typing.Any`, or `typing.cast` unless due to a bug with the
+All code must be type-annotated and type-checked with `ty`. Avoid using
+`# ty: ignore`, `typing.Any`, or `typing.cast` unless due to a bug with the
 type-checker or an unavoidable limitation of Python's type system.
 
 ## Project structure
