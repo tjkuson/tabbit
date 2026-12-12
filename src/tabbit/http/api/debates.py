@@ -4,17 +4,16 @@ from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
-from fastapi import Depends
 from fastapi import Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
+from pydantic import MISSING
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database.operations import debate as crud
 from tabbit.database.schemas.debate import ListDebatesQuery as DBListDebatesQuery
-from tabbit.database.session import session_manager
+from tabbit.database.session import SessionDep
 from tabbit.http.api.constraint_messages import get_constraint_violation_message
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
@@ -24,6 +23,7 @@ from tabbit.http.api.schemas.debate import DebateCreate
 from tabbit.http.api.schemas.debate import DebateID
 from tabbit.http.api.schemas.debate import DebatePatch
 from tabbit.http.api.schemas.debate import ListDebatesQuery
+from tabbit.sentinel import Unset
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +40,7 @@ debates_router: Final = APIRouter(
 )
 async def create_debate(
     debate: DebateCreate,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Create a debate.
 
@@ -66,7 +66,7 @@ async def create_debate(
 )
 async def get_debate(
     debate_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Get a debate using its ID.
 
@@ -93,7 +93,7 @@ async def get_debate(
 )
 async def delete_debate(
     debate_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> Response:
     """Delete an existing debate.
 
@@ -120,14 +120,17 @@ async def delete_debate(
 async def patch_debate(
     debate_id: int,
     debate_patch: DebatePatch,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Patch an existing debate.
 
     Returns the updated debate.
     """
+    round_id = Unset if debate_patch.round_id is MISSING else debate_patch.round_id
     db_debate = await crud.patch_debate(
-        session, debate_id, round_id=debate_patch.round_id
+        session,
+        debate_id,
+        round_id=round_id,
     )
 
     if db_debate is None:
@@ -154,7 +157,7 @@ async def patch_debate(
 )
 async def list_debates(
     query: Annotated[ListDebatesQuery, Query()],
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """List debates with optional filtering and pagination.
 

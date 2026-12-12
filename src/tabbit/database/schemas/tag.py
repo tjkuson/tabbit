@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 
 from tabbit.sentinel import Unset
-from tabbit.sentinel import UnsetT
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,7 +26,7 @@ class Tag:
 class TagPatch:
     """Schema for partially updating a tag."""
 
-    name: str | UnsetT = Unset
+    name: str | Unset = Unset
 
 
 @dataclass(frozen=True, slots=True)

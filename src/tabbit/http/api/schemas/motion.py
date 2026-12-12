@@ -1,3 +1,4 @@
+from pydantic import MISSING
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
@@ -37,13 +38,13 @@ class Motion(MotionBase, MotionID):
 
 
 class MotionPatch(BaseModel):
-    text: str | None = Field(
-        default=None,
+    text: str | MISSING = Field(
+        default=MISSING,
         description="The updated motion text; not updated if unset.",
         examples=["This House would legalise all drugs."],
     )
-    infoslide: str | None = Field(
-        default=None,
+    infoslide: str | MISSING | None = Field(
+        default=MISSING,
         description="The updated infoslide; not updated if unset.",
         examples=["Updated infoslide text."],
     )

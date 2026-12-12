@@ -1,9 +1,11 @@
 import sqlite3
 from collections.abc import AsyncGenerator
-from typing import Final
+from contextlib import asynccontextmanager
+from typing import Annotated
 from typing import Self
 from typing import final
 
+from fastapi import Depends
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -72,9 +74,35 @@ class SessionManager:
         database_url = str(settings.database_url)
         return cls(database_url)
 
+    @asynccontextmanager
     async def session(self) -> AsyncGenerator[AsyncSession]:
+        """Yield an async database session."""
         async with self.sessionmaker() as session:
             yield session
 
+    async def close(self) -> None:
+        """Dispose of the underlying database engine."""
+        await self.engine.dispose()
 
-session_manager: Final = SessionManager.from_settings(settings)
+
+async def get_session_manager() -> AsyncGenerator[SessionManager]:
+    """Create and manage the database session manager for the app lifespan."""
+    manager = SessionManager.from_settings(settings)
+    try:
+        yield manager
+    finally:
+        await manager.close()
+
+
+async def get_session(
+    session_manager: Annotated[
+        SessionManager,
+        Depends(get_session_manager, scope="lifespan"),
+    ],
+) -> AsyncGenerator[AsyncSession]:
+    """Yield an async database session for the current request."""
+    async with session_manager.session() as session:
+        yield session
+
+
+type SessionDep = Annotated[AsyncSession, Depends(get_session)]

@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tabbit.database import models
 from tabbit.database.schemas.debate import Debate
 from tabbit.database.schemas.debate import ListDebatesQuery
+from tabbit.sentinel import Unset
 
 
 async def create_debate(
@@ -73,7 +74,7 @@ async def delete_debate(
 async def patch_debate(
     session: AsyncSession,
     debate_id: int,
-    round_id: int | None = None,
+    round_id: int | Unset = Unset,
 ) -> Debate | None:
     """Patch a debate.
 
@@ -89,7 +90,7 @@ async def patch_debate(
     if debate_model is None:
         return None
 
-    if round_id is not None:
+    if round_id is not Unset:
         debate_model.round_id = round_id
     await session.commit()
     return Debate(

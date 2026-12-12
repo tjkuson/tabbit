@@ -1,3 +1,4 @@
+from pydantic import MISSING
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
@@ -28,8 +29,8 @@ class Debate(DebateBase, DebateID):
 
 
 class DebatePatch(BaseModel):
-    round_id: int | None = Field(
-        default=None,
+    round_id: int | MISSING = Field(
+        default=MISSING,
         description="The updated round ID; not updated if unset.",
         examples=[42],
     )

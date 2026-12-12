@@ -1,3 +1,4 @@
+from pydantic import MISSING
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
@@ -32,8 +33,8 @@ class Speaker(SpeakerBase, SpeakerID):
 
 
 class SpeakerPatch(BaseModel):
-    name: str | None = Field(
-        default=None,
+    name: str | MISSING = Field(
+        default=MISSING,
         description="The updated full name of the speaker; not updated if unset.",
         examples=["Jane Doe"],
     )

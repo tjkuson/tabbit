@@ -6,13 +6,11 @@ from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
-from fastapi import Depends
 from fastapi import Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database.operations import ballot_team_score as crud
 from tabbit.database.schemas.ballot_team_score import (
@@ -21,7 +19,7 @@ from tabbit.database.schemas.ballot_team_score import (
 from tabbit.database.schemas.ballot_team_score import (
     ListBallotTeamScoreQuery as DBListBallotTeamScoreQuery,
 )
-from tabbit.database.session import session_manager
+from tabbit.database.session import SessionDep
 from tabbit.http.api.constraint_messages import get_constraint_violation_message
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
@@ -46,7 +44,7 @@ ballot_team_score_router: Final = APIRouter(
 )
 async def create_ballot_team_score(
     ballot_team_score: BallotTeamScoreCreate,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Create ballot team score.
 
@@ -78,7 +76,7 @@ async def create_ballot_team_score(
 )
 async def get_ballot_team_score(
     ballot_team_score_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Get ballot team score using its ID.
 
@@ -113,7 +111,7 @@ async def get_ballot_team_score(
 )
 async def delete_ballot_team_score(
     ballot_team_score_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> Response:
     """Delete existing ballot team score.
 
@@ -146,7 +144,7 @@ async def delete_ballot_team_score(
 )
 async def list_ballot_team_score(
     query: Annotated[ListBallotTeamScoreQuery, Query()],
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """List ballot team scores with optional filtering and pagination.
 

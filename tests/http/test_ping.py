@@ -1,11 +1,13 @@
 import http
 
-import httpx
 import pytest
+
+from tabbit.testing import http_client
 
 
 @pytest.mark.asyncio
-async def test_ping(client: httpx.AsyncClient) -> None:
-    response = await client.get("/ping")
-    assert response.status_code == http.HTTPStatus.OK
-    assert response.json() == "ready"
+async def test_ping() -> None:
+    async with http_client() as client:
+        response = await client.get("/ping")
+        assert response.status_code == http.HTTPStatus.OK
+        assert response.json() == "ready"

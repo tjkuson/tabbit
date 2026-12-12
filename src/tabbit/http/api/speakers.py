@@ -4,18 +4,17 @@ from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
-from fastapi import Depends
 from fastapi import Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
+from pydantic import MISSING
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database.operations import speaker as crud
 from tabbit.database.schemas.speaker import ListSpeakersQuery as DBListSpeakersQuery
 from tabbit.database.schemas.speaker import SpeakerCreate as DBSpeakerCreate
-from tabbit.database.session import session_manager
+from tabbit.database.session import SessionDep
 from tabbit.http.api.constraint_messages import get_constraint_violation_message
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
@@ -25,6 +24,7 @@ from tabbit.http.api.schemas.speaker import Speaker
 from tabbit.http.api.schemas.speaker import SpeakerCreate
 from tabbit.http.api.schemas.speaker import SpeakerID
 from tabbit.http.api.schemas.speaker import SpeakerPatch
+from tabbit.sentinel import Unset
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +41,7 @@ speakers_router: Final = APIRouter(
 )
 async def create_speaker(
     speaker: SpeakerCreate,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Create a speaker.
 
@@ -68,7 +68,7 @@ async def create_speaker(
 )
 async def get_speaker(
     speaker_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Get a speaker using its ID.
 
@@ -95,7 +95,7 @@ async def get_speaker(
 )
 async def delete_speaker(
     speaker_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> Response:
     """Delete an existing speaker.
 
@@ -122,13 +122,14 @@ async def delete_speaker(
 async def patch_speaker(
     speaker_id: int,
     speaker_patch: SpeakerPatch,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Patch an existing speaker.
 
     Returns the updated speaker.
     """
-    db_speaker = await crud.patch_speaker(session, speaker_id, name=speaker_patch.name)
+    name = Unset if speaker_patch.name is MISSING else speaker_patch.name
+    db_speaker = await crud.patch_speaker(session, speaker_id, name=name)
 
     if db_speaker is None:
         logger.info(
@@ -154,7 +155,7 @@ async def patch_speaker(
 )
 async def list_speakers(
     query: Annotated[ListSpeakersQuery, Query()],
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """List speakers with optional filtering and pagination.
 

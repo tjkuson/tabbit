@@ -4,7 +4,6 @@ from dataclasses import dataclass
 
 from tabbit.database.enums import RoundStatus
 from tabbit.sentinel import Unset
-from tabbit.sentinel import UnsetT
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,10 +33,10 @@ class Round:
 class RoundPatch:
     """Schema for partially updating a round."""
 
-    name: str | UnsetT = Unset
-    abbreviation: str | None | UnsetT = Unset
-    sequence: int | UnsetT = Unset
-    status: RoundStatus | UnsetT = Unset
+    name: str | Unset = Unset
+    abbreviation: str | Unset | None = Unset
+    sequence: int | Unset = Unset
+    status: RoundStatus | Unset = Unset
 
 
 @dataclass(frozen=True, slots=True)

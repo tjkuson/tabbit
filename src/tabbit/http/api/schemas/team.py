@@ -1,3 +1,4 @@
+from pydantic import MISSING
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
@@ -37,13 +38,13 @@ class Team(TeamBase, TeamID):
 
 
 class TeamPatch(BaseModel):
-    name: str | None = Field(
-        default=None,
+    name: str | MISSING = Field(
+        default=MISSING,
         description="The updated full name of the team; not updated if unset.",
         examples=["Edinburgh University Debates Union A"],
     )
-    abbreviation: str | None = Field(
-        default=None,
+    abbreviation: str | MISSING | None = Field(
+        default=MISSING,
         description="The abbreviated name of the team; not updated if unset.",
         examples=["EUDU A"],
     )

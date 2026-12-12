@@ -4,18 +4,17 @@ from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
-from fastapi import Depends
 from fastapi import Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
+from pydantic import MISSING
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database.operations import judge as crud
 from tabbit.database.schemas.judge import JudgeCreate as DBJudgeCreate
 from tabbit.database.schemas.judge import ListJudgesQuery as DBListJudgesQuery
-from tabbit.database.session import session_manager
+from tabbit.database.session import SessionDep
 from tabbit.http.api.constraint_messages import get_constraint_violation_message
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
@@ -25,6 +24,7 @@ from tabbit.http.api.schemas.judge import JudgeCreate
 from tabbit.http.api.schemas.judge import JudgeID
 from tabbit.http.api.schemas.judge import JudgePatch
 from tabbit.http.api.schemas.judge import ListJudgesQuery
+from tabbit.sentinel import Unset
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +41,7 @@ judges_router: Final = APIRouter(
 )
 async def create_judge(
     judge: JudgeCreate,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Create a judge.
 
@@ -68,7 +68,7 @@ async def create_judge(
 )
 async def get_judge(
     judge_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Get a judge using its ID.
 
@@ -95,7 +95,7 @@ async def get_judge(
 )
 async def delete_judge(
     judge_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> Response:
     """Delete an existing judge.
 
@@ -122,13 +122,14 @@ async def delete_judge(
 async def patch_judge(
     judge_id: int,
     judge_patch: JudgePatch,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Patch an existing judge.
 
     Returns the updated judge.
     """
-    db_judge = await crud.patch_judge(session, judge_id, name=judge_patch.name)
+    name = Unset if judge_patch.name is MISSING else judge_patch.name
+    db_judge = await crud.patch_judge(session, judge_id, name=name)
 
     if db_judge is None:
         logger.info(
@@ -154,7 +155,7 @@ async def patch_judge(
 )
 async def list_judges(
     query: Annotated[ListJudgesQuery, Query()],
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """List judges with optional filtering and pagination.
 

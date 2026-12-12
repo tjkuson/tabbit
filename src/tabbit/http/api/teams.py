@@ -4,17 +4,15 @@ from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
-from fastapi import Depends
 from fastapi import Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database.operations import team as crud
 from tabbit.database.schemas import team as db_schemas
-from tabbit.database.session import session_manager
+from tabbit.database.session import SessionDep
 from tabbit.http.api.constraint_messages import get_constraint_violation_message
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
@@ -42,7 +40,7 @@ teams_router: Final = APIRouter(
 )
 async def create_team(
     team: TeamCreate,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Create a team.
 
@@ -69,7 +67,7 @@ async def create_team(
 )
 async def get_team(
     team_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Get a team using its ID.
 
@@ -96,7 +94,7 @@ async def get_team(
 )
 async def delete_team(
     team_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> Response:
     """Delete an existing team.
 
@@ -124,13 +122,13 @@ async def delete_team(
 async def patch_team(
     team_id: int,
     team_patch: TeamPatch,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Patch an existing team.
 
     Returns the updated team.
     """
-    patch_data = team_patch.model_dump(exclude_unset=True)
+    patch_data = team_patch.model_dump()
     db_patch = db_schemas.TeamPatch(**patch_data)
     try:
         db_team = await crud.patch_team(session, team_id, db_patch)
@@ -166,7 +164,7 @@ async def patch_team(
 )
 async def list_teams(
     query: Annotated[ListTeamsQuery, Query()],
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """List teams with optional filtering and pagination.
 

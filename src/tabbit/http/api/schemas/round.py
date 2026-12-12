@@ -1,3 +1,4 @@
+from pydantic import MISSING
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
@@ -49,23 +50,23 @@ class Round(RoundBase, RoundID):
 
 
 class RoundPatch(BaseModel):
-    name: str | None = Field(
-        default=None,
+    name: str | MISSING = Field(
+        default=MISSING,
         description="The updated full name of the round; not updated if unset.",
         examples=["Round 1"],
     )
-    abbreviation: str | None = Field(
-        default=None,
+    abbreviation: str | MISSING | None = Field(
+        default=MISSING,
         description="The abbreviated name of the round; not updated if unset.",
         examples=["R1"],
     )
-    sequence: int | None = Field(
-        default=None,
+    sequence: int | MISSING = Field(
+        default=MISSING,
         description="The updated sequence number; not updated if unset.",
         examples=[1],
     )
-    status: RoundStatus | None = Field(
-        default=None,
+    status: RoundStatus | MISSING = Field(
+        default=MISSING,
         description="The updated status; not updated if unset.",
         examples=[RoundStatus.DRAFT],
     )

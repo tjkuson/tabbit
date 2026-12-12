@@ -5,6 +5,7 @@ from tabbit.database import models
 from tabbit.database.schemas.speaker import ListSpeakersQuery
 from tabbit.database.schemas.speaker import Speaker
 from tabbit.database.schemas.speaker import SpeakerCreate
+from tabbit.sentinel import Unset
 
 
 async def create_speaker(
@@ -78,7 +79,7 @@ async def delete_speaker(
 async def patch_speaker(
     session: AsyncSession,
     speaker_id: int,
-    name: str | None = None,
+    name: str | Unset = Unset,
 ) -> Speaker | None:
     """Patch a speaker.
 
@@ -94,7 +95,7 @@ async def patch_speaker(
     if speaker_model is None:
         return None
 
-    if name is not None:
+    if name is not Unset:
         speaker_model.name = name
     await session.commit()
     return Speaker(

@@ -4,17 +4,15 @@ from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
-from fastapi import Depends
 from fastapi import Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database.operations import tournament as crud
 from tabbit.database.schemas import tournament as db_schemas
-from tabbit.database.session import session_manager
+from tabbit.database.session import SessionDep
 from tabbit.http.api.constraint_messages import get_constraint_violation_message
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
@@ -41,7 +39,7 @@ tournaments_router: Final = APIRouter(
 )
 async def create_tournament(
     tournament: TournamentCreate,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Create a tournament.
 
@@ -70,7 +68,7 @@ async def create_tournament(
 )
 async def get_tournament_by_slug(
     slug: SlugStr,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Get a tournament using its slug.
 
@@ -97,7 +95,7 @@ async def get_tournament_by_slug(
 )
 async def get_tournament(
     tournament_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Get a tournament using its ID.
 
@@ -124,7 +122,7 @@ async def get_tournament(
 )
 async def delete_tournament(
     tournament_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> Response:
     """Delete an existing tournament.
 
@@ -152,13 +150,13 @@ async def delete_tournament(
 async def patch_tournament(
     tournament_id: int,
     tournament_patch: TournamentPatch,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Patch an existing tournament.
 
     Returns the updated tournament.
     """
-    patch_data = tournament_patch.model_dump(exclude_unset=True)
+    patch_data = tournament_patch.model_dump()
     db_patch = db_schemas.TournamentPatch(**patch_data)
     try:
         db_tournament = await crud.patch_tournament(session, tournament_id, db_patch)
@@ -194,7 +192,7 @@ async def patch_tournament(
 )
 async def list_tournaments(
     query: Annotated[ListTournamentsQuery, Query()],
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """List tournaments with optional filtering and pagination.
 

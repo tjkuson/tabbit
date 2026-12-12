@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 
 from tabbit.sentinel import Unset
-from tabbit.sentinel import UnsetT
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,8 +28,8 @@ class Team:
 class TeamPatch:
     """Schema for partially updating a team."""
 
-    name: str | UnsetT = Unset
-    abbreviation: str | None | UnsetT = Unset
+    name: str | Unset = Unset
+    abbreviation: str | Unset | None = Unset
 
 
 @dataclass(frozen=True, slots=True)

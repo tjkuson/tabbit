@@ -6,13 +6,11 @@ from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
-from fastapi import Depends
 from fastapi import Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database.operations import ballot_speaker_points as crud
 from tabbit.database.schemas.ballot_speaker_points import (
@@ -21,7 +19,7 @@ from tabbit.database.schemas.ballot_speaker_points import (
 from tabbit.database.schemas.ballot_speaker_points import (
     ListBallotSpeakerPointsQuery as DBListBallotSpeakerPointsQuery,
 )
-from tabbit.database.session import session_manager
+from tabbit.database.session import SessionDep
 from tabbit.http.api.constraint_messages import get_constraint_violation_message
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
@@ -48,7 +46,7 @@ ballot_speaker_points_router: Final = APIRouter(
 )
 async def create_ballot_speaker_points(
     ballot_speaker_points: BallotSpeakerPointsCreate,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Create ballot speaker points.
 
@@ -84,7 +82,7 @@ async def create_ballot_speaker_points(
 )
 async def get_ballot_speaker_points(
     ballot_speaker_points_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Get ballot speaker points using its ID.
 
@@ -121,7 +119,7 @@ async def get_ballot_speaker_points(
 )
 async def delete_ballot_speaker_points(
     ballot_speaker_points_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> Response:
     """Delete existing ballot speaker points.
 
@@ -154,7 +152,7 @@ async def delete_ballot_speaker_points(
 )
 async def list_ballot_speaker_points(
     query: Annotated[ListBallotSpeakerPointsQuery, Query()],
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """List ballot speaker points with optional filtering and pagination.
 

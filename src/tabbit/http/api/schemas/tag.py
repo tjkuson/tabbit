@@ -1,3 +1,4 @@
+from pydantic import MISSING
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
@@ -35,8 +36,8 @@ class Tag(TagBase, TagID):
 
 
 class TagPatch(BaseModel):
-    name: str | None = Field(
-        default=None,
+    name: str | MISSING = Field(
+        default=MISSING,
         description="The updated name of the tag; not updated if unset.",
         examples=["Expert"],
     )

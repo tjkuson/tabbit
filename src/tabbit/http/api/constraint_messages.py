@@ -36,13 +36,17 @@ _UNIQUE_CONSTRAINT_PATTERNS: Final = (
         "A tournament with this slug already exists",
     ),
 )
-_UNIQUE_CONSTRAINT_MESSAGES: Final = {
-    f"UNIQUE constraint failed: {key}": value
-    for key, value in _UNIQUE_CONSTRAINT_PATTERNS
-}
-_CONSTRAINT_MESSAGES: Final = _UNIQUE_CONSTRAINT_MESSAGES | {
-    "FOREIGN KEY constraint failed": "Referenced resource does not exist",
-}
+_UNIQUE_CONSTRAINT_MESSAGES: Final = frozendict(
+    {
+        f"UNIQUE constraint failed: {key}": value
+        for key, value in _UNIQUE_CONSTRAINT_PATTERNS
+    }
+)
+_CONSTRAINT_MESSAGES: Final = _UNIQUE_CONSTRAINT_MESSAGES | frozendict(
+    {
+        "FOREIGN KEY constraint failed": "Referenced resource does not exist",
+    }
+)
 
 
 def get_constraint_violation_message(exc: IntegrityError) -> str:

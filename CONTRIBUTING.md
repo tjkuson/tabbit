@@ -46,12 +46,6 @@ Then, run the tests via `coverage` by running
 uv run coverage run -m pytest -n logical
 ```
 
-Combine the per-process coverage data by running
-
-```shell
-uv run coverage combine
-```
-
 and then review the report with
 
 ```shell

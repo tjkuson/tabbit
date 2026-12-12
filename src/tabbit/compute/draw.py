@@ -56,7 +56,7 @@ class Draw:
         brackets = pool.by_team_points()
         for teams in brackets.values():
             random.shuffle(teams)
-        lineup = itertools.chain.from_iterable(brackets.values())
+        lineup = (*teams for teams in brackets.values())
         matchups = list(
             itertools.batched(lineup, config.teams_per_matchup, strict=True)
         )

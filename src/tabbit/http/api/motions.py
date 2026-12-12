@@ -6,16 +6,14 @@ from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
-from fastapi import Depends
 from fastapi import Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database.operations import motion as crud
 from tabbit.database.schemas import motion as db_schemas
-from tabbit.database.session import session_manager
+from tabbit.database.session import SessionDep
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import not_found_response
 from tabbit.http.api.schemas.motion import ListMotionsQuery
@@ -38,7 +36,7 @@ motions_router: Final = APIRouter(
 )
 async def create_motion(
     motion: MotionCreate,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Create a motion.
 
@@ -57,7 +55,7 @@ async def create_motion(
 )
 async def get_motion(
     motion_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Get a motion using its ID.
 
@@ -84,7 +82,7 @@ async def get_motion(
 )
 async def delete_motion(
     motion_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> Response:
     """Delete an existing motion.
 
@@ -111,13 +109,13 @@ async def delete_motion(
 async def patch_motion(
     motion_id: int,
     motion_patch: MotionPatch,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Patch an existing motion.
 
     Returns the updated motion.
     """
-    patch_data = motion_patch.model_dump(exclude_unset=True)
+    patch_data = motion_patch.model_dump()
     db_patch = db_schemas.MotionPatch(**patch_data)
     db_motion = await crud.patch_motion(session, motion_id, db_patch)
 
@@ -145,7 +143,7 @@ async def patch_motion(
 )
 async def list_motions(
     query: Annotated[ListMotionsQuery, Query()],
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """List motions with optional filtering and pagination.
 
