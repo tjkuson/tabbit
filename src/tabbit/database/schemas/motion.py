@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 
 from tabbit.sentinel import Unset
-from tabbit.sentinel import UnsetT
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,8 +28,8 @@ class Motion:
 class MotionPatch:
     """Schema for partially updating a motion."""
 
-    text: str | UnsetT = Unset
-    infoslide: str | None | UnsetT = Unset
+    text: str | Unset = Unset
+    infoslide: str | Unset | None = Unset
 
 
 @dataclass(frozen=True, slots=True)

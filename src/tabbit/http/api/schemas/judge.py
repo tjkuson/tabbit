@@ -1,3 +1,4 @@
+from pydantic import MISSING
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
@@ -32,8 +33,8 @@ class Judge(JudgeBase, JudgeID):
 
 
 class JudgePatch(BaseModel):
-    name: str | None = Field(
-        default=None,
+    name: str | MISSING = Field(
+        default=MISSING,
         description="The updated full name of the judge; not updated if unset.",
         examples=["Jane Smith"],
     )

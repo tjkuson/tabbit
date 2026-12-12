@@ -182,7 +182,7 @@ def test_draw_from_pool_multiple_brackets_no_pullup() -> None:
 
     assert len(draw.matchups) == 2
 
-    all_teams = [team for matchup in draw.matchups for team in matchup]
+    all_teams = [*matchup for matchup in draw.matchups]
     team_ids = [team.id for team in all_teams]
     team_points = [team.team_points for team in all_teams]
 
@@ -229,7 +229,7 @@ def test_draw_from_pool_simple_pullup() -> None:
     all_team_ids = [team.id for matchup in draw.matchups for team in matchup]
     assert sorted(all_team_ids) == [1, 2, 3, 4]
 
-    all_teams = [team for matchup in draw.matchups for team in matchup]
+    all_teams = [*matchup for matchup in draw.matchups]
     team_points = [team.team_points for team in all_teams]
 
     assert team_points[0] == 0
@@ -289,7 +289,7 @@ def test_draw_from_pool_pullup_in_two_vs_two() -> None:
     for matchup in draw.matchups:
         assert len(matchup) == 4
 
-    all_teams = [team for matchup in draw.matchups for team in matchup]
+    all_teams = [*matchup for matchup in draw.matchups]
     team_points = [team.team_points for team in all_teams]
 
     assert team_points[0] == 0
@@ -324,7 +324,7 @@ def test_draw_from_pool_multiple_pullups() -> None:
     for matchup in draw.matchups:
         assert len(matchup) == 2
 
-    all_teams = [team for matchup in draw.matchups for team in matchup]
+    all_teams = [*matchup for matchup in draw.matchups]
     team_points = [team.team_points for team in all_teams]
 
     assert team_points[0] == 0

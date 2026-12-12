@@ -5,6 +5,7 @@ from tabbit.database import models
 from tabbit.database.schemas.judge import Judge
 from tabbit.database.schemas.judge import JudgeCreate
 from tabbit.database.schemas.judge import ListJudgesQuery
+from tabbit.sentinel import Unset
 
 
 async def create_judge(
@@ -78,7 +79,7 @@ async def delete_judge(
 async def patch_judge(
     session: AsyncSession,
     judge_id: int,
-    name: str | None = None,
+    name: str | Unset = Unset,
 ) -> Judge | None:
     """Patch a judge.
 
@@ -94,7 +95,7 @@ async def patch_judge(
     if judge_model is None:
         return None
 
-    if name is not None:
+    if name is not Unset:
         judge_model.name = name
     await session.commit()
     return Judge(

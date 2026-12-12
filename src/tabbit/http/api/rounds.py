@@ -4,17 +4,15 @@ from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
-from fastapi import Depends
 from fastapi import Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database.operations import round as crud
 from tabbit.database.schemas import round as db_schemas
-from tabbit.database.session import session_manager
+from tabbit.database.session import SessionDep
 from tabbit.http.api.constraint_messages import get_constraint_violation_message
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
@@ -40,7 +38,7 @@ rounds_router: Final = APIRouter(
 )
 async def create_round(
     round_: RoundCreate,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Create a round.
 
@@ -67,7 +65,7 @@ async def create_round(
 )
 async def get_round(
     round_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Get a round using its ID.
 
@@ -94,7 +92,7 @@ async def get_round(
 )
 async def delete_round(
     round_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> Response:
     """Delete an existing round.
 
@@ -122,13 +120,13 @@ async def delete_round(
 async def patch_round(
     round_id: int,
     round_patch: RoundPatch,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Patch an existing round.
 
     Returns the updated round.
     """
-    patch_data = round_patch.model_dump(exclude_unset=True)
+    patch_data = round_patch.model_dump()
     db_patch = db_schemas.RoundPatch(**patch_data)
     try:
         db_round = await crud.patch_round(session, round_id, db_patch)
@@ -164,7 +162,7 @@ async def patch_round(
 )
 async def list_rounds(
     query: Annotated[ListRoundsQuery, Query()],
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """List rounds with optional filtering and pagination.
 

@@ -1,5 +1,6 @@
 from typing import Annotated
 
+from pydantic import MISSING
 from pydantic import AfterValidator
 from pydantic import BaseModel
 from pydantic import ConfigDict
@@ -72,18 +73,18 @@ class Tournament(TournamentBase, TournamentID):
 
 
 class TournamentPatch(BaseModel):
-    name: str | None = Field(
-        default=None,
+    name: str | MISSING = Field(
+        default=MISSING,
         description="The updated name of the tournament; not updated if unset.",
         examples=["World Universities Debating Championships 2025"],
     )
-    abbreviation: str | None = Field(
-        default=None,
+    abbreviation: str | MISSING | None = Field(
+        default=MISSING,
         description="The abbreviated name of the tournament; not updated if unset.",
         examples=["WUDC 2025"],
     )
-    slug: SlugStr | None = Field(
-        default=None,
+    slug: SlugStr | MISSING = Field(
+        default=MISSING,
         description="URL-friendly identifier for the tournament; not updated if unset.",
         examples=["eudc2025", "oxfordiv2025"],
     )

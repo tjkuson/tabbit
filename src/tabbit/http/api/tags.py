@@ -4,17 +4,15 @@ from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
-from fastapi import Depends
 from fastapi import Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database.operations import tag as crud
 from tabbit.database.schemas import tag as db_schemas
-from tabbit.database.session import session_manager
+from tabbit.database.session import SessionDep
 from tabbit.http.api.constraint_messages import get_constraint_violation_message
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
@@ -44,7 +42,7 @@ tags_router: Final = APIRouter(
 )
 async def create_tag(
     tag: TagCreate,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Create a tag.
 
@@ -72,7 +70,7 @@ async def create_tag(
 )
 async def get_tag(
     tag_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Get a tag using its ID.
 
@@ -99,7 +97,7 @@ async def get_tag(
 )
 async def delete_tag(
     tag_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> Response:
     """Delete an existing tag.
 
@@ -126,13 +124,13 @@ async def delete_tag(
 async def patch_tag(
     tag_id: int,
     tag_patch: TagPatch,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Patch an existing tag.
 
     Returns the updated tag.
     """
-    patch_data = tag_patch.model_dump(exclude_unset=True)
+    patch_data = tag_patch.model_dump()
     db_patch = db_schemas.TagPatch(**patch_data)
     db_tag = await crud.patch_tag(session, tag_id, db_patch)
 
@@ -160,7 +158,7 @@ async def patch_tag(
 )
 async def list_tags(
     query: Annotated[ListTagsQuery, Query()],
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """List tags with optional filtering and pagination.
 
@@ -182,7 +180,7 @@ async def list_tags(
 async def add_speakers_to_tag(
     tag_id: int,
     add_speakers: AddSpeakersToTag,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Add speakers to a tag.
 
@@ -223,7 +221,7 @@ async def add_speakers_to_tag(
 async def remove_speaker_from_tag(
     tag_id: int,
     speaker_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> Response:
     """Remove a speaker from a tag.
 
@@ -254,7 +252,7 @@ async def remove_speaker_from_tag(
 )
 async def list_speakers_for_tag(
     tag_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """List speakers associated with a tag.
 
@@ -275,7 +273,7 @@ async def list_speakers_for_tag(
 async def add_judges_to_tag(
     tag_id: int,
     add_judges: AddJudgesToTag,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """Add judges to a tag.
 
@@ -314,7 +312,7 @@ async def add_judges_to_tag(
 async def remove_judge_from_tag(
     tag_id: int,
     judge_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> Response:
     """Remove a judge from a tag.
 
@@ -345,7 +343,7 @@ async def remove_judge_from_tag(
 )
 async def list_judges_for_tag(
     tag_id: int,
-    session: Annotated[AsyncSession, Depends(session_manager.session)],
+    session: SessionDep,
 ) -> JSONResponse:
     """List judges associated with a tag.
 

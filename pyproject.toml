@@ -6,20 +6,20 @@ readme = "README.md"
 authors = [
     { name = "Tom Kuson", email = "mail@tjkuson.me" }
 ]
-requires-python = "~=3.14.0"
+requires-python = "~=3.15.0"
 classifiers = [
   "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3 :: Only",
-  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Typing :: Typed",
 ]
 dependencies = [
-    "aiosqlite~=0.21.0",
-    "fastapi[standard]~=0.120.4",
-    "httpx~=0.28.1",
-    "pydantic~=2.12",
-    "pydantic-settings~=2.11",
-    "sqlalchemy[asyncio]~=2.0",
+    "aiosqlite~=0.22.1",
+    "fastapi[standard]~=0.168.0",
+    "httpx~=0.29.0",
+    "pydantic~=2.14",
+    "pydantic-settings~=2.16",
+    "sqlalchemy[asyncio]~=2.1",
 ]
 
 [build-system]
@@ -28,13 +28,13 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = [
-    "coverage~=7.11",
-    "mypy~=1.18",
-    "psutil~=7.1",
-    "pytest~=8.4",
-    "pytest-asyncio~=1.2",
-    "pytest-randomly~=4.0",
-    "pytest-xdist~=3.8",
+    "coverage~=7.18",
+    "mypy~=2.4",
+    "psutil~=7.2",
+    "pytest~=9.2",
+    "pytest-asyncio~=1.5",
+    "pytest-randomly~=5.1",
+    "pytest-xdist~=3.9",
 ]
 
 [tool.coverage.run]
@@ -53,7 +53,8 @@ skip_empty = true
 show_missing = true
 
 [tool.mypy]
-strict_bytes = true
+explicit_package_bases = true
+mypy_path = "src"
 strict = true
 warn_redundant_casts = true
 warn_unused_ignores = true
@@ -64,18 +65,18 @@ plugins = [
     "pydantic.mypy",
 ]
 
-[tool.pytest.ini_options]
+[tool.pytest]
 addopts = [
-    "--strict-markers",
-    "--strict-config",
+    "--import-mode=importlib",
 ]
+asyncio_default_fixture_loop_scope = "function"
 filterwarnings = [
     "error",
 ]
 pythonpath = [
     "src",
 ]
-xfail_strict = true
+strict = true
 
 [tool.ruff.lint]
 select = [
@@ -122,7 +123,11 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
+"src/tabbit/testing.py" = [
+    "S101",  # Testing helpers can assert.
+]
 "**/test_*" = [
+    "INP001",  # Test directories are not packages under pytest importlib mode.
     "S101",  # We can assert in tests.
     "PLR0913",  # Having many arguments is useful for parametrization and avoiding logic in tests.
     "PLR2004",  # Magic values in tests are fine.

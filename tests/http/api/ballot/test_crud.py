@@ -4,6 +4,8 @@ from typing import Final
 import httpx
 import pytest
 
+from tabbit.testing import http_client
+
 TOURNAMENT_NAME: Final = "World Universities Debating Championships 2026"
 TOURNAMENT_ABBREVIATION: Final = "WUDC 2026"
 JUDGE_NAME: Final = "Jane Smith"
@@ -61,120 +63,126 @@ async def _setup_data(client: httpx.AsyncClient) -> tuple[int, int, int, int]:
 
 
 @pytest.mark.asyncio
-async def test_api_ballot_create(client: httpx.AsyncClient) -> None:
-    _tournament_id, judge_id, debate_id, _round_id = await _setup_data(client)
-    response = await client.post(
-        "/api/v1/ballot/create",
-        json={
-            "debate_id": debate_id,
-            "judge_id": judge_id,
-            "version": BALLOT_VERSION,
-        },
-    )
-    assert response.status_code == http.HTTPStatus.OK
+async def test_api_ballot_create() -> None:
+    async with http_client() as client:
+        _tournament_id, judge_id, debate_id, _round_id = await _setup_data(client)
+        response = await client.post(
+            "/api/v1/ballot/create",
+            json={
+                "debate_id": debate_id,
+                "judge_id": judge_id,
+                "version": BALLOT_VERSION,
+            },
+        )
+        assert response.status_code == http.HTTPStatus.OK
 
 
 @pytest.mark.asyncio
-async def test_api_ballot_read(client: httpx.AsyncClient) -> None:
-    _tournament_id, judge_id, debate_id, _round_id = await _setup_data(client)
-    response = await client.post(
-        "/api/v1/ballot/create",
-        json={
-            "debate_id": debate_id,
-            "judge_id": judge_id,
-            "version": BALLOT_VERSION,
-        },
-    )
-    ballot_id = response.json()["id"]
-    response = await client.get(f"/api/v1/ballot/{ballot_id}")
-    assert response.status_code == http.HTTPStatus.OK
-    assert response.json() == {
-        "id": ballot_id,
-        "debate_id": debate_id,
-        "judge_id": judge_id,
-        "version": BALLOT_VERSION,
-    }
-
-
-@pytest.mark.asyncio
-async def test_api_ballot_delete(client: httpx.AsyncClient) -> None:
-    _tournament_id, judge_id, debate_id, _round_id = await _setup_data(client)
-    response = await client.post(
-        "/api/v1/ballot/create",
-        json={
-            "debate_id": debate_id,
-            "judge_id": judge_id,
-            "version": BALLOT_VERSION,
-        },
-    )
-    ballot_id = response.json()["id"]
-    response = await client.delete(f"/api/v1/ballot/{ballot_id}")
-    assert response.status_code == http.HTTPStatus.NO_CONTENT
-
-    # Check the deleted ballot cannot be found.
-    response = await client.get(f"/api/v1/ballot/{ballot_id}")
-    assert response.status_code == http.HTTPStatus.NOT_FOUND
-
-
-@pytest.mark.asyncio
-async def test_api_ballot_list_empty(client: httpx.AsyncClient) -> None:
-    response = await client.get("/api/v1/ballot/")
-    assert response.status_code == http.HTTPStatus.OK
-    assert response.json() == []
-
-
-@pytest.mark.asyncio
-async def test_api_ballot_list(client: httpx.AsyncClient) -> None:
-    _tournament_id, judge_id, debate_id, _round_id = await _setup_data(client)
-    response = await client.post(
-        "/api/v1/ballot/create",
-        json={
-            "debate_id": debate_id,
-            "judge_id": judge_id,
-            "version": BALLOT_VERSION,
-        },
-    )
-    ballot_id = response.json()["id"]
-    response = await client.get("/api/v1/ballot/")
-    assert response.json() == [
-        {
+async def test_api_ballot_read() -> None:
+    async with http_client() as client:
+        _tournament_id, judge_id, debate_id, _round_id = await _setup_data(client)
+        response = await client.post(
+            "/api/v1/ballot/create",
+            json={
+                "debate_id": debate_id,
+                "judge_id": judge_id,
+                "version": BALLOT_VERSION,
+            },
+        )
+        ballot_id = response.json()["id"]
+        response = await client.get(f"/api/v1/ballot/{ballot_id}")
+        assert response.status_code == http.HTTPStatus.OK
+        assert response.json() == {
             "id": ballot_id,
             "debate_id": debate_id,
             "judge_id": judge_id,
             "version": BALLOT_VERSION,
         }
-    ]
 
 
 @pytest.mark.asyncio
-async def test_api_ballot_list_offset(client: httpx.AsyncClient) -> None:
-    _tournament_id, judge_id, debate_id, _round_id = await _setup_data(client)
-    _ = await client.post(
-        "/api/v1/ballot/create",
-        json={
-            "debate_id": debate_id,
-            "judge_id": judge_id,
-            "version": 1,
-        },
-    )
-    response = await client.post(
-        "/api/v1/ballot/create",
-        json={
-            "debate_id": debate_id,
-            "judge_id": judge_id,
-            "version": 2,
-        },
-    )
-    last_ballot_id = response.json()["id"]
-    response = await client.get("/api/v1/ballot/", params={"offset": 1})
-    assert response.json() == [
-        {
-            "id": last_ballot_id,
-            "debate_id": debate_id,
-            "judge_id": judge_id,
-            "version": 2,
-        }
-    ]
+async def test_api_ballot_delete() -> None:
+    async with http_client() as client:
+        _tournament_id, judge_id, debate_id, _round_id = await _setup_data(client)
+        response = await client.post(
+            "/api/v1/ballot/create",
+            json={
+                "debate_id": debate_id,
+                "judge_id": judge_id,
+                "version": BALLOT_VERSION,
+            },
+        )
+        ballot_id = response.json()["id"]
+        response = await client.delete(f"/api/v1/ballot/{ballot_id}")
+        assert response.status_code == http.HTTPStatus.NO_CONTENT
+
+        # Check the deleted ballot cannot be found.
+        response = await client.get(f"/api/v1/ballot/{ballot_id}")
+        assert response.status_code == http.HTTPStatus.NOT_FOUND
+
+
+@pytest.mark.asyncio
+async def test_api_ballot_list_empty() -> None:
+    async with http_client() as client:
+        response = await client.get("/api/v1/ballot/")
+        assert response.status_code == http.HTTPStatus.OK
+        assert response.json() == []
+
+
+@pytest.mark.asyncio
+async def test_api_ballot_list() -> None:
+    async with http_client() as client:
+        _tournament_id, judge_id, debate_id, _round_id = await _setup_data(client)
+        response = await client.post(
+            "/api/v1/ballot/create",
+            json={
+                "debate_id": debate_id,
+                "judge_id": judge_id,
+                "version": BALLOT_VERSION,
+            },
+        )
+        ballot_id = response.json()["id"]
+        response = await client.get("/api/v1/ballot/")
+        assert response.json() == [
+            {
+                "id": ballot_id,
+                "debate_id": debate_id,
+                "judge_id": judge_id,
+                "version": BALLOT_VERSION,
+            }
+        ]
+
+
+@pytest.mark.asyncio
+async def test_api_ballot_list_offset() -> None:
+    async with http_client() as client:
+        _tournament_id, judge_id, debate_id, _round_id = await _setup_data(client)
+        _ = await client.post(
+            "/api/v1/ballot/create",
+            json={
+                "debate_id": debate_id,
+                "judge_id": judge_id,
+                "version": 1,
+            },
+        )
+        response = await client.post(
+            "/api/v1/ballot/create",
+            json={
+                "debate_id": debate_id,
+                "judge_id": judge_id,
+                "version": 2,
+            },
+        )
+        last_ballot_id = response.json()["id"]
+        response = await client.get("/api/v1/ballot/", params={"offset": 1})
+        assert response.json() == [
+            {
+                "id": last_ballot_id,
+                "debate_id": debate_id,
+                "judge_id": judge_id,
+                "version": 2,
+            }
+        ]
 
 
 @pytest.mark.parametrize(
@@ -190,132 +198,136 @@ async def test_api_ballot_list_offset(client: httpx.AsyncClient) -> None:
 )
 @pytest.mark.asyncio
 async def test_ballot_list_limit(
-    client: httpx.AsyncClient,
     insert_n: int,
     limit: int,
     expect_n: int,
 ) -> None:
-    _tournament_id, judge_id, debate_id, _round_id = await _setup_data(client)
-    for idx in range(insert_n):
-        _ = await client.post(
+    async with http_client() as client:
+        _tournament_id, judge_id, debate_id, _round_id = await _setup_data(client)
+        for idx in range(insert_n):
+            _ = await client.post(
+                "/api/v1/ballot/create",
+                json={
+                    "debate_id": debate_id,
+                    "judge_id": judge_id,
+                    "version": idx + 1,
+                },
+            )
+        response = await client.get("/api/v1/ballot/", params={"limit": limit})
+        assert len(response.json()) == expect_n
+
+
+@pytest.mark.asyncio
+async def test_api_ballot_list_filter_debate_id() -> None:
+    async with http_client() as client:
+        _tournament_id, judge_id, debate_id_1, round_id = await _setup_data(client)
+        # Create second debate
+        response = await client.post(
+            "/api/v1/debate/create",
+            json={
+                "round_id": round_id,
+            },
+        )
+        debate_id_2 = response.json()["id"]
+
+        ballot_id_1 = await client.post(
+            "/api/v1/ballot/create",
+            json={
+                "debate_id": debate_id_1,
+                "judge_id": judge_id,
+                "version": 1,
+            },
+        )
+        ballot_id_1 = ballot_id_1.json()["id"]
+
+        ballot_id_2 = await client.post(
+            "/api/v1/ballot/create",
+            json={
+                "debate_id": debate_id_2,
+                "judge_id": judge_id,
+                "version": 1,
+            },
+        )
+        ballot_id_2 = ballot_id_2.json()["id"]
+
+        response = await client.get(
+            "/api/v1/ballot/",
+            params={"debate_id": debate_id_1},
+        )
+        assert len(response.json()) == 1
+        assert response.json()[0]["id"] == ballot_id_1
+        assert response.json()[0]["debate_id"] == debate_id_1
+
+        response = await client.get(
+            "/api/v1/ballot/",
+            params={"debate_id": debate_id_2},
+        )
+        assert len(response.json()) == 1
+        assert response.json()[0]["id"] == ballot_id_2
+        assert response.json()[0]["debate_id"] == debate_id_2
+
+
+@pytest.mark.asyncio
+async def test_api_ballot_list_filter_judge_id() -> None:
+    async with http_client() as client:
+        tournament_id, judge_id_1, debate_id, _round_id = await _setup_data(client)
+
+        # Create second judge
+        response = await client.post(
+            "/api/v1/judge/create",
+            json={
+                "name": "Judge Two",
+                "tournament_id": tournament_id,
+            },
+        )
+        judge_id_2 = response.json()["id"]
+
+        ballot_id_1 = await client.post(
             "/api/v1/ballot/create",
             json={
                 "debate_id": debate_id,
-                "judge_id": judge_id,
-                "version": idx + 1,
+                "judge_id": judge_id_1,
+                "version": 1,
             },
         )
-    response = await client.get("/api/v1/ballot/", params={"limit": limit})
-    assert len(response.json()) == expect_n
+        ballot_id_1 = ballot_id_1.json()["id"]
+
+        ballot_id_2 = await client.post(
+            "/api/v1/ballot/create",
+            json={
+                "debate_id": debate_id,
+                "judge_id": judge_id_2,
+                "version": 1,
+            },
+        )
+        ballot_id_2 = ballot_id_2.json()["id"]
+
+        response = await client.get(
+            "/api/v1/ballot/",
+            params={"judge_id": judge_id_1},
+        )
+        assert len(response.json()) == 1
+        assert response.json()[0]["id"] == ballot_id_1
+        assert response.json()[0]["judge_id"] == judge_id_1
+
+        response = await client.get(
+            "/api/v1/ballot/",
+            params={"judge_id": judge_id_2},
+        )
+        assert len(response.json()) == 1
+        assert response.json()[0]["id"] == ballot_id_2
+        assert response.json()[0]["judge_id"] == judge_id_2
 
 
 @pytest.mark.asyncio
-async def test_api_ballot_list_filter_debate_id(client: httpx.AsyncClient) -> None:
-    _tournament_id, judge_id, debate_id_1, round_id = await _setup_data(client)
-    # Create second debate
-    response = await client.post(
-        "/api/v1/debate/create",
-        json={
-            "round_id": round_id,
-        },
-    )
-    debate_id_2 = response.json()["id"]
-
-    ballot_id_1 = await client.post(
-        "/api/v1/ballot/create",
-        json={
-            "debate_id": debate_id_1,
-            "judge_id": judge_id,
-            "version": 1,
-        },
-    )
-    ballot_id_1 = ballot_id_1.json()["id"]
-
-    ballot_id_2 = await client.post(
-        "/api/v1/ballot/create",
-        json={
-            "debate_id": debate_id_2,
-            "judge_id": judge_id,
-            "version": 1,
-        },
-    )
-    ballot_id_2 = ballot_id_2.json()["id"]
-
-    response = await client.get(
-        "/api/v1/ballot/",
-        params={"debate_id": debate_id_1},
-    )
-    assert len(response.json()) == 1
-    assert response.json()[0]["id"] == ballot_id_1
-    assert response.json()[0]["debate_id"] == debate_id_1
-
-    response = await client.get(
-        "/api/v1/ballot/",
-        params={"debate_id": debate_id_2},
-    )
-    assert len(response.json()) == 1
-    assert response.json()[0]["id"] == ballot_id_2
-    assert response.json()[0]["debate_id"] == debate_id_2
+async def test_api_ballot_get_missing() -> None:
+    async with http_client() as client:
+        response = await client.get("/api/v1/ballot/1")
+        assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
-async def test_api_ballot_list_filter_judge_id(client: httpx.AsyncClient) -> None:
-    tournament_id, judge_id_1, debate_id, _round_id = await _setup_data(client)
-
-    # Create second judge
-    response = await client.post(
-        "/api/v1/judge/create",
-        json={
-            "name": "Judge Two",
-            "tournament_id": tournament_id,
-        },
-    )
-    judge_id_2 = response.json()["id"]
-
-    ballot_id_1 = await client.post(
-        "/api/v1/ballot/create",
-        json={
-            "debate_id": debate_id,
-            "judge_id": judge_id_1,
-            "version": 1,
-        },
-    )
-    ballot_id_1 = ballot_id_1.json()["id"]
-
-    ballot_id_2 = await client.post(
-        "/api/v1/ballot/create",
-        json={
-            "debate_id": debate_id,
-            "judge_id": judge_id_2,
-            "version": 1,
-        },
-    )
-    ballot_id_2 = ballot_id_2.json()["id"]
-
-    response = await client.get(
-        "/api/v1/ballot/",
-        params={"judge_id": judge_id_1},
-    )
-    assert len(response.json()) == 1
-    assert response.json()[0]["id"] == ballot_id_1
-    assert response.json()[0]["judge_id"] == judge_id_1
-
-    response = await client.get(
-        "/api/v1/ballot/",
-        params={"judge_id": judge_id_2},
-    )
-    assert len(response.json()) == 1
-    assert response.json()[0]["id"] == ballot_id_2
-    assert response.json()[0]["judge_id"] == judge_id_2
-
-
-@pytest.mark.asyncio
-async def test_api_ballot_get_missing(client: httpx.AsyncClient) -> None:
-    response = await client.get("/api/v1/ballot/1")
-    assert response.status_code == http.HTTPStatus.NOT_FOUND
-
-
-@pytest.mark.asyncio
-async def test_api_ballot_delete_missing(client: httpx.AsyncClient) -> None:
-    response = await client.delete("/api/v1/ballot/1")
-    assert response.status_code == http.HTTPStatus.NOT_FOUND
+async def test_api_ballot_delete_missing() -> None:
+    async with http_client() as client:
+        response = await client.delete("/api/v1/ballot/1")
+        assert response.status_code == http.HTTPStatus.NOT_FOUND
