@@ -201,7 +201,7 @@ async def remove_speaker_from_tag(
     await session.commit()
 
     # https://github.com/sqlalchemy/sqlalchemy/issues/12913
-    if result.rowcount == 0:  # type: ignore[attr-defined]
+    if result.rowcount == 0:  # ty: ignore[missing-attribute]
         return None
     return tag_id
 
@@ -285,7 +285,7 @@ async def remove_judge_from_tag(
     await session.commit()
 
     # https://github.com/sqlalchemy/sqlalchemy/issues/12913
-    if result.rowcount == 0:  # type: ignore[attr-defined]
+    if result.rowcount == 0:  # ty: ignore[missing-attribute]
         return None
     return tag_id
 

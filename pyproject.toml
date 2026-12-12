@@ -20,6 +20,7 @@ dependencies = [
     "pydantic~=2.14",
     "pydantic-settings~=2.16",
     "sqlalchemy[asyncio]~=2.1",
+    "starlette~=1.10",
 ]
 
 [build-system]
@@ -29,7 +30,6 @@ build-backend = "hatchling.build"
 [dependency-groups]
 dev = [
     "coverage~=7.18",
-    "mypy~=2.4",
     "psutil~=7.2",
     "pytest~=9.2",
     "pytest-asyncio~=1.5",
@@ -52,18 +52,26 @@ skip_covered = true
 skip_empty = true
 show_missing = true
 
-[tool.mypy]
-explicit_package_bases = true
-mypy_path = "src"
-strict = true
-warn_redundant_casts = true
-warn_unused_ignores = true
-warn_no_return = true
-warn_return_any = true
-warn_unreachable = true
-plugins = [
-    "pydantic.mypy",
-]
+[tool.ty.analysis]
+strict-equality-semantics = true
+strict-generic-narrowing = true
+
+[tool.ty.rules]
+blanket-ignore-comment = "error"
+disjoint-cast = "error"
+division-by-zero = "warn"
+dynamic-function-decorator-return = "error"
+missing-direct-dependency = "error"
+missing-override-decorator = "error"
+missing-type-argument = "error"
+possibly-missing-attribute = "warn"
+possibly-missing-import = "warn"
+possibly-unresolved-reference = "warn"
+truthiness-test-of-none-union = "error"
+unsound-assignment = "error"
+unsound-return = "error"
+unsound-yield = "error"
+unsupported-dynamic-base = "warn"
 
 [tool.pytest]
 addopts = [
