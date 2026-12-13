@@ -35,6 +35,7 @@ dev = [
     "pytest-asyncio~=1.5",
     "pytest-randomly~=5.1",
     "pytest-xdist~=3.9",
+    "uvloop~=0.24.0",
 ]
 
 [tool.coverage.run]
@@ -134,7 +135,7 @@ select = [
 "src/tabbit/testing.py" = [
     "S101",  # Testing helpers can assert.
 ]
-"**/test_*" = [
+"tests/**" = [
     "INP001",  # Test directories are not packages under pytest importlib mode.
     "S101",  # We can assert in tests.
     "PLR0913",  # Having many arguments is useful for parametrization and avoiding logic in tests.
