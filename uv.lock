@@ -1107,6 +1107,7 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "pytest-randomly" },
     { name = "pytest-xdist" },
+    { name = "uvloop" },
 ]
 
 [package.metadata]
@@ -1128,6 +1129,7 @@ dev = [
     { name = "pytest-asyncio", specifier = "~=1.5" },
     { name = "pytest-randomly", specifier = "~=5.1" },
     { name = "pytest-xdist", specifier = "~=3.9" },
+    { name = "uvloop", specifier = "~=0.24.0" },
 ]
 
 [[package]]
