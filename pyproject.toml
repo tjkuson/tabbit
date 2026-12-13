@@ -139,5 +139,15 @@ extend-select = [
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"asyncio.as_completed".msg = "Use structured concurrency."
+"asyncio.create_task".msg = "Use `asyncio.TaskGroup`."
+"asyncio.ensure_future".msg = "Use `asyncio.TaskGroup`."
+"asyncio.gather".msg = "Use `asyncio.TaskGroup`."
+"asyncio.run_coroutine_threadsafe".msg = "Use structured concurrency."
+"asyncio.wait".msg = "Use structured concurrency."
+"asyncio.wait_for".msg = "Use `asyncio.timeout`."
+"threading.Thread".msg = "Use structured concurrency."
+
 [tool.ruff.lint.isort]
 force-single-line = true
