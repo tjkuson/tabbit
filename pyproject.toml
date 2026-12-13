@@ -3,12 +3,13 @@ name = "tabbit"
 version = "0.0.0"
 description = "Debate tournament software."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "Tom Kuson", email = "mail@tjkuson.me" }
 ]
-requires-python = "~=3.15.0"
+requires-python = ">=3.15"
 classifiers = [
-  "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3 :: Only",
   "Programming Language :: Python :: 3.15",
   "Typing :: Typed",
