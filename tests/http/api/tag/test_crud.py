@@ -191,6 +191,27 @@ async def test_api_tag_update() -> None:
 
 
 @pytest.mark.asyncio
+async def test_api_tag_patch_duplicate_name() -> None:
+    """Renaming a tag to a name already taken returns 409 Conflict."""
+    async with http_client() as client:
+        tournament_id, _ = await _setup_tag(client)
+        response = await client.post(
+            "/api/v1/tag/create",
+            json={"name": "Open", "tournament_id": tournament_id},
+        )
+        tag_id = response.json()["id"]
+
+        response = await client.patch(
+            f"/api/v1/tag/{tag_id}",
+            json={"name": TAG_NAME},
+        )
+        assert response.status_code == http.HTTPStatus.CONFLICT
+        assert response.json() == {
+            "message": "A tag with this name already exists in this tournament"
+        }
+
+
+@pytest.mark.asyncio
 async def test_api_tag_patch_empty() -> None:
     """Patching a tag with no fields does not change anything."""
     async with http_client() as client:

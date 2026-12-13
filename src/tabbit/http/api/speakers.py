@@ -9,13 +9,11 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
 from pydantic import MISSING
-from sqlalchemy.exc import IntegrityError
 
 from tabbit.database.operations import speaker as crud
 from tabbit.database.schemas.speaker import ListSpeakersQuery as DBListSpeakersQuery
 from tabbit.database.schemas.speaker import SpeakerCreate as DBSpeakerCreate
 from tabbit.database.session import SessionDep
-from tabbit.http.api.constraint_messages import get_constraint_violation_message
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
@@ -48,15 +46,7 @@ async def create_speaker(
     Returns the speaker ID upon creation, or 409 Conflict if constraints are violated.
     """
     db_speaker = DBSpeakerCreate(**speaker.model_dump())
-    try:
-        speaker_id = SpeakerID(id=await crud.create_speaker(session, db_speaker))
-    except IntegrityError as exc:
-        logger.warning("Constraint violation.", exc_info=exc)
-        message = get_constraint_violation_message(exc)
-        return JSONResponse(
-            status_code=http.HTTPStatus.CONFLICT,
-            content={"message": message},
-        )
+    speaker_id = SpeakerID(id=await crud.create_speaker(session, db_speaker))
     logger.info("Created speaker.", extra={"speaker_id": speaker_id})
     return JSONResponse(content=jsonable_encoder(speaker_id))
 

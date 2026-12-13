@@ -8,12 +8,10 @@ from fastapi import Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
-from sqlalchemy.exc import IntegrityError
 
 from tabbit.database.operations import round as crud
 from tabbit.database.schemas import round as db_schemas
 from tabbit.database.session import SessionDep
-from tabbit.http.api.constraint_messages import get_constraint_violation_message
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
@@ -45,15 +43,7 @@ async def create_round(
     Returns the round ID upon creation.
     """
     db_round = db_schemas.RoundCreate(**round_.model_dump())
-    try:
-        round_id = RoundID(id=await crud.create_round(session, db_round))
-    except IntegrityError as exc:
-        logger.warning("Constraint violation.", exc_info=exc)
-        message = get_constraint_violation_message(exc)
-        return JSONResponse(
-            status_code=http.HTTPStatus.CONFLICT,
-            content={"message": message},
-        )
+    round_id = RoundID(id=await crud.create_round(session, db_round))
     logger.info("Created round.", extra={"round_id": round_id})
     return JSONResponse(content=jsonable_encoder(round_id))
 
@@ -128,15 +118,7 @@ async def patch_round(
     """
     patch_data = round_patch.model_dump()
     db_patch = db_schemas.RoundPatch(**patch_data)
-    try:
-        db_round = await crud.patch_round(session, round_id, db_patch)
-    except IntegrityError as exc:
-        logger.warning("Constraint violation.", exc_info=exc)
-        message = get_constraint_violation_message(exc)
-        return JSONResponse(
-            status_code=http.HTTPStatus.CONFLICT,
-            content={"message": message},
-        )
+    db_round = await crud.patch_round(session, round_id, db_patch)
 
     if db_round is None:
         logger.info(

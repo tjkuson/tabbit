@@ -8,12 +8,10 @@ from fastapi import Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
-from sqlalchemy.exc import IntegrityError
 
 from tabbit.database.operations import tournament as crud
 from tabbit.database.schemas import tournament as db_schemas
 from tabbit.database.session import SessionDep
-from tabbit.http.api.constraint_messages import get_constraint_violation_message
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
@@ -46,17 +44,9 @@ async def create_tournament(
     Returns the tournament ID upon creation.
     """
     db_tournament = db_schemas.TournamentCreate(**tournament.model_dump())
-    try:
-        tournament_id = TournamentID(
-            id=await crud.create_tournament(session, db_tournament)
-        )
-    except IntegrityError as exc:
-        logger.warning("Constraint violation.", exc_info=exc)
-        message = get_constraint_violation_message(exc)
-        return JSONResponse(
-            status_code=http.HTTPStatus.CONFLICT,
-            content={"message": message},
-        )
+    tournament_id = TournamentID(
+        id=await crud.create_tournament(session, db_tournament)
+    )
     logger.info("Created tournament.", extra={"tournament_id": tournament_id})
     return JSONResponse(content=jsonable_encoder(tournament_id))
 
@@ -158,15 +148,7 @@ async def patch_tournament(
     """
     patch_data = tournament_patch.model_dump()
     db_patch = db_schemas.TournamentPatch(**patch_data)
-    try:
-        db_tournament = await crud.patch_tournament(session, tournament_id, db_patch)
-    except IntegrityError as exc:
-        logger.warning("Constraint violation.", exc_info=exc)
-        message = get_constraint_violation_message(exc)
-        return JSONResponse(
-            status_code=http.HTTPStatus.CONFLICT,
-            content={"message": message},
-        )
+    db_tournament = await crud.patch_tournament(session, tournament_id, db_patch)
 
     if db_tournament is None:
         logger.info(

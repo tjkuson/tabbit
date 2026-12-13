@@ -6,9 +6,11 @@ from fastapi import FastAPI
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import Response
 
+from tabbit.http.api.integrity_errors import handle_integrity_error
 from tabbit.http.api.root import api_router
 from tabbit.http.root import root_router
 from tabbit.http.views.root import views_router
@@ -24,7 +26,10 @@ def setup_app() -> FastAPI:
     Returns:
         An ASGI application.
     """
-    app = FastAPI(title="Tabbit")
+    app = FastAPI(
+        title="Tabbit",
+        exception_handlers={IntegrityError: handle_integrity_error},
+    )
 
     @app.exception_handler(StarletteHTTPException)
     async def custom_404_handler(

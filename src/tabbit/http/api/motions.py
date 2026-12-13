@@ -15,6 +15,7 @@ from tabbit.database.operations import motion as crud
 from tabbit.database.schemas import motion as db_schemas
 from tabbit.database.session import SessionDep
 from tabbit.http.api.enums import Tags
+from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
 from tabbit.http.api.schemas.motion import ListMotionsQuery
 from tabbit.http.api.schemas.motion import Motion
@@ -33,6 +34,7 @@ motions_router: Final = APIRouter(
 @motions_router.post(
     "/create",
     response_model=MotionID,
+    responses=conflict_response("Referenced resource does not exist"),
 )
 async def create_motion(
     motion: MotionCreate,

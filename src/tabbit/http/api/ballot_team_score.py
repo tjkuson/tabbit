@@ -10,7 +10,6 @@ from fastapi import Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
-from sqlalchemy.exc import IntegrityError
 
 from tabbit.database.operations import ballot_team_score as crud
 from tabbit.database.schemas.ballot_team_score import (
@@ -20,7 +19,6 @@ from tabbit.database.schemas.ballot_team_score import (
     ListBallotTeamScoreQuery as DBListBallotTeamScoreQuery,
 )
 from tabbit.database.session import SessionDep
-from tabbit.http.api.constraint_messages import get_constraint_violation_message
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
@@ -51,17 +49,9 @@ async def create_ballot_team_score(
     Returns the ballot team score ID upon creation.
     """
     db_ballot_team_score = DBBallotTeamScoreCreate(**ballot_team_score.model_dump())
-    try:
-        ballot_team_score_id = BallotTeamScoreID(
-            id=await crud.create_ballot_team_score(session, db_ballot_team_score)
-        )
-    except IntegrityError as exc:
-        logger.warning("Constraint violation.", exc_info=exc)
-        message = get_constraint_violation_message(exc)
-        return JSONResponse(
-            status_code=http.HTTPStatus.CONFLICT,
-            content={"message": message},
-        )
+    ballot_team_score_id = BallotTeamScoreID(
+        id=await crud.create_ballot_team_score(session, db_ballot_team_score)
+    )
     logger.info(
         "Created ballot team score.",
         extra={"ballot_team_score_id": ballot_team_score_id},

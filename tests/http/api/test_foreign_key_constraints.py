@@ -86,6 +86,56 @@ async def test_api_debate_create_invalid_round_id() -> None:
 
 
 @pytest.mark.asyncio
+async def test_api_debate_patch_invalid_round_id() -> None:
+    """Moving a debate to a non-existent round returns 409 Conflict."""
+    async with http_client() as client:
+        response = await client.post(
+            "/api/v1/tournaments/create",
+            json={"name": "Test Tournament", "abbreviation": "TT"},
+        )
+        tournament_id = response.json()["id"]
+        response = await client.post(
+            "/api/v1/round/create",
+            json={
+                "name": "Round 1",
+                "abbreviation": "R1",
+                "sequence": 1,
+                "status": "draft",
+                "tournament_id": tournament_id,
+            },
+        )
+        round_id = response.json()["id"]
+        response = await client.post(
+            "/api/v1/debate/create",
+            json={"round_id": round_id},
+        )
+        debate_id = response.json()["id"]
+
+        response = await client.patch(
+            f"/api/v1/debate/{debate_id}",
+            json={"round_id": NONEXISTENT_ID},
+        )
+        assert response.status_code == http.HTTPStatus.CONFLICT
+        assert response.json() == {"message": "Referenced resource does not exist"}
+
+
+@pytest.mark.asyncio
+async def test_api_motion_create_invalid_round_id() -> None:
+    """Creating a motion with non-existent round_id returns 409 Conflict."""
+    async with http_client() as client:
+        response = await client.post(
+            "/api/v1/motion/create",
+            json={
+                "text": "This house would test its software",
+                "infoslide": None,
+                "round_id": NONEXISTENT_ID,
+            },
+        )
+        assert response.status_code == http.HTTPStatus.CONFLICT
+        assert response.json() == {"message": "Referenced resource does not exist"}
+
+
+@pytest.mark.asyncio
 async def test_api_ballot_create_invalid_debate_id() -> None:
     """Creating a ballot with non-existent debate_id returns 409 Conflict."""
     async with http_client() as client:

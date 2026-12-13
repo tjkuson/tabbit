@@ -10,13 +10,11 @@ from fastapi import Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
-from sqlalchemy.exc import IntegrityError
 
 from tabbit.database.operations import ballot as crud
 from tabbit.database.schemas.ballot import BallotCreate as DBBallotCreate
 from tabbit.database.schemas.ballot import ListBallotsQuery as DBListBallotsQuery
 from tabbit.database.session import SessionDep
-from tabbit.http.api.constraint_messages import get_constraint_violation_message
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
@@ -47,15 +45,7 @@ async def create_ballot(
     Returns the ballot ID upon creation, or 409 Conflict if constraints are violated.
     """
     db_ballot = DBBallotCreate(**ballot.model_dump())
-    try:
-        ballot_id = BallotID(id=await crud.create_ballot(session, db_ballot))
-    except IntegrityError as exc:
-        logger.warning("Constraint violation.", exc_info=exc)
-        message = get_constraint_violation_message(exc)
-        return JSONResponse(
-            status_code=http.HTTPStatus.CONFLICT,
-            content={"message": message},
-        )
+    ballot_id = BallotID(id=await crud.create_ballot(session, db_ballot))
     logger.info("Created ballot.", extra={"ballot_id": ballot_id})
     return JSONResponse(content=jsonable_encoder(ballot_id))
 

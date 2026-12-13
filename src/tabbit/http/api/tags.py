@@ -8,12 +8,10 @@ from fastapi import Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
-from sqlalchemy.exc import IntegrityError
 
 from tabbit.database.operations import tag as crud
 from tabbit.database.schemas import tag as db_schemas
 from tabbit.database.session import SessionDep
-from tabbit.http.api.constraint_messages import get_constraint_violation_message
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
@@ -50,15 +48,7 @@ async def create_tag(
     violated.
     """
     db_tag = db_schemas.TagCreate(**tag.model_dump())
-    try:
-        tag_id = TagID(id=await crud.create_tag(session, db_tag))
-    except IntegrityError as exc:
-        logger.warning("Constraint violation.", exc_info=exc)
-        msg = get_constraint_violation_message(exc)
-        return JSONResponse(
-            status_code=http.HTTPStatus.CONFLICT,
-            content={"message": msg},
-        )
+    tag_id = TagID(id=await crud.create_tag(session, db_tag))
     logger.info("Created tag.", extra={"tag_id": tag_id})
     return JSONResponse(content=jsonable_encoder(tag_id))
 
@@ -119,7 +109,8 @@ async def delete_tag(
 @tags_router.patch(
     "/{tag_id}",
     response_model=Tag,
-    responses=not_found_response("tag"),
+    responses=not_found_response("tag")
+    | conflict_response("A tag with this name already exists in this tournament"),
 )
 async def patch_tag(
     tag_id: int,
@@ -187,17 +178,7 @@ async def add_speakers_to_tag(
     Returns the tag ID if successful, 404 if tag not found, or 409 on
     constraint violation.
     """
-    try:
-        result = await crud.add_speakers_to_tag(
-            session, tag_id, add_speakers.speaker_ids
-        )
-    except IntegrityError as exc:
-        logger.warning("Constraint violation.", exc_info=exc)
-        msg = get_constraint_violation_message(exc)
-        return JSONResponse(
-            status_code=http.HTTPStatus.CONFLICT,
-            content={"message": msg},
-        )
+    result = await crud.add_speakers_to_tag(session, tag_id, add_speakers.speaker_ids)
 
     if result is None:
         logger.info("Tag not found.", extra={"tag_id": tag_id})
@@ -280,15 +261,7 @@ async def add_judges_to_tag(
     Returns the tag ID if successful, 404 if tag not found, or 409 on
     constraint violation.
     """
-    try:
-        result = await crud.add_judges_to_tag(session, tag_id, add_judges.judge_ids)
-    except IntegrityError as exc:
-        logger.warning("Constraint violation.", exc_info=exc)
-        msg = get_constraint_violation_message(exc)
-        return JSONResponse(
-            status_code=http.HTTPStatus.CONFLICT,
-            content={"message": msg},
-        )
+    result = await crud.add_judges_to_tag(session, tag_id, add_judges.judge_ids)
 
     if result is None:
         logger.info("Tag not found.", extra={"tag_id": tag_id})

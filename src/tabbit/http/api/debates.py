@@ -9,12 +9,10 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
 from pydantic import MISSING
-from sqlalchemy.exc import IntegrityError
 
 from tabbit.database.operations import debate as crud
 from tabbit.database.schemas.debate import ListDebatesQuery as DBListDebatesQuery
 from tabbit.database.session import SessionDep
-from tabbit.http.api.constraint_messages import get_constraint_violation_message
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
@@ -46,15 +44,7 @@ async def create_debate(
 
     Returns the debate ID upon creation, or 409 Conflict if constraints are violated.
     """
-    try:
-        debate_id = DebateID(id=await crud.create_debate(session, debate.round_id))
-    except IntegrityError as exc:
-        logger.warning("Constraint violation.", exc_info=exc)
-        message = get_constraint_violation_message(exc)
-        return JSONResponse(
-            status_code=http.HTTPStatus.CONFLICT,
-            content={"message": message},
-        )
+    debate_id = DebateID(id=await crud.create_debate(session, debate.round_id))
     logger.info("Created debate.", extra={"debate_id": debate_id})
     return JSONResponse(content=jsonable_encoder(debate_id))
 
@@ -115,7 +105,8 @@ async def delete_debate(
 @debates_router.patch(
     "/{debate_id}",
     response_model=Debate,
-    responses=not_found_response("debate"),
+    responses=not_found_response("debate")
+    | conflict_response("Referenced resource does not exist"),
 )
 async def patch_debate(
     debate_id: int,

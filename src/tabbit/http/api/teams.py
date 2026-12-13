@@ -8,12 +8,10 @@ from fastapi import Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from fastapi.responses import Response
-from sqlalchemy.exc import IntegrityError
 
 from tabbit.database.operations import team as crud
 from tabbit.database.schemas import team as db_schemas
 from tabbit.database.session import SessionDep
-from tabbit.http.api.constraint_messages import get_constraint_violation_message
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
@@ -47,15 +45,7 @@ async def create_team(
     Returns the team ID upon creation.
     """
     db_team = db_schemas.TeamCreate(**team.model_dump())
-    try:
-        team_id = TeamID(id=await crud.create_team(session, db_team))
-    except IntegrityError as exc:
-        logger.warning("Constraint violation.", exc_info=exc)
-        message = get_constraint_violation_message(exc)
-        return JSONResponse(
-            status_code=http.HTTPStatus.CONFLICT,
-            content={"message": message},
-        )
+    team_id = TeamID(id=await crud.create_team(session, db_team))
     logger.info("Created team.", extra={"team_id": team_id})
     return JSONResponse(content=jsonable_encoder(team_id))
 
@@ -130,15 +120,7 @@ async def patch_team(
     """
     patch_data = team_patch.model_dump()
     db_patch = db_schemas.TeamPatch(**patch_data)
-    try:
-        db_team = await crud.patch_team(session, team_id, db_patch)
-    except IntegrityError as exc:
-        logger.warning("Constraint violation.", exc_info=exc)
-        message = get_constraint_violation_message(exc)
-        return JSONResponse(
-            status_code=http.HTTPStatus.CONFLICT,
-            content={"message": message},
-        )
+    db_team = await crud.patch_team(session, team_id, db_patch)
 
     if db_team is None:
         logger.info(
