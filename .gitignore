@@ -18,4 +18,4 @@ wheels/
 
 # Tabbit
 *.db
-*.log.jsonl
+*.log.jsonl*

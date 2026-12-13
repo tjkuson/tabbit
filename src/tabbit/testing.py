@@ -1,34 +1,31 @@
 """Testing utilities."""
 
+import contextlib
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
 
 import httpx
+from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.types import Receive
 from starlette.types import Scope
 from starlette.types import Send
 
 from tabbit.asgi import setup_app
-from tabbit.database.models import Base
-from tabbit.database.session import SessionManager
-from tabbit.database.session import get_session_manager
+from tabbit.database.session import create_schema
+from tabbit.database.session import get_engine
+from tabbit.database.session import open_engine
 
 
-async def _test_session_manager() -> AsyncGenerator[SessionManager]:
-    manager = SessionManager(database_url="sqlite+aiosqlite:///:memory:")
-    async with manager.engine.connect() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    try:
-        yield manager
-    finally:
-        await manager.close()
+async def _in_memory_engine() -> AsyncGenerator[AsyncEngine]:
+    async with open_engine("sqlite+aiosqlite:///:memory:") as engine:
+        await create_schema(engine)
+        yield engine
 
 
-@asynccontextmanager
+@contextlib.asynccontextmanager
 async def http_client() -> AsyncGenerator[httpx.AsyncClient]:
     """Create an async HTTP test client backed by an in-memory database."""
     app = setup_app()
-    app.dependency_overrides[get_session_manager] = _test_session_manager
+    app.dependency_overrides[get_engine] = _in_memory_engine
     async with app.router.lifespan_context(app) as lifespan_state:
         assert lifespan_state is not None
 
