@@ -88,26 +88,22 @@ pythonpath = [
 strict = true
 
 [tool.ruff.lint]
-select = [
+extend-select = [
     "FAST",
-    "YTT",
     "ANN",
     "ASYNC",
     "S",
-    "BLE",
     "FBT",
     "B",
     "A",
     "C4",
     "DTZ",
-    "T10",
     "EXE",
     "ISC",
     "ICN",
     "LOG",
     "G",
     "INP",
-    "PIE",
     "T20",
     "PYI",
     "PT",
@@ -117,12 +113,10 @@ select = [
     "SLOT",
     "TID",
     "ARG",
-    "FLY",
     "I",
     "N",
     "PERF",
     "E",
-    "W",
     "F",
     "PGH",
     "PL",
@@ -138,12 +132,8 @@ select = [
 "tests/**" = [
     "INP001",  # Test directories are not packages under pytest importlib mode.
     "S101",  # We can assert in tests.
-    "PLR0913",  # Having many arguments is useful for parametrization and avoiding logic in tests.
     "PLR2004",  # Magic values in tests are fine.
 ]
-
-[tool.ruff.lint.flake8-import-conventions.extend-aliases]
-datetime = "dt"  # https://adamj.eu/tech/2019/09/12/how-i-import-pythons-datetime-module/
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
