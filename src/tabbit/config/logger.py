@@ -115,7 +115,7 @@ _logging_config: Final = {
             "class": logging.handlers.RotatingFileHandler,
             "level": logging.getLevelName(logging.INFO),
             "formatter": "json",
-            "filename": settings.log_filename,
+            "filename": settings.data_dir / "tabbit.log.jsonl",
             "maxBytes": 1000000,
             "backupCount": 3,
         },
@@ -138,8 +138,7 @@ _logging_config: Final = {
 def setup_logging() -> None:
     """Setup and configure application-level logging.
 
-    Create a log file at the configured path if one does not exist
-    already.
+    Log to a file in the data directory, which must already exist.
 
     Process log handlers on a separate thread for performance and close
     gracefully upon normal interpreter termination.
@@ -155,9 +154,6 @@ def setup_logging() -> None:
         Call this function early in the application lifecycle, ideally
         during startup.
     """
-    if not settings.log_filename.exists():
-        settings.log_filename.touch()
-
     logging.config.dictConfig(_logging_config)
 
     queue_handler = logging.getHandlerByName("queue_handler")

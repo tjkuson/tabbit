@@ -70,6 +70,36 @@ jobs:
           uv run --locked \
           coverage report
 
+  package:
+    name: package (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the latest version of uv
+        uses: astral-sh/setup-uv@v10.4.2
+      - name: Build the wheel
+        shell: bash
+        run: |
+          uv build --wheel --out-dir "$RUNNER_TEMP/dist"
+      - name: Open the home page of the packaged application
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          uvx --from dist/*.whl tabbit --no-browser --port 8000 &
+          curl --fail --silent --show-error \
+          --retry 30 --retry-delay 1 --retry-connrefused \
+          http://127.0.0.1:8000/
+
   lockfile:
     name: lockfile
     runs-on: ubuntu-slim

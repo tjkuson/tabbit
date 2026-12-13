@@ -22,7 +22,7 @@
                 <td>{{ tournament.id }}</td>
                 <td>{{ tournament.name }}</td>
                 <td>{{ tournament.slug }}</td>
-                <td>{{ tournament.abbreviation if tournament.abbreviation else '' }}</td>
+                <td>{{ tournament.abbreviation if tournament.abbreviation is not none else '' }}</td>
             </tr>
             {% endfor %}
         </tbody>

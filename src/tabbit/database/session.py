@@ -14,6 +14,7 @@ from sqlalchemy.pool import ConnectionPoolEntry
 
 from tabbit.config.settings import Settings
 from tabbit.config.settings import settings
+from tabbit.database.models import Base
 
 
 @final
@@ -23,6 +24,9 @@ class SessionManager:
     Provides a centralized way to create and manage async database
     sessions. It configures the database and session factory according
     to the provided settings.
+
+    Use it as an async context manager to release its database
+    connections on exit.
 
     Attributes:
         engine: An async engine for database connections.
@@ -74,24 +78,32 @@ class SessionManager:
         database_url = str(settings.database_url)
         return cls(database_url)
 
+    async def create_schema(self) -> None:
+        """Create any tables that do not exist yet.
+
+        Existing tables are left as they are, even if their models have
+        since changed.
+        """
+        async with self.engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+
     @asynccontextmanager
     async def session(self) -> AsyncGenerator[AsyncSession]:
         """Yield an async database session."""
         async with self.sessionmaker() as session:
             yield session
 
-    async def close(self) -> None:
-        """Dispose of the underlying database engine."""
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *_exc_info: object) -> None:
         await self.engine.dispose()
 
 
 async def get_session_manager() -> AsyncGenerator[SessionManager]:
     """Create and manage the database session manager for the app lifespan."""
-    manager = SessionManager.from_settings(settings)
-    try:
+    async with SessionManager.from_settings(settings) as manager:
         yield manager
-    finally:
-        await manager.close()
 
 
 async def get_session(

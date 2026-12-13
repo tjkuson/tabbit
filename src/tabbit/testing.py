@@ -9,19 +9,14 @@ from starlette.types import Scope
 from starlette.types import Send
 
 from tabbit.asgi import setup_app
-from tabbit.database.models import Base
 from tabbit.database.session import SessionManager
 from tabbit.database.session import get_session_manager
 
 
 async def _test_session_manager() -> AsyncGenerator[SessionManager]:
-    manager = SessionManager(database_url="sqlite+aiosqlite:///:memory:")
-    async with manager.engine.connect() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    try:
+    async with SessionManager("sqlite+aiosqlite:///:memory:") as manager:
+        await manager.create_schema()
         yield manager
-    finally:
-        await manager.close()
 
 
 @asynccontextmanager
