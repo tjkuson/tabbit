@@ -2,12 +2,10 @@
 
 import contextlib
 from collections.abc import AsyncGenerator
+from collections.abc import Generator
 
-import httpx
+from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncEngine
-from starlette.types import Receive
-from starlette.types import Scope
-from starlette.types import Send
 
 from tabbit.asgi import setup_app
 from tabbit.database.session import create_schema
@@ -21,20 +19,10 @@ async def _in_memory_engine() -> AsyncGenerator[AsyncEngine]:
         yield engine
 
 
-@contextlib.asynccontextmanager
-async def http_client() -> AsyncGenerator[httpx.AsyncClient]:
-    """Create an async HTTP test client backed by an in-memory database."""
+@contextlib.contextmanager
+def http_client() -> Generator[TestClient]:
+    """Create an HTTP test client backed by an in-memory database."""
     app = setup_app()
     app.dependency_overrides[get_engine] = _in_memory_engine
-    async with app.router.lifespan_context(app) as lifespan_state:
-        assert lifespan_state is not None
-
-        async def _asgi_app(scope: Scope, receive: Receive, send: Send) -> None:
-            scope["state"] = dict(lifespan_state)
-            await app(scope, receive, send)
-
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=_asgi_app),
-            base_url="http://test",
-        ) as client:
-            yield client
+    with TestClient(app, backend_options={"use_uvloop": True}) as client:
+        yield client

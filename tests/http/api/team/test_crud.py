@@ -1,8 +1,8 @@
 import http
 from typing import Final
 
-import httpx
 import pytest
+from fastapi.testclient import TestClient
 
 from tabbit.testing import http_client
 
@@ -12,8 +12,8 @@ TEAM_NAME: Final = "Manchester Debating Union A"
 TEAM_ABBREVIATION: Final = "Manchester A"
 
 
-async def _setup_data(client: httpx.AsyncClient) -> tuple[int, int]:
-    response = await client.post(
+def _setup_data(client: TestClient) -> tuple[int, int]:
+    response = client.post(
         "/api/v1/tournaments/create",
         json={
             "name": TOURNAMENT_NAME,
@@ -22,7 +22,7 @@ async def _setup_data(client: httpx.AsyncClient) -> tuple[int, int]:
     )
     tournament_id = response.json()["id"]
     assert isinstance(tournament_id, int)
-    response = await client.post(
+    response = client.post(
         "/api/v1/team/create",
         json={
             "name": TOURNAMENT_NAME,
@@ -35,10 +35,9 @@ async def _setup_data(client: httpx.AsyncClient) -> tuple[int, int]:
     return tournament_id, team_id
 
 
-@pytest.mark.asyncio
-async def test_api_team_create() -> None:
-    async with http_client() as client:
-        response = await client.post(
+def test_api_team_create() -> None:
+    with http_client() as client:
+        response = client.post(
             "/api/v1/tournaments/create",
             json={
                 "name": TOURNAMENT_NAME,
@@ -46,7 +45,7 @@ async def test_api_team_create() -> None:
             },
         )
         tournament_id = response.json()["id"]
-        response = await client.post(
+        response = client.post(
             "/api/v1/team/create",
             json={
                 "name": TOURNAMENT_NAME,
@@ -57,11 +56,10 @@ async def test_api_team_create() -> None:
     assert response.status_code == http.HTTPStatus.OK
 
 
-@pytest.mark.asyncio
-async def test_api_team_read() -> None:
-    async with http_client() as client:
-        tournament_id, team_id = await _setup_data(client)
-        response = await client.get(f"/api/v1/team/{team_id}")
+def test_api_team_read() -> None:
+    with http_client() as client:
+        tournament_id, team_id = _setup_data(client)
+        response = client.get(f"/api/v1/team/{team_id}")
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == {
         "id": team_id,
@@ -71,7 +69,6 @@ async def test_api_team_read() -> None:
     }
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "abbreviation",
     [
@@ -79,12 +76,12 @@ async def test_api_team_read() -> None:
         None,
     ],
 )
-async def test_api_team_update(
+def test_api_team_update(
     abbreviation: str | None,
 ) -> None:
-    async with http_client() as client:
-        tournament_id, team_id = await _setup_data(client)
-        response = await client.patch(
+    with http_client() as client:
+        tournament_id, team_id = _setup_data(client)
+        response = client.patch(
             f"/api/v1/team/{team_id}",
             json={"abbreviation": abbreviation},
         )
@@ -97,7 +94,7 @@ async def test_api_team_update(
         }
 
         # Check the update persists.
-        response = await client.get(f"/api/v1/team/{team_id}")
+        response = client.get(f"/api/v1/team/{team_id}")
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == {
         "id": team_id,
@@ -107,31 +104,28 @@ async def test_api_team_update(
     }
 
 
-@pytest.mark.asyncio
-async def test_api_team_delete() -> None:
-    async with http_client() as client:
-        _tournament_id, team_id = await _setup_data(client)
-        response = await client.delete(f"/api/v1/team/{team_id}")
+def test_api_team_delete() -> None:
+    with http_client() as client:
+        _tournament_id, team_id = _setup_data(client)
+        response = client.delete(f"/api/v1/team/{team_id}")
         assert response.status_code == http.HTTPStatus.NO_CONTENT
 
         # Check the deleted team cannot be found.
-        response = await client.get(f"/api/v1/team/{team_id}")
+        response = client.get(f"/api/v1/team/{team_id}")
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
-@pytest.mark.asyncio
-async def test_api_team_list_empty() -> None:
-    async with http_client() as client:
-        response = await client.get("/api/v1/team/")
+def test_api_team_list_empty() -> None:
+    with http_client() as client:
+        response = client.get("/api/v1/team/")
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == []
 
 
-@pytest.mark.asyncio
-async def test_api_team_list() -> None:
-    async with http_client() as client:
-        tournament_id, team_id = await _setup_data(client)
-        response = await client.get("/api/v1/team/")
+def test_api_team_list() -> None:
+    with http_client() as client:
+        tournament_id, team_id = _setup_data(client)
+        response = client.get("/api/v1/team/")
     assert response.json() == [
         {
             "id": team_id,
@@ -142,24 +136,23 @@ async def test_api_team_list() -> None:
     ]
 
 
-@pytest.mark.asyncio
-async def test_api_team_list_offset() -> None:
-    async with http_client() as client:
-        response = await client.post(
+def test_api_team_list_offset() -> None:
+    with http_client() as client:
+        response = client.post(
             "/api/v1/tournaments/create",
             json={"name": TOURNAMENT_NAME, "abbreviation": TOURNAMENT_ABBREVIATION},
         )
         tournament_id = response.json()["id"]
-        await client.post(
+        client.post(
             "/api/v1/team/create",
             json={"name": "First Team", "tournament_id": tournament_id},
         )
-        response = await client.post(
+        response = client.post(
             "/api/v1/team/create",
             json={"name": "Last Team", "tournament_id": tournament_id},
         )
         last_id = response.json()["id"]
-        response = await client.get("/api/v1/team/", params={"offset": 1})
+        response = client.get("/api/v1/team/", params={"offset": 1})
     assert response.json() == [
         {
             "id": last_id,
@@ -181,24 +174,23 @@ async def test_api_team_list_offset() -> None:
         (1, 1, 1),
     ],
 )
-@pytest.mark.asyncio
-async def test_team_list_limit(
+def test_team_list_limit(
     insert_n: int,
     limit: int,
     expect_n: int,
 ) -> None:
-    async with http_client() as client:
-        response = await client.post(
+    with http_client() as client:
+        response = client.post(
             "/api/v1/tournaments/create",
             json={"name": TOURNAMENT_NAME, "abbreviation": TOURNAMENT_ABBREVIATION},
         )
         tournament_id = response.json()["id"]
         for idx in range(insert_n):
-            await client.post(
+            client.post(
                 "/api/v1/team/create",
                 json={"name": f"Team {idx}", "tournament_id": tournament_id},
             )
-        response = await client.get("/api/v1/team/", params={"limit": limit})
+        response = client.get("/api/v1/team/", params={"limit": limit})
     assert len(response.json()) == expect_n
 
 
@@ -214,56 +206,54 @@ async def test_team_list_limit(
         (["Oxford AB", "LSE AB", "LSE CD"], "AB", ["Oxford AB", "LSE AB"]),
     ],
 )
-@pytest.mark.asyncio
-async def test_team_list_name_filter(
+def test_team_list_name_filter(
     insert_names: list[str],
     name_filter: str,
     expect_names: list[str],
 ) -> None:
-    async with http_client() as client:
-        response = await client.post(
+    with http_client() as client:
+        response = client.post(
             "/api/v1/tournaments/create",
             json={"name": TOURNAMENT_NAME, "abbreviation": TOURNAMENT_ABBREVIATION},
         )
         tournament_id = response.json()["id"]
         for name in insert_names:
-            await client.post(
+            client.post(
                 "/api/v1/team/create",
                 json={"name": name, "tournament_id": tournament_id},
             )
-        response = await client.get("/api/v1/team/", params={"name": name_filter})
+        response = client.get("/api/v1/team/", params={"name": name_filter})
     names = [team["name"] for team in response.json()]
     assert names == expect_names
 
 
-@pytest.mark.asyncio
-async def test_team_list_tournament_filter() -> None:
-    async with http_client() as client:
+def test_team_list_tournament_filter() -> None:
+    with http_client() as client:
         # Create two tournaments with teams
-        response = await client.post(
+        response = client.post(
             "/api/v1/tournaments/create",
             json={"name": "Tournament 1", "abbreviation": "T1"},
         )
         tournament1_id = response.json()["id"]
-        response = await client.post(
+        response = client.post(
             "/api/v1/team/create",
             json={"name": "Team 1", "tournament_id": tournament1_id},
         )
         team1_id = response.json()["id"]
 
-        response = await client.post(
+        response = client.post(
             "/api/v1/tournaments/create",
             json={"name": "Tournament 2", "abbreviation": "T2"},
         )
         tournament2_id = response.json()["id"]
-        response = await client.post(
+        response = client.post(
             "/api/v1/team/create",
             json={"name": "Team 2", "tournament_id": tournament2_id},
         )
         team2_id = response.json()["id"]
 
         # Filter by tournament 1
-        response = await client.get(
+        response = client.get(
             "/api/v1/team/",
             params={"tournament_id": tournament1_id},
         )
@@ -271,7 +261,7 @@ async def test_team_list_tournament_filter() -> None:
         assert response.json()[0]["id"] == team1_id
 
         # Filter by tournament 2
-        response = await client.get(
+        response = client.get(
             "/api/v1/team/",
             params={"tournament_id": tournament2_id},
         )
@@ -279,31 +269,27 @@ async def test_team_list_tournament_filter() -> None:
     assert response.json()[0]["id"] == team2_id
 
 
-@pytest.mark.asyncio
-async def test_api_team_get_missing() -> None:
-    async with http_client() as client:
-        response = await client.get("/api/v1/team/1")
+def test_api_team_get_missing() -> None:
+    with http_client() as client:
+        response = client.get("/api/v1/team/1")
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
-@pytest.mark.asyncio
-async def test_api_team_delete_missing() -> None:
-    async with http_client() as client:
-        response = await client.delete("/api/v1/team/1")
+def test_api_team_delete_missing() -> None:
+    with http_client() as client:
+        response = client.delete("/api/v1/team/1")
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
-@pytest.mark.asyncio
-async def test_api_team_patch_missing() -> None:
-    async with http_client() as client:
-        response = await client.patch("/api/v1/team/1", json={"abbreviation": None})
+def test_api_team_patch_missing() -> None:
+    with http_client() as client:
+        response = client.patch("/api/v1/team/1", json={"abbreviation": None})
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
-@pytest.mark.asyncio
-async def test_api_team_create_duplicate_name_in_tournament() -> None:
-    async with http_client() as client:
-        response = await client.post(
+def test_api_team_create_duplicate_name_in_tournament() -> None:
+    with http_client() as client:
+        response = client.post(
             "/api/v1/tournaments/create",
             json={
                 "name": TOURNAMENT_NAME,
@@ -313,7 +299,7 @@ async def test_api_team_create_duplicate_name_in_tournament() -> None:
         tournament_id = response.json()["id"]
 
         # Create first team
-        response = await client.post(
+        response = client.post(
             "/api/v1/team/create",
             json={
                 "name": TEAM_NAME,
@@ -324,7 +310,7 @@ async def test_api_team_create_duplicate_name_in_tournament() -> None:
         assert response.status_code == http.HTTPStatus.OK
 
         # Attempt to create duplicate team with same name in same tournament
-        response = await client.post(
+        response = client.post(
             "/api/v1/team/create",
             json={
                 "name": TEAM_NAME,
@@ -336,10 +322,9 @@ async def test_api_team_create_duplicate_name_in_tournament() -> None:
     assert response.json() == {"detail": "Resource already exists"}
 
 
-@pytest.mark.asyncio
-async def test_api_team_patch_duplicate_name_in_tournament() -> None:
-    async with http_client() as client:
-        response = await client.post(
+def test_api_team_patch_duplicate_name_in_tournament() -> None:
+    with http_client() as client:
+        response = client.post(
             "/api/v1/tournaments/create",
             json={
                 "name": TOURNAMENT_NAME,
@@ -349,7 +334,7 @@ async def test_api_team_patch_duplicate_name_in_tournament() -> None:
         tournament_id = response.json()["id"]
 
         # Create first team
-        response = await client.post(
+        response = client.post(
             "/api/v1/team/create",
             json={
                 "name": TEAM_NAME,
@@ -360,7 +345,7 @@ async def test_api_team_patch_duplicate_name_in_tournament() -> None:
         assert response.status_code == http.HTTPStatus.OK
 
         # Create second team with different name
-        response = await client.post(
+        response = client.post(
             "/api/v1/team/create",
             json={
                 "name": "Oxford Union A",
@@ -372,7 +357,7 @@ async def test_api_team_patch_duplicate_name_in_tournament() -> None:
         team_id = response.json()["id"]
 
         # Attempt to patch second team to have same name as first team
-        response = await client.patch(
+        response = client.patch(
             f"/api/v1/team/{team_id}",
             json={"name": TEAM_NAME},
         )

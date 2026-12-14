@@ -1,17 +1,14 @@
 import http
 
-import pytest
-
 from tabbit.testing import http_client
 
 NONEXISTENT_ID = 99999
 
 
-@pytest.mark.asyncio
-async def test_api_team_create_invalid_tournament_id() -> None:
+def test_api_team_create_invalid_tournament_id() -> None:
     """Creating a team with non-existent tournament_id returns 409 Conflict."""
-    async with http_client() as client:
-        response = await client.post(
+    with http_client() as client:
+        response = client.post(
             "/api/v1/team/create",
             json={
                 "name": "Test Team",
@@ -23,11 +20,10 @@ async def test_api_team_create_invalid_tournament_id() -> None:
     assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
-@pytest.mark.asyncio
-async def test_api_speaker_create_invalid_team_id() -> None:
+def test_api_speaker_create_invalid_team_id() -> None:
     """Creating a speaker with non-existent team_id returns 409 Conflict."""
-    async with http_client() as client:
-        response = await client.post(
+    with http_client() as client:
+        response = client.post(
             "/api/v1/speaker/create",
             json={
                 "name": "Test Speaker",
@@ -38,11 +34,10 @@ async def test_api_speaker_create_invalid_team_id() -> None:
     assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
-@pytest.mark.asyncio
-async def test_api_judge_create_invalid_tournament_id() -> None:
+def test_api_judge_create_invalid_tournament_id() -> None:
     """Creating a judge with non-existent tournament_id returns 409 Conflict."""
-    async with http_client() as client:
-        response = await client.post(
+    with http_client() as client:
+        response = client.post(
             "/api/v1/judge/create",
             json={
                 "name": "Test Judge",
@@ -53,11 +48,10 @@ async def test_api_judge_create_invalid_tournament_id() -> None:
     assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
-@pytest.mark.asyncio
-async def test_api_round_create_invalid_tournament_id() -> None:
+def test_api_round_create_invalid_tournament_id() -> None:
     """Creating a round with non-existent tournament_id returns 409 Conflict."""
-    async with http_client() as client:
-        response = await client.post(
+    with http_client() as client:
+        response = client.post(
             "/api/v1/round/create",
             json={
                 "name": "Round 1",
@@ -71,11 +65,10 @@ async def test_api_round_create_invalid_tournament_id() -> None:
     assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
-@pytest.mark.asyncio
-async def test_api_debate_create_invalid_round_id() -> None:
+def test_api_debate_create_invalid_round_id() -> None:
     """Creating a debate with non-existent round_id returns 409 Conflict."""
-    async with http_client() as client:
-        response = await client.post(
+    with http_client() as client:
+        response = client.post(
             "/api/v1/debate/create",
             json={
                 "round_id": NONEXISTENT_ID,
@@ -85,16 +78,15 @@ async def test_api_debate_create_invalid_round_id() -> None:
     assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
-@pytest.mark.asyncio
-async def test_api_debate_patch_invalid_round_id() -> None:
+def test_api_debate_patch_invalid_round_id() -> None:
     """Moving a debate to a non-existent round returns 409 Conflict."""
-    async with http_client() as client:
-        response = await client.post(
+    with http_client() as client:
+        response = client.post(
             "/api/v1/tournaments/create",
             json={"name": "Test Tournament", "abbreviation": "TT"},
         )
         tournament_id = response.json()["id"]
-        response = await client.post(
+        response = client.post(
             "/api/v1/round/create",
             json={
                 "name": "Round 1",
@@ -105,12 +97,12 @@ async def test_api_debate_patch_invalid_round_id() -> None:
             },
         )
         round_id = response.json()["id"]
-        response = await client.post(
+        response = client.post(
             "/api/v1/debate/create",
             json={"round_id": round_id},
         )
         debate_id = response.json()["id"]
-        response = await client.patch(
+        response = client.patch(
             f"/api/v1/debate/{debate_id}",
             json={"round_id": NONEXISTENT_ID},
         )
@@ -119,11 +111,10 @@ async def test_api_debate_patch_invalid_round_id() -> None:
     assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
-@pytest.mark.asyncio
-async def test_api_motion_create_invalid_round_id() -> None:
+def test_api_motion_create_invalid_round_id() -> None:
     """Creating a motion with non-existent round_id returns 409 Conflict."""
-    async with http_client() as client:
-        response = await client.post(
+    with http_client() as client:
+        response = client.post(
             "/api/v1/motion/create",
             json={
                 "text": "This house would test its software",
@@ -136,12 +127,11 @@ async def test_api_motion_create_invalid_round_id() -> None:
     assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
-@pytest.mark.asyncio
-async def test_api_ballot_create_invalid_debate_id() -> None:
+def test_api_ballot_create_invalid_debate_id() -> None:
     """Creating a ballot with non-existent debate_id returns 409 Conflict."""
-    async with http_client() as client:
+    with http_client() as client:
         # Create valid tournament and judge
-        tournament_response = await client.post(
+        tournament_response = client.post(
             "/api/v1/tournaments/create",
             json={
                 "name": "Test Tournament",
@@ -150,7 +140,7 @@ async def test_api_ballot_create_invalid_debate_id() -> None:
         )
         tournament_id = tournament_response.json()["id"]
 
-        judge_response = await client.post(
+        judge_response = client.post(
             "/api/v1/judge/create",
             json={
                 "name": "Test Judge",
@@ -160,7 +150,7 @@ async def test_api_ballot_create_invalid_debate_id() -> None:
         judge_id = judge_response.json()["id"]
 
         # Try to create ballot with invalid debate_id
-        response = await client.post(
+        response = client.post(
             "/api/v1/ballot/create",
             json={
                 "debate_id": NONEXISTENT_ID,
@@ -172,12 +162,11 @@ async def test_api_ballot_create_invalid_debate_id() -> None:
     assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
-@pytest.mark.asyncio
-async def test_api_ballot_create_invalid_judge_id() -> None:
+def test_api_ballot_create_invalid_judge_id() -> None:
     """Creating a ballot with non-existent judge_id returns 409 Conflict."""
-    async with http_client() as client:
+    with http_client() as client:
         # Create valid tournament, round, and debate
-        tournament_response = await client.post(
+        tournament_response = client.post(
             "/api/v1/tournaments/create",
             json={
                 "name": "Test Tournament",
@@ -186,7 +175,7 @@ async def test_api_ballot_create_invalid_judge_id() -> None:
         )
         tournament_id = tournament_response.json()["id"]
 
-        round_response = await client.post(
+        round_response = client.post(
             "/api/v1/round/create",
             json={
                 "name": "Round 1",
@@ -198,7 +187,7 @@ async def test_api_ballot_create_invalid_judge_id() -> None:
         )
         round_id = round_response.json()["id"]
 
-        debate_response = await client.post(
+        debate_response = client.post(
             "/api/v1/debate/create",
             json={
                 "round_id": round_id,
@@ -207,7 +196,7 @@ async def test_api_ballot_create_invalid_judge_id() -> None:
         debate_id = debate_response.json()["id"]
 
         # Try to create ballot with invalid judge_id
-        response = await client.post(
+        response = client.post(
             "/api/v1/ballot/create",
             json={
                 "debate_id": debate_id,
@@ -219,12 +208,11 @@ async def test_api_ballot_create_invalid_judge_id() -> None:
     assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
-@pytest.mark.asyncio
-async def test_api_ballot_speaker_points_create_invalid_ballot_id() -> None:
+def test_api_ballot_speaker_points_create_invalid_ballot_id() -> None:
     """Creating ballot speaker points with non-existent ballot_id returns 409."""
-    async with http_client() as client:
+    with http_client() as client:
         # Create valid tournament, team, and speaker
-        tournament_response = await client.post(
+        tournament_response = client.post(
             "/api/v1/tournaments/create",
             json={
                 "name": "Test Tournament",
@@ -233,7 +221,7 @@ async def test_api_ballot_speaker_points_create_invalid_ballot_id() -> None:
         )
         tournament_id = tournament_response.json()["id"]
 
-        team_response = await client.post(
+        team_response = client.post(
             "/api/v1/team/create",
             json={
                 "name": "Test Team",
@@ -243,7 +231,7 @@ async def test_api_ballot_speaker_points_create_invalid_ballot_id() -> None:
         )
         team_id = team_response.json()["id"]
 
-        speaker_response = await client.post(
+        speaker_response = client.post(
             "/api/v1/speaker/create",
             json={
                 "name": "Test Speaker",
@@ -253,7 +241,7 @@ async def test_api_ballot_speaker_points_create_invalid_ballot_id() -> None:
         speaker_id = speaker_response.json()["id"]
 
         # Try to create ballot speaker points with invalid ballot_id
-        response = await client.post(
+        response = client.post(
             "/api/v1/ballot-speaker-points/create",
             json={
                 "ballot_id": NONEXISTENT_ID,
@@ -266,12 +254,11 @@ async def test_api_ballot_speaker_points_create_invalid_ballot_id() -> None:
     assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
-@pytest.mark.asyncio
-async def test_api_ballot_speaker_points_create_invalid_speaker_id() -> None:
+def test_api_ballot_speaker_points_create_invalid_speaker_id() -> None:
     """Creating ballot speaker points with non-existent speaker_id returns 409."""
-    async with http_client() as client:
+    with http_client() as client:
         # Create valid tournament, round, debate, judge, and ballot
-        tournament_response = await client.post(
+        tournament_response = client.post(
             "/api/v1/tournaments/create",
             json={
                 "name": "Test Tournament",
@@ -280,7 +267,7 @@ async def test_api_ballot_speaker_points_create_invalid_speaker_id() -> None:
         )
         tournament_id = tournament_response.json()["id"]
 
-        round_response = await client.post(
+        round_response = client.post(
             "/api/v1/round/create",
             json={
                 "name": "Round 1",
@@ -292,7 +279,7 @@ async def test_api_ballot_speaker_points_create_invalid_speaker_id() -> None:
         )
         round_id = round_response.json()["id"]
 
-        debate_response = await client.post(
+        debate_response = client.post(
             "/api/v1/debate/create",
             json={
                 "round_id": round_id,
@@ -300,7 +287,7 @@ async def test_api_ballot_speaker_points_create_invalid_speaker_id() -> None:
         )
         debate_id = debate_response.json()["id"]
 
-        judge_response = await client.post(
+        judge_response = client.post(
             "/api/v1/judge/create",
             json={
                 "name": "Test Judge",
@@ -309,7 +296,7 @@ async def test_api_ballot_speaker_points_create_invalid_speaker_id() -> None:
         )
         judge_id = judge_response.json()["id"]
 
-        ballot_response = await client.post(
+        ballot_response = client.post(
             "/api/v1/ballot/create",
             json={
                 "debate_id": debate_id,
@@ -320,7 +307,7 @@ async def test_api_ballot_speaker_points_create_invalid_speaker_id() -> None:
         ballot_id = ballot_response.json()["id"]
 
         # Try to create ballot speaker points with invalid speaker_id
-        response = await client.post(
+        response = client.post(
             "/api/v1/ballot-speaker-points/create",
             json={
                 "ballot_id": ballot_id,
@@ -333,12 +320,11 @@ async def test_api_ballot_speaker_points_create_invalid_speaker_id() -> None:
     assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
-@pytest.mark.asyncio
-async def test_api_ballot_team_score_create_invalid_ballot_id() -> None:
+def test_api_ballot_team_score_create_invalid_ballot_id() -> None:
     """Creating ballot team score with non-existent ballot_id returns 409."""
-    async with http_client() as client:
+    with http_client() as client:
         # Create valid tournament and team
-        tournament_response = await client.post(
+        tournament_response = client.post(
             "/api/v1/tournaments/create",
             json={
                 "name": "Test Tournament",
@@ -347,7 +333,7 @@ async def test_api_ballot_team_score_create_invalid_ballot_id() -> None:
         )
         tournament_id = tournament_response.json()["id"]
 
-        team_response = await client.post(
+        team_response = client.post(
             "/api/v1/team/create",
             json={
                 "name": "Test Team",
@@ -358,7 +344,7 @@ async def test_api_ballot_team_score_create_invalid_ballot_id() -> None:
         team_id = team_response.json()["id"]
 
         # Try to create ballot team score with invalid ballot_id
-        response = await client.post(
+        response = client.post(
             "/api/v1/ballot-team-score/create",
             json={
                 "ballot_id": NONEXISTENT_ID,
@@ -370,12 +356,11 @@ async def test_api_ballot_team_score_create_invalid_ballot_id() -> None:
     assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
-@pytest.mark.asyncio
-async def test_api_ballot_team_score_create_invalid_team_id() -> None:
+def test_api_ballot_team_score_create_invalid_team_id() -> None:
     """Creating ballot team score with non-existent team_id returns 409."""
-    async with http_client() as client:
+    with http_client() as client:
         # Create valid tournament, round, debate, judge, and ballot
-        tournament_response = await client.post(
+        tournament_response = client.post(
             "/api/v1/tournaments/create",
             json={
                 "name": "Test Tournament",
@@ -384,7 +369,7 @@ async def test_api_ballot_team_score_create_invalid_team_id() -> None:
         )
         tournament_id = tournament_response.json()["id"]
 
-        round_response = await client.post(
+        round_response = client.post(
             "/api/v1/round/create",
             json={
                 "name": "Round 1",
@@ -396,7 +381,7 @@ async def test_api_ballot_team_score_create_invalid_team_id() -> None:
         )
         round_id = round_response.json()["id"]
 
-        debate_response = await client.post(
+        debate_response = client.post(
             "/api/v1/debate/create",
             json={
                 "round_id": round_id,
@@ -404,7 +389,7 @@ async def test_api_ballot_team_score_create_invalid_team_id() -> None:
         )
         debate_id = debate_response.json()["id"]
 
-        judge_response = await client.post(
+        judge_response = client.post(
             "/api/v1/judge/create",
             json={
                 "name": "Test Judge",
@@ -413,7 +398,7 @@ async def test_api_ballot_team_score_create_invalid_team_id() -> None:
         )
         judge_id = judge_response.json()["id"]
 
-        ballot_response = await client.post(
+        ballot_response = client.post(
             "/api/v1/ballot/create",
             json={
                 "debate_id": debate_id,
@@ -424,7 +409,7 @@ async def test_api_ballot_team_score_create_invalid_team_id() -> None:
         ballot_id = ballot_response.json()["id"]
 
         # Try to create ballot team score with invalid team_id
-        response = await client.post(
+        response = client.post(
             "/api/v1/ballot-team-score/create",
             json={
                 "ballot_id": ballot_id,
@@ -436,11 +421,10 @@ async def test_api_ballot_team_score_create_invalid_team_id() -> None:
     assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
-@pytest.mark.asyncio
-async def test_api_tag_create_invalid_tournament_id() -> None:
+def test_api_tag_create_invalid_tournament_id() -> None:
     """Creating a tag with non-existent tournament_id returns 409 Conflict."""
-    async with http_client() as client:
-        response = await client.post(
+    with http_client() as client:
+        response = client.post(
             "/api/v1/tag/create",
             json={
                 "name": "Test Tag",

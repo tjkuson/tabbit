@@ -8,7 +8,7 @@ import sys
 from collections.abc import Generator
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 
 from tabbit.cli import main
@@ -36,9 +36,9 @@ def test_tournament_survives_restart(tmp_path: Path) -> None:
     """Tournaments are still there the next time that Tabbit is launched."""
     data_dir = tmp_path / "new" / "directory"
     with _launch(data_dir, "--no-browser") as url:
-        httpx.post(f"{url}/api/v1/tournaments/create", json={"name": "Oxford IV"})
+        httpx2.post(f"{url}/api/v1/tournaments/create", json={"name": "Oxford IV"})
     with _launch(data_dir, "--no-browser") as url:
-        response = httpx.get(url)
+        response = httpx2.get(url)
     assert "Oxford IV" in response.text
 
 
@@ -52,7 +52,7 @@ def test_opens_browser(
 ) -> None:
     """The browser opens at the port that is listened on, unless disabled."""
     with _launch(tmp_path, *options) as url:
-        httpx.get(url)
+        httpx2.get(url)
     # The stand-in browser prints the URL that it is given.
     assert (url in capsys.readouterr().out) is opens
 
@@ -64,7 +64,7 @@ def test_rejects_foreign_host(tmp_path: Path) -> None:
     this computer to reach Tabbit, which has no authentication.
     """
     with _launch(tmp_path, "--no-browser") as url:
-        response = httpx.get(url, headers={"Host": "attacker.example"})
+        response = httpx2.get(url, headers={"Host": "attacker.example"})
     assert response.status_code == http.HTTPStatus.BAD_REQUEST
 
 
