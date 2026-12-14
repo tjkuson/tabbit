@@ -25,6 +25,7 @@ dependencies = [
     "sqlalchemy[asyncio]~=2.1",
     "starlette~=1.10",
     "uvicorn~=0.56.0",
+    "uvloop~=0.24.0 ; sys_platform != 'win32'",
 ]
 
 [project.scripts]
@@ -42,7 +43,6 @@ dev = [
     "pytest-asyncio~=1.5",
     "pytest-randomly~=5.1",
     "pytest-xdist~=3.9",
-    "uvloop~=0.24.0",
 ]
 
 [tool.coverage.run]

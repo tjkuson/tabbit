@@ -50,7 +50,12 @@ class _Arguments(argparse.Namespace):
         return arguments
 
 
-async def _serve(listener: socket.socket, *, open_browser: bool) -> None:
+async def _serve(
+    config: uvicorn.Config,
+    listener: socket.socket,
+    *,
+    open_browser: bool,
+) -> None:
     async with open_engine(settings.database_url) as engine:
         await create_schema(engine)
 
@@ -64,9 +69,7 @@ async def _serve(listener: socket.socket, *, open_browser: bool) -> None:
         flush=True,
     )
 
-    # Without authentication, DNS rebinding would let websites reach Tabbit.
-    local_app = TrustedHostMiddleware(app, allowed_hosts=[host, "localhost"])
-    server = uvicorn.Server(uvicorn.Config(local_app, log_config=None))
+    server = uvicorn.Server(config)
     async with asyncio.TaskGroup() as tg:
         tg.create_task(server.serve(sockets=[listener]))
         if open_browser:
@@ -95,6 +98,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     with listener:
         settings.data_dir.mkdir(parents=True, exist_ok=True)
         setup_logging()
+        # Without authentication, DNS rebinding would let websites reach Tabbit.
+        local_app = TrustedHostMiddleware(app, allowed_hosts=[host, "localhost"])
+        config = uvicorn.Config(local_app, log_config=None)
         with contextlib.suppress(KeyboardInterrupt):
-            asyncio.run(_serve(listener, open_browser=arguments.browser))
+            asyncio.run(
+                _serve(config, listener, open_browser=arguments.browser),
+                loop_factory=config.get_loop_factory(),
+            )
     return 0

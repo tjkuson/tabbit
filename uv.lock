@@ -539,6 +539,7 @@ dependencies = [
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "starlette" },
     { name = "uvicorn" },
+    { name = "uvloop", marker = "sys_platform != 'win32'" },
 ]
 
 [package.dev-dependencies]
@@ -549,7 +550,6 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "pytest-randomly" },
     { name = "pytest-xdist" },
-    { name = "uvloop" },
 ]
 
 [package.metadata]
@@ -564,6 +564,7 @@ requires-dist = [
     { name = "sqlalchemy", extras = ["asyncio"], specifier = "~=2.1" },
     { name = "starlette", specifier = "~=1.10" },
     { name = "uvicorn", specifier = "~=0.56.0" },
+    { name = "uvloop", marker = "sys_platform != 'win32'", specifier = "~=0.24.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -574,7 +575,6 @@ dev = [
     { name = "pytest-asyncio", specifier = "~=1.5" },
     { name = "pytest-randomly", specifier = "~=5.1" },
     { name = "pytest-xdist", specifier = "~=3.9" },
-    { name = "uvloop", specifier = "~=0.24.0" },
 ]
 
 [[package]]
