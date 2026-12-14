@@ -31,7 +31,7 @@ def setup_app() -> FastAPI:
         exception_handlers={IntegrityError: handle_integrity_error},
     )
 
-    @app.exception_handler(StarletteHTTPException)
+    @app.exception_handler(http.HTTPStatus.NOT_FOUND)
     async def custom_404_handler(
         request: Request,
         exc: StarletteHTTPException,
@@ -40,9 +40,6 @@ def setup_app() -> FastAPI:
 
         Return HTML for non-API routes, JSON for API routes.
         """
-        if exc.status_code != http.HTTPStatus.NOT_FOUND:  # pragma: no cover
-            raise exc
-
         if request.url.path.startswith("/api/v1/"):
             return JSONResponse(
                 status_code=http.HTTPStatus.NOT_FOUND,
