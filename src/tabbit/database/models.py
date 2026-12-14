@@ -82,10 +82,6 @@ class Speaker(Base):
     name: Mapped[str]
 
     team: Mapped[Team] = relationship(back_populates="speakers")
-    ballot_speaker_points: Mapped[list[BallotSpeakerPoints]] = relationship(
-        back_populates="speaker",
-        cascade="all, delete-orphan",
-    )
     tags: Mapped[list[Tag]] = relationship(
         secondary=TableName.SPEAKER_TAG,
         back_populates="speakers",
@@ -101,10 +97,6 @@ class Judge(Base):
     name: Mapped[str]
 
     tournament: Mapped[Tournament] = relationship(back_populates="judges")
-    ballots: Mapped[list[Ballot]] = relationship(
-        back_populates="judge",
-        cascade="all, delete-orphan",
-    )
     tags: Mapped[list[Tag]] = relationship(
         secondary=TableName.JUDGE_TAG,
         back_populates="judges",
@@ -130,10 +122,6 @@ class Round(Base):
     status: Mapped[RoundStatus]
 
     tournament: Mapped[Tournament] = relationship(back_populates="rounds")
-    debates: Mapped[list[Debate]] = relationship(
-        back_populates="round",
-        cascade="all, delete-orphan",
-    )
     motions: Mapped[list[Motion]] = relationship(
         back_populates="round",
         cascade="all, delete-orphan",
@@ -172,72 +160,6 @@ class Tag(Base):
         secondary=TableName.JUDGE_TAG,
         back_populates="tags",
     )
-
-
-@final
-class Debate(Base):
-    __tablename__ = TableName.DEBATE
-
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    round_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.ROUND}.id"))
-
-    round: Mapped[Round] = relationship(back_populates="debates")
-    ballots: Mapped[list[Ballot]] = relationship(
-        back_populates="debate",
-        cascade="all, delete-orphan",
-    )
-
-
-@final
-class Ballot(Base):
-    __tablename__ = TableName.BALLOT
-
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    debate_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.DEBATE}.id"))
-    judge_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.JUDGE}.id"))
-    version: Mapped[int] = mapped_column(default=1)
-
-    debate: Mapped[Debate] = relationship(back_populates="ballots")
-    judge: Mapped[Judge] = relationship(back_populates="ballots")
-    ballot_speaker_points: Mapped[list[BallotSpeakerPoints]] = relationship(
-        back_populates="ballot",
-        cascade="all, delete-orphan",
-    )
-    ballot_team_scores: Mapped[list[BallotTeamScore]] = relationship(
-        back_populates="ballot",
-        cascade="all, delete-orphan",
-    )
-
-
-@final
-class BallotSpeakerPoints(Base):
-    __tablename__ = TableName.BALLOT_SPEAKER_POINTS
-    __table_args__ = (
-        UniqueConstraint("ballot_id", "speaker_id", name="uq_ballot_speaker"),
-    )
-
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    ballot_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.BALLOT}.id"))
-    speaker_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.SPEAKER}.id"))
-    speaker_position: Mapped[int]
-    score: Mapped[int]
-
-    ballot: Mapped[Ballot] = relationship(back_populates="ballot_speaker_points")
-    speaker: Mapped[Speaker] = relationship(back_populates="ballot_speaker_points")
-
-
-@final
-class BallotTeamScore(Base):
-    __tablename__ = TableName.BALLOT_TEAM_SCORE
-    __table_args__ = (UniqueConstraint("ballot_id", "team_id", name="uq_ballot_team"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    ballot_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.BALLOT}.id"))
-    team_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.TEAM}.id"))
-    score: Mapped[int]
-
-    ballot: Mapped[Ballot] = relationship(back_populates="ballot_team_scores")
-    team: Mapped[Team] = relationship()
 
 
 @final

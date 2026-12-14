@@ -78,7 +78,7 @@ overview may be helpful.
 - `tabbit.config`: manages configuration (such as application settings and
   logging).
 - `tabbit.database`: manages database operations (such as creating, reading,
-  updating, and deleting data), models for representing database objections, and
+  updating, and deleting data), models for representing database objects, and
   session management.
 - `tabbit.exceptions`: Tabbit exception types.
 - `tabbit.http`: manages the user-facing API.
