@@ -17,7 +17,7 @@ def test_api_team_create_invalid_tournament_id() -> None:
             },
         )
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "Referenced resource does not exist"}
+    assert response.json() == {"detail": "A related resource is missing or in use"}
 
 
 def test_api_speaker_create_invalid_team_id() -> None:
@@ -31,7 +31,7 @@ def test_api_speaker_create_invalid_team_id() -> None:
             },
         )
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "Referenced resource does not exist"}
+    assert response.json() == {"detail": "A related resource is missing or in use"}
 
 
 def test_api_judge_create_invalid_tournament_id() -> None:
@@ -45,7 +45,7 @@ def test_api_judge_create_invalid_tournament_id() -> None:
             },
         )
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "Referenced resource does not exist"}
+    assert response.json() == {"detail": "A related resource is missing or in use"}
 
 
 def test_api_round_create_invalid_tournament_id() -> None:
@@ -62,7 +62,7 @@ def test_api_round_create_invalid_tournament_id() -> None:
             },
         )
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "Referenced resource does not exist"}
+    assert response.json() == {"detail": "A related resource is missing or in use"}
 
 
 def test_api_motion_create_invalid_round_id() -> None:
@@ -78,7 +78,7 @@ def test_api_motion_create_invalid_round_id() -> None:
         )
 
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "Referenced resource does not exist"}
+    assert response.json() == {"detail": "A related resource is missing or in use"}
 
 
 def test_api_tag_create_invalid_tournament_id() -> None:
@@ -92,4 +92,4 @@ def test_api_tag_create_invalid_tournament_id() -> None:
             },
         )
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "Referenced resource does not exist"}
+    assert response.json() == {"detail": "A related resource is missing or in use"}

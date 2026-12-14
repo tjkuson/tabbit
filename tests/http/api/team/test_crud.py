@@ -18,6 +18,7 @@ def _setup_data(client: TestClient) -> tuple[int, int]:
         json={
             "name": TOURNAMENT_NAME,
             "abbreviation": TOURNAMENT_ABBREVIATION,
+            "slug": "wudc2026",
         },
     )
     tournament_id = response.json()["id"]
@@ -42,6 +43,7 @@ def test_api_team_create() -> None:
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
+                "slug": "wudc2026",
             },
         )
         tournament_id = response.json()["id"]
@@ -140,7 +142,11 @@ def test_api_team_list_offset() -> None:
     with http_client() as client:
         response = client.post(
             "/api/v1/tournaments/create",
-            json={"name": TOURNAMENT_NAME, "abbreviation": TOURNAMENT_ABBREVIATION},
+            json={
+                "name": TOURNAMENT_NAME,
+                "abbreviation": TOURNAMENT_ABBREVIATION,
+                "slug": "wudc2026",
+            },
         )
         tournament_id = response.json()["id"]
         client.post(
@@ -182,7 +188,11 @@ def test_team_list_limit(
     with http_client() as client:
         response = client.post(
             "/api/v1/tournaments/create",
-            json={"name": TOURNAMENT_NAME, "abbreviation": TOURNAMENT_ABBREVIATION},
+            json={
+                "name": TOURNAMENT_NAME,
+                "abbreviation": TOURNAMENT_ABBREVIATION,
+                "slug": "wudc2026",
+            },
         )
         tournament_id = response.json()["id"]
         for idx in range(insert_n):
@@ -198,10 +208,10 @@ def test_team_list_limit(
     ("insert_names", "name_filter", "expect_names"),
     [
         ([], "", []),
-        ([], "Foo", []),
-        (["Foo"], "", ["Foo"]),
-        (["Foo", "Bar"], "Foo", ["Foo"]),
-        (["Foo", "Bar"], "foo", ["Foo"]),
+        ([], "Zagreb A", []),
+        (["Zagreb A"], "", ["Zagreb A"]),
+        (["Zagreb A", "Manchester A"], "Zagreb A", ["Zagreb A"]),
+        (["Zagreb A", "Manchester A"], "zagreb a", ["Zagreb A"]),
         (["Oxford AB", "LSE AB", "LSE CD"], "LSE", ["LSE AB", "LSE CD"]),
         (["Oxford AB", "LSE AB", "LSE CD"], "AB", ["Oxford AB", "LSE AB"]),
     ],
@@ -214,7 +224,11 @@ def test_team_list_name_filter(
     with http_client() as client:
         response = client.post(
             "/api/v1/tournaments/create",
-            json={"name": TOURNAMENT_NAME, "abbreviation": TOURNAMENT_ABBREVIATION},
+            json={
+                "name": TOURNAMENT_NAME,
+                "abbreviation": TOURNAMENT_ABBREVIATION,
+                "slug": "wudc2026",
+            },
         )
         tournament_id = response.json()["id"]
         for name in insert_names:
@@ -227,12 +241,29 @@ def test_team_list_name_filter(
     assert names == expect_names
 
 
+def test_team_search_treats_symbols_as_text() -> None:
+    """A percent sign is not a wildcard."""
+    with http_client() as client:
+        client.post(
+            "/api/v1/tournaments/create",
+            json={"name": "Manchester IV", "slug": "manchesteriv"},
+        )
+        for name in ("100% Zagreb", "Zagreb A"):
+            client.post(
+                "/api/v1/team/create",
+                json={"name": name, "tournament_id": 1},
+            )
+        teams = client.get("/api/v1/team/", params={"name": "%"}).json()
+
+    assert [team["name"] for team in teams] == ["100% Zagreb"]
+
+
 def test_team_list_tournament_filter() -> None:
     with http_client() as client:
         # Create two tournaments with teams
         response = client.post(
             "/api/v1/tournaments/create",
-            json={"name": "Tournament 1", "abbreviation": "T1"},
+            json={"name": "Manchester IV", "slug": "manchesteriv"},
         )
         tournament1_id = response.json()["id"]
         response = client.post(
@@ -243,7 +274,7 @@ def test_team_list_tournament_filter() -> None:
 
         response = client.post(
             "/api/v1/tournaments/create",
-            json={"name": "Tournament 2", "abbreviation": "T2"},
+            json={"name": "Zagreb Open", "slug": "zagrebopen"},
         )
         tournament2_id = response.json()["id"]
         response = client.post(
@@ -294,6 +325,7 @@ def test_api_team_create_duplicate_name_in_tournament() -> None:
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
+                "slug": "wudc2026",
             },
         )
         tournament_id = response.json()["id"]
@@ -329,6 +361,7 @@ def test_api_team_patch_duplicate_name_in_tournament() -> None:
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
+                "slug": "wudc2026",
             },
         )
         tournament_id = response.json()["id"]

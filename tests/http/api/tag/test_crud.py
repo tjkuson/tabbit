@@ -20,6 +20,7 @@ def _setup_tournament(client: TestClient) -> int:
         json={
             "name": TOURNAMENT_NAME,
             "abbreviation": TOURNAMENT_ABBREVIATION,
+            "slug": "wudc2026",
         },
     )
     tournament_id = response.json()["id"]
@@ -131,8 +132,8 @@ def test_api_tag_create_duplicate_name_different_tournament() -> None:
         response = client.post(
             "/api/v1/tournaments/create",
             json={
-                "name": "Another Tournament",
-                "abbreviation": "AT",
+                "name": "Zagreb Open",
+                "slug": "zagrebopen",
             },
         )
         tournament2_id = response.json()["id"]
@@ -304,10 +305,10 @@ def test_tag_list_limit(
     ("insert_names", "name_filter", "expect_names"),
     [
         ([], "", []),
-        ([], "Foo", []),
-        (["Foo"], "", ["Foo"]),
-        (["Foo", "Bar"], "Foo", ["Foo"]),
-        (["Foo", "Bar"], "foo", ["Foo"]),
+        ([], "Novice", []),
+        (["Novice"], "", ["Novice"]),
+        (["Novice", "Expert"], "Novice", ["Novice"]),
+        (["Novice", "Expert"], "novice", ["Novice"]),
         (
             ["Novice Speaker", "Expert Speaker", "Novice Judge"],
             "Novice",
@@ -351,7 +352,7 @@ def test_tag_list_tournament_filter() -> None:
 
         response = client.post(
             "/api/v1/tournaments/create",
-            json={"name": "Tournament 2", "abbreviation": "T2"},
+            json={"name": "Zagreb Open", "slug": "zagrebopen"},
         )
         tournament2_id = response.json()["id"]
         response = client.post(

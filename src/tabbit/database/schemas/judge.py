@@ -1,8 +1,10 @@
 """Judge database schemas."""
 
 from dataclasses import dataclass
+from typing import final
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class JudgeCreate:
     """Schema for creating a judge."""
@@ -11,6 +13,7 @@ class JudgeCreate:
     name: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Judge:
     """Schema for a judge with ID."""
@@ -20,6 +23,7 @@ class Judge:
     name: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class ListJudgesQuery:
     """Schema for listing judges with filters."""

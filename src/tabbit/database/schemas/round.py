@@ -1,11 +1,13 @@
 """Round database schemas."""
 
 from dataclasses import dataclass
+from typing import final
 
 from tabbit.database.enums import RoundStatus
 from tabbit.sentinel import Unset
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class RoundCreate:
     """Schema for creating a round."""
@@ -17,6 +19,7 @@ class RoundCreate:
     abbreviation: str | None = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Round:
     """Schema for a round with ID."""
@@ -29,6 +32,7 @@ class Round:
     abbreviation: str | None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class RoundPatch:
     """Schema for partially updating a round."""
@@ -39,6 +43,7 @@ class RoundPatch:
     status: RoundStatus | Unset = Unset
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class ListRoundsQuery:
     """Schema for listing rounds with filters."""

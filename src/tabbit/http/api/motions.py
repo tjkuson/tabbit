@@ -15,6 +15,7 @@ from tabbit.database.session import SessionDep
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
+from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.motion import ListMotionsQuery
 from tabbit.http.api.schemas.motion import Motion
 from tabbit.http.api.schemas.motion import MotionCreate
@@ -49,7 +50,7 @@ async def create_motion(
     responses=not_found_response("motion"),
 )
 async def get_motion(
-    motion_id: int,
+    motion_id: PositiveInt64,
     session: SessionDep,
 ) -> Motion:
     """Get a motion using its ID."""
@@ -67,7 +68,7 @@ async def get_motion(
     responses=not_found_response("motion"),
 )
 async def delete_motion(
-    motion_id: int,
+    motion_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
     """Delete an existing motion."""
@@ -83,7 +84,7 @@ async def delete_motion(
     responses=not_found_response("motion"),
 )
 async def patch_motion(
-    motion_id: int,
+    motion_id: PositiveInt64,
     motion_patch: MotionPatch,
     session: SessionDep,
 ) -> Motion:

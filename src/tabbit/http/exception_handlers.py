@@ -40,13 +40,16 @@ async def integrity_error_handler(
         case sqlite3.IntegrityError(
             sqlite_errorcode=sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY,
         ):
-            detail = "Referenced resource does not exist"
-        case sqlite3.IntegrityError(sqlite_errorcode=sqlite3.SQLITE_CONSTRAINT_UNIQUE):
+            detail = "A related resource is missing or in use"
+        case sqlite3.IntegrityError(
+            sqlite_errorcode=sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY
+            | sqlite3.SQLITE_CONSTRAINT_UNIQUE,
+        ):
             detail = "Resource already exists"
         case _:
             raise exc
 
-    logger.info("Constraint violation.", extra={"violation": str(exc.orig)})
+    logger.info("Constraint violation.", extra={"violation": exc.orig})
     return JSONResponse(
         status_code=http.HTTPStatus.CONFLICT,
         content={"detail": detail},

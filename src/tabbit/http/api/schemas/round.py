@@ -1,28 +1,34 @@
+from typing import final
+
 from pydantic import MISSING
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
 
 from tabbit.database.enums import RoundStatus
+from tabbit.http.api.schemas.fields import NonBlankStr
+from tabbit.http.api.schemas.fields import Page
+from tabbit.http.api.schemas.fields import PositiveInt64
+from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
 class RoundBase(BaseModel):
     """Shared round properties."""
 
-    name: str = Field(
+    name: NonBlankStr = Field(
         description="The full name of the round.",
         examples=["Round 1"],
     )
-    abbreviation: str | None = Field(
+    abbreviation: NonBlankStr | None = Field(
         default=None,
         description="The abbreviated name of the round.",
         examples=["R1"],
     )
-    tournament_id: int = Field(
+    tournament_id: StrictPositiveInt64 = Field(
         description="The tournament ID.",
         examples=[42],
     )
-    sequence: int = Field(
+    sequence: StrictPositiveInt64 = Field(
         description=(
             "The sequence number of the round (determines order, starts from 1)."
         ),
@@ -41,26 +47,31 @@ class RoundID(BaseModel):
     )
 
 
+@final
 class RoundCreate(RoundBase):
-    pass
+    model_config = ConfigDict(extra="forbid")
 
 
+@final
 class Round(RoundBase, RoundID):
     model_config = ConfigDict(from_attributes=True)
 
 
+@final
 class RoundPatch(BaseModel):
-    name: str | MISSING = Field(
+    model_config = ConfigDict(extra="forbid")
+
+    name: NonBlankStr | MISSING = Field(
         default=MISSING,
         description="The updated full name of the round; not updated if unset.",
         examples=["Round 1"],
     )
-    abbreviation: str | MISSING | None = Field(
+    abbreviation: NonBlankStr | MISSING | None = Field(
         default=MISSING,
         description="The abbreviated name of the round; not updated if unset.",
         examples=["R1"],
     )
-    sequence: int | MISSING = Field(
+    sequence: StrictPositiveInt64 | MISSING = Field(
         default=MISSING,
         description="The updated sequence number; not updated if unset.",
         examples=[1],
@@ -72,20 +83,13 @@ class RoundPatch(BaseModel):
     )
 
 
-class ListRoundsQuery(BaseModel):
-    offset: int = Field(
-        default=0,
-        description="The number of records by which to offset.",
-    )
-    limit: int = Field(
-        default=100,
-        description="The maximum number of records to return.",
-    )
+@final
+class ListRoundsQuery(Page):
     name: str | None = Field(
         default=None,
         description="Optional name filter to search for round.",
     )
-    tournament_id: int | None = Field(
+    tournament_id: PositiveInt64 | None = Field(
         default=None,
         description="Optional tournament ID filter to search for a round.",
     )

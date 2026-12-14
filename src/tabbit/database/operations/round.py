@@ -54,14 +54,7 @@ async def get_round(
     if round_model is None:
         return None
     else:
-        return Round(
-            id=round_model.id,
-            tournament_id=round_model.tournament_id,
-            sequence=round_model.sequence,
-            status=round_model.status,
-            name=round_model.name,
-            abbreviation=round_model.abbreviation,
-        )
+        return round_model.to_schema()
 
 
 async def delete_round(
@@ -118,14 +111,7 @@ async def patch_round(
         round_model.status = round_patch.status
 
     await session.commit()
-    return Round(
-        id=round_model.id,
-        tournament_id=round_model.tournament_id,
-        sequence=round_model.sequence,
-        status=round_model.status,
-        name=round_model.name,
-        abbreviation=round_model.abbreviation,
-    )
+    return round_model.to_schema()
 
 
 async def list_rounds(
@@ -143,11 +129,14 @@ async def list_rounds(
     """
     query = (
         select(models.Round)
+        .order_by(models.Round.tournament_id, models.Round.sequence)
         .offset(list_rounds_query.offset)
         .limit(list_rounds_query.limit)
     )
     if list_rounds_query.name is not None:
-        query = query.filter(models.Round.name.ilike(f"%{list_rounds_query.name}%"))
+        query = query.filter(
+            models.Round.name.icontains(list_rounds_query.name, autoescape=True)
+        )
     if list_rounds_query.tournament_id is not None:
         query = query.filter(
             models.Round.tournament_id == list_rounds_query.tournament_id
@@ -157,14 +146,4 @@ async def list_rounds(
 
     result = await session.execute(query)
     rounds = result.scalars().all()
-    return [
-        Round(
-            id=round_model.id,
-            tournament_id=round_model.tournament_id,
-            sequence=round_model.sequence,
-            status=round_model.status,
-            name=round_model.name,
-            abbreviation=round_model.abbreviation,
-        )
-        for round_model in rounds
-    ]
+    return [round_model.to_schema() for round_model in rounds]

@@ -1,10 +1,12 @@
 """Tag database schemas."""
 
 from dataclasses import dataclass
+from typing import final
 
 from tabbit.sentinel import Unset
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class TagCreate:
     """Schema for creating a tag."""
@@ -13,6 +15,7 @@ class TagCreate:
     name: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Tag:
     """Schema for a tag with ID."""
@@ -22,6 +25,7 @@ class Tag:
     name: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class TagPatch:
     """Schema for partially updating a tag."""
@@ -29,6 +33,7 @@ class TagPatch:
     name: str | Unset = Unset
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class ListTagsQuery:
     """Schema for listing tags with filters."""

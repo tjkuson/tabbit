@@ -10,11 +10,13 @@ from fastapi import Query
 from tabbit.database.operations import tournament as crud
 from tabbit.database.schemas import tournament as db_schemas
 from tabbit.database.session import SessionDep
+from tabbit.exceptions import TabbitSlugTakenError
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
+from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.tournament import ListTournamentsQuery
-from tabbit.http.api.schemas.tournament import SlugStr
+from tabbit.http.api.schemas.tournament import Slug
 from tabbit.http.api.schemas.tournament import Tournament
 from tabbit.http.api.schemas.tournament import TournamentCreate
 from tabbit.http.api.schemas.tournament import TournamentID
@@ -38,7 +40,14 @@ async def create_tournament(
 ) -> TournamentID:
     """Create a tournament."""
     db_tournament = db_schemas.TournamentCreate(**tournament.model_dump())
-    tournament_id = await crud.create_tournament(session, db_tournament)
+    try:
+        tournament_id = await crud.create_tournament(session, db_tournament)
+    except TabbitSlugTakenError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "A tournament with this slug already exists.",
+        ) from exc
+
     logger.info("Created tournament.", extra={"tournament_id": tournament_id})
     return TournamentID(id=tournament_id)
 
@@ -48,7 +57,7 @@ async def create_tournament(
     responses=not_found_response("tournament"),
 )
 async def get_tournament_by_slug(
-    slug: SlugStr,
+    slug: Slug,
     session: SessionDep,
 ) -> Tournament:
     """Get a tournament using its slug."""
@@ -65,7 +74,7 @@ async def get_tournament_by_slug(
     responses=not_found_response("tournament"),
 )
 async def get_tournament(
-    tournament_id: int,
+    tournament_id: PositiveInt64,
     session: SessionDep,
 ) -> Tournament:
     """Get a tournament using its ID."""
@@ -83,7 +92,7 @@ async def get_tournament(
     responses=not_found_response("tournament"),
 )
 async def delete_tournament(
-    tournament_id: int,
+    tournament_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
     """Delete an existing tournament."""
@@ -100,14 +109,20 @@ async def delete_tournament(
     | conflict_response("A tournament with this slug already exists"),
 )
 async def patch_tournament(
-    tournament_id: int,
+    tournament_id: PositiveInt64,
     tournament_patch: TournamentPatch,
     session: SessionDep,
 ) -> Tournament:
     """Patch an existing tournament."""
     patch_data = tournament_patch.model_dump()
     db_patch = db_schemas.TournamentPatch(**patch_data)
-    db_tournament = await crud.patch_tournament(session, tournament_id, db_patch)
+    try:
+        db_tournament = await crud.patch_tournament(session, tournament_id, db_patch)
+    except TabbitSlugTakenError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "A tournament with this slug already exists.",
+        ) from exc
     if db_tournament is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
 

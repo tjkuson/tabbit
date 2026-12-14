@@ -13,6 +13,7 @@ from tabbit.database.session import SessionDep
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
+from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.round import ListRoundsQuery
 from tabbit.http.api.schemas.round import Round
 from tabbit.http.api.schemas.round import RoundCreate
@@ -50,7 +51,7 @@ async def create_round(
     responses=not_found_response("round"),
 )
 async def get_round(
-    round_id: int,
+    round_id: PositiveInt64,
     session: SessionDep,
 ) -> Round:
     """Get a round using its ID."""
@@ -68,7 +69,7 @@ async def get_round(
     responses=not_found_response("round"),
 )
 async def delete_round(
-    round_id: int,
+    round_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
     """Delete an existing round."""
@@ -85,7 +86,7 @@ async def delete_round(
     | conflict_response("Round with this sequence already exists"),
 )
 async def patch_round(
-    round_id: int,
+    round_id: PositiveInt64,
     round_patch: RoundPatch,
     session: SessionDep,
 ) -> Round:

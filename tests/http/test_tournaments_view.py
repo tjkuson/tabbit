@@ -12,12 +12,14 @@ ABBREVIATION: Final = "WUDC 2026"
 def _create_tournament(
     client: TestClient,
     name: str,
+    slug: str,
     abbreviation: str | None = None,
 ) -> int:
     response = client.post(
         "/api/v1/tournaments/create",
         json={
             "name": name,
+            "slug": slug,
             "abbreviation": abbreviation,
         },
     )
@@ -48,7 +50,7 @@ def test_tournaments_view_shows_tournament_data() -> None:
     """The root route displays tournament data in the table."""
     with http_client() as client:
         # Create a tournament
-        _create_tournament(client, NAME, ABBREVIATION)
+        _create_tournament(client, NAME, "wudc2026", ABBREVIATION)
 
         response = client.get("/")
     assert response.status_code == http.HTTPStatus.OK
@@ -62,25 +64,25 @@ def test_tournaments_view_shows_multiple_tournaments() -> None:
     """The root route displays multiple tournaments."""
     with http_client() as client:
         # Create multiple tournaments
-        _create_tournament(client, "Oxford IV 2025", "Ox IV")
-        _create_tournament(client, "Cambridge IV 2025", "Cam IV")
-        _create_tournament(client, "LSE Open 2025", None)
+        _create_tournament(client, "Oxford IV 2026", "oxfordiv2026", "Ox IV")
+        _create_tournament(client, "Cambridge IV 2026", "cambridgeiv2026", "Cam IV")
+        _create_tournament(client, "LSE Open 2026", "lseopen2026")
 
         response = client.get("/")
     assert response.status_code == http.HTTPStatus.OK
 
     # Check all tournaments appear
-    assert "Oxford IV 2025" in response.text
+    assert "Oxford IV 2026" in response.text
     assert "Ox IV" in response.text
-    assert "Cambridge IV 2025" in response.text
+    assert "Cambridge IV 2026" in response.text
     assert "Cam IV" in response.text
-    assert "LSE Open 2025" in response.text
+    assert "LSE Open 2026" in response.text
 
 
 def test_tournaments_view_shows_tournament_id() -> None:
     """The root route displays tournament IDs."""
     with http_client() as client:
-        tournament_id = _create_tournament(client, NAME, ABBREVIATION)
+        tournament_id = _create_tournament(client, NAME, "wudc2026", ABBREVIATION)
 
         response = client.get("/")
     assert response.status_code == http.HTTPStatus.OK

@@ -9,6 +9,7 @@ from tabbit.database.schemas.tag import ListTagsQuery
 from tabbit.database.schemas.tag import Tag
 from tabbit.database.schemas.tag import TagCreate
 from tabbit.database.schemas.tag import TagPatch
+from tabbit.exceptions import TabbitSpeakersNotFoundError
 from tabbit.sentinel import Unset
 
 
@@ -51,11 +52,7 @@ async def get_tag(
     if tag_model is None:
         return None
     else:
-        return Tag(
-            id=tag_model.id,
-            tournament_id=tag_model.tournament_id,
-            name=tag_model.name,
-        )
+        return tag_model.to_schema()
 
 
 async def delete_tag(
@@ -103,11 +100,7 @@ async def patch_tag(
         tag_model.name = tag_patch.name
 
     await session.commit()
-    return Tag(
-        id=tag_model.id,
-        tournament_id=tag_model.tournament_id,
-        name=tag_model.name,
-    )
+    return tag_model.to_schema()
 
 
 async def list_tags(
@@ -124,10 +117,15 @@ async def list_tags(
         The list of tags matching the criteria.
     """
     query = (
-        select(models.Tag).offset(list_tags_query.offset).limit(list_tags_query.limit)
+        select(models.Tag)
+        .order_by(models.Tag.id)
+        .offset(list_tags_query.offset)
+        .limit(list_tags_query.limit)
     )
     if list_tags_query.name is not None:
-        query = query.filter(models.Tag.name.ilike(f"%{list_tags_query.name}%"))
+        query = query.filter(
+            models.Tag.name.icontains(list_tags_query.name, autoescape=True)
+        )
     if list_tags_query.tournament_id is not None:
         query = query.filter(models.Tag.tournament_id == list_tags_query.tournament_id)
     if list_tags_query.speaker_id is not None:
@@ -141,20 +139,13 @@ async def list_tags(
 
     result = await session.execute(query)
     tags = result.scalars().all()
-    return [
-        Tag(
-            id=tag.id,
-            tournament_id=tag.tournament_id,
-            name=tag.name,
-        )
-        for tag in tags
-    ]
+    return [tag.to_schema() for tag in tags]
 
 
 async def add_speakers_to_tag(
     session: AsyncSession,
     tag_id: int,
-    speaker_ids: list[int],
+    speaker_ids: set[int],
 ) -> int | None:
     """Add speakers to a tag.
 
@@ -165,16 +156,36 @@ async def add_speakers_to_tag(
 
     Returns:
         The tag ID if successful, None if the tag was not found.
+
+    Raises:
+        TabbitSpeakersNotFoundError: If a speaker is not in the tag's tournament.
     """
     tag_model = await session.get(models.Tag, tag_id)
     if tag_model is None:
         return None
 
-    speaker_tags = [
-        models.SpeakerTag(speaker_id=speaker_id, tag_id=tag_id)
-        for speaker_id in speaker_ids
-    ]
-    session.add_all(speaker_tags)
+    result = await session.scalars(
+        select(models.Speaker)
+        .join(models.Team)
+        .where(
+            models.Speaker.id.in_(speaker_ids),
+            models.Team.tournament_id == tag_model.tournament_id,
+        ),
+    )
+    speakers = result.all()
+    missing_ids = speaker_ids - {speaker.id for speaker in speakers}
+    if missing_ids != set():
+        raise TabbitSpeakersNotFoundError(missing_ids)
+
+    session.add_all(
+        models.SpeakerTag(
+            speaker_id=speaker.id,
+            tag_id=tag_id,
+            team_id=speaker.team_id,
+            tournament_id=tag_model.tournament_id,
+        )
+        for speaker in speakers
+    )
     await session.commit()
     return tag_id
 
@@ -194,17 +205,16 @@ async def remove_speaker_from_tag(
     Returns:
         The tag ID if successful, None if the association was not found.
     """
-    stmt = delete(models.SpeakerTag).where(
-        models.SpeakerTag.tag_id == tag_id,
-        models.SpeakerTag.speaker_id == speaker_id,
+    removed_tag_id = await session.scalar(
+        delete(models.SpeakerTag)
+        .where(
+            models.SpeakerTag.tag_id == tag_id,
+            models.SpeakerTag.speaker_id == speaker_id,
+        )
+        .returning(models.SpeakerTag.tag_id),
     )
-    result = await session.execute(stmt)
     await session.commit()
-
-    # https://github.com/sqlalchemy/sqlalchemy/issues/12913
-    if result.rowcount == 0:  # ty: ignore[missing-attribute]
-        return None
-    return tag_id
+    return removed_tag_id
 
 
 async def list_speakers_for_tag(
@@ -224,23 +234,17 @@ async def list_speakers_for_tag(
         select(models.Speaker)
         .join(models.SpeakerTag)
         .filter(models.SpeakerTag.tag_id == tag_id)
+        .order_by(models.Speaker.id)
     )
     result = await session.execute(query)
     speakers = result.scalars().all()
-    return [
-        Speaker(
-            id=speaker.id,
-            team_id=speaker.team_id,
-            name=speaker.name,
-        )
-        for speaker in speakers
-    ]
+    return [speaker.to_schema() for speaker in speakers]
 
 
 async def add_judges_to_tag(
     session: AsyncSession,
     tag_id: int,
-    judge_ids: list[int],
+    judge_ids: set[int],
 ) -> int | None:
     """Add judges to a tag.
 
@@ -256,10 +260,14 @@ async def add_judges_to_tag(
     if tag_model is None:
         return None
 
-    for judge_id in judge_ids:
-        judge_tag = models.JudgeTag(judge_id=judge_id, tag_id=tag_id)
-        session.add(judge_tag)
-
+    session.add_all(
+        models.JudgeTag(
+            judge_id=judge_id,
+            tag_id=tag_id,
+            tournament_id=tag_model.tournament_id,
+        )
+        for judge_id in judge_ids
+    )
     await session.commit()
     return tag_id
 
@@ -279,17 +287,13 @@ async def remove_judge_from_tag(
     Returns:
         The tag ID if successful, None if the association was not found.
     """
-    stmt = delete(models.JudgeTag).where(
-        models.JudgeTag.tag_id == tag_id,
-        models.JudgeTag.judge_id == judge_id,
+    removed_tag_id = await session.scalar(
+        delete(models.JudgeTag)
+        .where(models.JudgeTag.tag_id == tag_id, models.JudgeTag.judge_id == judge_id)
+        .returning(models.JudgeTag.tag_id),
     )
-    result = await session.execute(stmt)
     await session.commit()
-
-    # https://github.com/sqlalchemy/sqlalchemy/issues/12913
-    if result.rowcount == 0:  # ty: ignore[missing-attribute]
-        return None
-    return tag_id
+    return removed_tag_id
 
 
 async def list_judges_for_tag(
@@ -309,14 +313,8 @@ async def list_judges_for_tag(
         select(models.Judge)
         .join(models.JudgeTag)
         .filter(models.JudgeTag.tag_id == tag_id)
+        .order_by(models.Judge.id)
     )
     result = await session.execute(query)
     judges = result.scalars().all()
-    return [
-        Judge(
-            id=judge.id,
-            tournament_id=judge.tournament_id,
-            name=judge.name,
-        )
-        for judge in judges
-    ]
+    return [judge.to_schema() for judge in judges]

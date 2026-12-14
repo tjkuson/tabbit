@@ -20,6 +20,7 @@ def _setup_data(client: TestClient) -> tuple[int, int]:
         json={
             "name": TOURNAMENT_NAME,
             "abbreviation": TOURNAMENT_ABBREVIATION,
+            "slug": "wudc2026",
         },
     )
     tournament_id = response.json()["id"]
@@ -46,6 +47,7 @@ def test_api_round_create() -> None:
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
+                "slug": "wudc2026",
             },
         )
         tournament_id = response.json()["id"]
@@ -60,6 +62,24 @@ def test_api_round_create() -> None:
             },
         )
     assert response.status_code == http.HTTPStatus.OK
+
+
+def test_rounds_start_from_one() -> None:
+    """A round cannot come before the first one."""
+    with http_client() as client:
+        response = client.post(
+            "/api/v1/round/create",
+            json={
+                "name": "Round 0",
+                "sequence": 0,
+                "status": "draft",
+                "tournament_id": 1,
+            },
+        )
+
+    [error] = response.json()["detail"]
+    assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
+    assert error["loc"] == ["body", "sequence"]
 
 
 def test_api_round_read() -> None:
@@ -154,7 +174,11 @@ def test_api_round_list_offset() -> None:
     with http_client() as client:
         response = client.post(
             "/api/v1/tournaments/create",
-            json={"name": TOURNAMENT_NAME, "abbreviation": TOURNAMENT_ABBREVIATION},
+            json={
+                "name": TOURNAMENT_NAME,
+                "abbreviation": TOURNAMENT_ABBREVIATION,
+                "slug": "wudc2026",
+            },
         )
         tournament_id = response.json()["id"]
         client.post(
@@ -208,7 +232,11 @@ def test_round_list_limit(
     with http_client() as client:
         response = client.post(
             "/api/v1/tournaments/create",
-            json={"name": TOURNAMENT_NAME, "abbreviation": TOURNAMENT_ABBREVIATION},
+            json={
+                "name": TOURNAMENT_NAME,
+                "abbreviation": TOURNAMENT_ABBREVIATION,
+                "slug": "wudc2026",
+            },
         )
         tournament_id = response.json()["id"]
         for idx in range(insert_n):
@@ -229,10 +257,10 @@ def test_round_list_limit(
     ("insert_names", "name_filter", "expect_names"),
     [
         ([], "", []),
-        ([], "Foo", []),
-        (["Foo"], "", ["Foo"]),
-        (["Foo", "Bar"], "Foo", ["Foo"]),
-        (["Foo", "Bar"], "foo", ["Foo"]),
+        ([], "Round 1", []),
+        (["Round 1"], "", ["Round 1"]),
+        (["Round 1", "Grand Final"], "Round 1", ["Round 1"]),
+        (["Round 1", "Grand Final"], "round 1", ["Round 1"]),
         (["Round 1", "Round 2", "Semi-Final"], "Round", ["Round 1", "Round 2"]),
         (["Round 1", "Round 2", "Semi-Final"], "Final", ["Semi-Final"]),
     ],
@@ -245,7 +273,11 @@ def test_round_list_name_filter(
     with http_client() as client:
         response = client.post(
             "/api/v1/tournaments/create",
-            json={"name": TOURNAMENT_NAME, "abbreviation": TOURNAMENT_ABBREVIATION},
+            json={
+                "name": TOURNAMENT_NAME,
+                "abbreviation": TOURNAMENT_ABBREVIATION,
+                "slug": "wudc2026",
+            },
         )
         tournament_id = response.json()["id"]
         for idx, name in enumerate(insert_names):
@@ -281,7 +313,11 @@ def test_round_list_status_filter(
     with http_client() as client:
         response = client.post(
             "/api/v1/tournaments/create",
-            json={"name": TOURNAMENT_NAME, "abbreviation": TOURNAMENT_ABBREVIATION},
+            json={
+                "name": TOURNAMENT_NAME,
+                "abbreviation": TOURNAMENT_ABBREVIATION,
+                "slug": "wudc2026",
+            },
         )
         tournament_id = response.json()["id"]
         for idx, status in enumerate(insert_statuses):
@@ -303,7 +339,7 @@ def test_round_list_tournament_filter() -> None:
         # Create two tournaments with rounds
         response = client.post(
             "/api/v1/tournaments/create",
-            json={"name": "Tournament 1", "abbreviation": "T1"},
+            json={"name": "Manchester IV", "slug": "manchesteriv"},
         )
         tournament1_id = response.json()["id"]
         response = client.post(
@@ -319,7 +355,7 @@ def test_round_list_tournament_filter() -> None:
 
         response = client.post(
             "/api/v1/tournaments/create",
-            json={"name": "Tournament 2", "abbreviation": "T2"},
+            json={"name": "Zagreb Open", "slug": "zagrebopen"},
         )
         tournament2_id = response.json()["id"]
         response = client.post(
@@ -399,6 +435,7 @@ def test_api_round_create_duplicate_sequence_in_tournament() -> None:
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
+                "slug": "wudc2026",
             },
         )
         tournament_id = response.json()["id"]
@@ -438,6 +475,7 @@ def test_api_round_patch_duplicate_sequence_in_tournament() -> None:
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
+                "slug": "wudc2026",
             },
         )
         tournament_id = response.json()["id"]

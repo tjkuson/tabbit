@@ -6,29 +6,8 @@ from tabbit.database.schemas.tournament import ListTournamentsQuery
 from tabbit.database.schemas.tournament import Tournament
 from tabbit.database.schemas.tournament import TournamentCreate
 from tabbit.database.schemas.tournament import TournamentPatch
+from tabbit.exceptions import TabbitSlugTakenError
 from tabbit.sentinel import Unset
-
-
-def _generate_slug(
-    name: str,
-    abbreviation: str | None,
-    provided_slug: str | None,
-) -> str:
-    """Generate a slug from tournament name and abbreviation.
-
-    Args:
-        name: The tournament name.
-        abbreviation: The tournament abbreviation.
-        provided_slug: The provided slug.
-
-    Returns:
-        The slug to use.
-    """
-    if provided_slug is not None:
-        return provided_slug
-    if abbreviation is not None:
-        return abbreviation.lower().replace(" ", "")
-    return name.lower().replace(" ", "")
 
 
 async def create_tournament(
@@ -43,16 +22,17 @@ async def create_tournament(
 
     Returns:
         The ID of the created tournament.
+
+    Raises:
+        TabbitSlugTakenError: If another tournament has the slug.
     """
-    slug = _generate_slug(
-        tournament_create.name,
-        tournament_create.abbreviation,
-        tournament_create.slug,
-    )
+    if await get_tournament_by_slug(session, tournament_create.slug) is not None:
+        raise TabbitSlugTakenError(f"The slug {tournament_create.slug} is taken.")
+
     tournament_model = models.Tournament(
         name=tournament_create.name,
         abbreviation=tournament_create.abbreviation,
-        slug=slug,
+        slug=tournament_create.slug,
     )
     session.add(tournament_model)
     await session.commit()
@@ -76,12 +56,7 @@ async def get_tournament(
     if tournament_model is None:
         return None
     else:
-        return Tournament(
-            id=tournament_model.id,
-            name=tournament_model.name,
-            abbreviation=tournament_model.abbreviation,
-            slug=tournament_model.slug,
-        )
+        return tournament_model.to_schema()
 
 
 async def delete_tournament(
@@ -122,25 +97,26 @@ async def patch_tournament(
     Returns:
         The updated tournament, None if no tournament was found with
         the given ID.
+
+    Raises:
+        TabbitSlugTakenError: If another tournament has the new slug.
     """
     tournament_model = await session.get(models.Tournament, tournament_id)
     if tournament_model is None:
         return None
 
+    if tournament_patch.slug is not Unset:
+        slug_owner = await get_tournament_by_slug(session, tournament_patch.slug)
+        if slug_owner is not None and slug_owner.id != tournament_id:
+            raise TabbitSlugTakenError(f"The slug {tournament_patch.slug} is taken.")
+        tournament_model.slug = tournament_patch.slug
     if tournament_patch.name is not Unset:
         tournament_model.name = tournament_patch.name
     if tournament_patch.abbreviation is not Unset:
         tournament_model.abbreviation = tournament_patch.abbreviation
-    if tournament_patch.slug is not Unset:
-        tournament_model.slug = tournament_patch.slug
 
     await session.commit()
-    return Tournament(
-        id=tournament_model.id,
-        name=tournament_model.name,
-        abbreviation=tournament_model.abbreviation,
-        slug=tournament_model.slug,
-    )
+    return tournament_model.to_schema()
 
 
 async def list_tournaments(
@@ -158,25 +134,21 @@ async def list_tournaments(
     """
     query = (
         select(models.Tournament)
+        .order_by(models.Tournament.id)
         .offset(list_tournaments_query.offset)
         .limit(list_tournaments_query.limit)
     )
     if list_tournaments_query.name is not None:
         query = query.filter(
-            models.Tournament.name.ilike(f"%{list_tournaments_query.name}%")
+            models.Tournament.name.icontains(
+                list_tournaments_query.name,
+                autoescape=True,
+            )
         )
 
     result = await session.execute(query)
     tournaments = result.scalars().all()
-    return [
-        Tournament(
-            id=tournament.id,
-            name=tournament.name,
-            abbreviation=tournament.abbreviation,
-            slug=tournament.slug,
-        )
-        for tournament in tournaments
-    ]
+    return [tournament.to_schema() for tournament in tournaments]
 
 
 async def get_tournament_by_slug(
@@ -198,9 +170,4 @@ async def get_tournament_by_slug(
     if tournament_model is None:
         return None
     else:
-        return Tournament(
-            id=tournament_model.id,
-            name=tournament_model.name,
-            abbreviation=tournament_model.abbreviation,
-            slug=tournament_model.slug,
-        )
+        return tournament_model.to_schema()

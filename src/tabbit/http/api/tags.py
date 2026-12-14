@@ -10,9 +10,11 @@ from fastapi import Query
 from tabbit.database.operations import tag as crud
 from tabbit.database.schemas import tag as db_schemas
 from tabbit.database.session import SessionDep
+from tabbit.exceptions import TabbitSpeakersNotFoundError
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
+from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.judge import Judge
 from tabbit.http.api.schemas.speaker import Speaker
 from tabbit.http.api.schemas.tag import AddJudgesToTag
@@ -54,7 +56,7 @@ async def create_tag(
     responses=not_found_response("tag"),
 )
 async def get_tag(
-    tag_id: int,
+    tag_id: PositiveInt64,
     session: SessionDep,
 ) -> Tag:
     """Get a tag using its ID."""
@@ -72,7 +74,7 @@ async def get_tag(
     responses=not_found_response("tag"),
 )
 async def delete_tag(
-    tag_id: int,
+    tag_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
     """Delete an existing tag."""
@@ -89,7 +91,7 @@ async def delete_tag(
     | conflict_response("A tag with this name already exists in this tournament"),
 )
 async def patch_tag(
-    tag_id: int,
+    tag_id: PositiveInt64,
     tag_patch: TagPatch,
     session: SessionDep,
 ) -> Tag:
@@ -121,16 +123,28 @@ async def list_tags(
 
 @tags_router.post(
     "/{tag_id}/speakers",
-    responses=conflict_response("A speaker already has this tag or does not exist")
+    responses=conflict_response(
+        "A speaker already has this tag, or is not in the same tournament"
+    )
     | not_found_response("tag"),
 )
 async def add_speakers_to_tag(
-    tag_id: int,
+    tag_id: PositiveInt64,
     add_speakers: AddSpeakersToTag,
     session: SessionDep,
 ) -> TagID:
     """Add speakers to a tag."""
-    result = await crud.add_speakers_to_tag(session, tag_id, add_speakers.speaker_ids)
+    try:
+        result = await crud.add_speakers_to_tag(
+            session,
+            tag_id,
+            add_speakers.speaker_ids,
+        )
+    except TabbitSpeakersNotFoundError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            f"Speakers not found in the tag's tournament: {sorted(exc.speaker_ids)}.",
+        ) from exc
     if result is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tag not found.")
 
@@ -147,8 +161,8 @@ async def add_speakers_to_tag(
     responses=not_found_response("speaker-tag association"),
 )
 async def remove_speaker_from_tag(
-    tag_id: int,
-    speaker_id: int,
+    tag_id: PositiveInt64,
+    speaker_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
     """Remove a speaker from a tag."""
@@ -167,7 +181,7 @@ async def remove_speaker_from_tag(
 
 @tags_router.get("/{tag_id}/speakers")
 async def list_speakers_for_tag(
-    tag_id: int,
+    tag_id: PositiveInt64,
     session: SessionDep,
 ) -> list[Speaker]:
     """List speakers associated with a tag."""
@@ -178,11 +192,13 @@ async def list_speakers_for_tag(
 
 @tags_router.post(
     "/{tag_id}/judges",
-    responses=conflict_response("A judge already has this tag or does not exist")
+    responses=conflict_response(
+        "A judge already has this tag, or is not in the same tournament"
+    )
     | not_found_response("tag"),
 )
 async def add_judges_to_tag(
-    tag_id: int,
+    tag_id: PositiveInt64,
     add_judges: AddJudgesToTag,
     session: SessionDep,
 ) -> TagID:
@@ -204,8 +220,8 @@ async def add_judges_to_tag(
     responses=not_found_response("judge-tag association"),
 )
 async def remove_judge_from_tag(
-    tag_id: int,
-    judge_id: int,
+    tag_id: PositiveInt64,
+    judge_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
     """Remove a judge from a tag."""
@@ -224,7 +240,7 @@ async def remove_judge_from_tag(
 
 @tags_router.get("/{tag_id}/judges")
 async def list_judges_for_tag(
-    tag_id: int,
+    tag_id: PositiveInt64,
     session: SessionDep,
 ) -> list[Judge]:
     """List judges associated with a tag."""

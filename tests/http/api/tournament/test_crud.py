@@ -32,6 +32,7 @@ def test_api_tournament_create() -> None:
             json={
                 "name": NAME,
                 "abbreviation": ABBREVIATION,
+                "slug": SLUG,
             },
         )
     assert response.status_code == http.HTTPStatus.OK
@@ -121,11 +122,11 @@ def test_api_tournament_list_offset() -> None:
     with http_client() as client:
         client.post(
             "/api/v1/tournaments/create",
-            json={"name": "Imperial Open 2021"},
+            json={"name": "Manchester IV", "slug": "manchesteriv"},
         )
         response = client.post(
             "/api/v1/tournaments/create",
-            json={"name": "Imperial Open 2022"},
+            json={"name": "Oxford IV", "slug": "oxfordiv"},
         )
         last_id = response.json()["id"]
         response = client.get("/api/v1/tournaments/", params={"offset": 1})
@@ -133,11 +134,9 @@ def test_api_tournament_list_offset() -> None:
     # Check that we have the correct tournament
     assert len(json_response) == 1
     assert json_response[0]["id"] == last_id
-    assert json_response[0]["name"] == "Imperial Open 2022"
+    assert json_response[0]["name"] == "Oxford IV"
     assert json_response[0]["abbreviation"] is None
-    # Check that slug is present and is the auto-generated lowercase name
-    assert "slug" in json_response[0]
-    assert json_response[0]["slug"] == "imperialopen2022"
+    assert json_response[0]["slug"] == "oxfordiv"
 
 
 @pytest.mark.parametrize(
@@ -157,10 +156,10 @@ def test_tournament_list_limit(
     expect_n: int,
 ) -> None:
     with http_client() as client:
-        for idx in range(insert_n):
+        for year in range(2026, 2026 + insert_n):
             client.post(
                 "/api/v1/tournaments/create",
-                json={"name": f"Imperial IV {idx}"},
+                json={"name": f"Manchester IV {year}", "slug": f"manchesteriv{year}"},
             )
         response = client.get("/api/v1/tournaments/", params={"limit": limit})
     assert len(response.json()) == expect_n
@@ -170,12 +169,16 @@ def test_tournament_list_limit(
     ("insert_names", "name_filter", "expect_names"),
     [
         ([], "", []),
-        ([], "Foo", []),
-        (["Foo"], "", ["Foo"]),
-        (["Foo", "Bar"], "Foo", ["Foo"]),
-        (["Foo", "Bar"], "foo", ["Foo"]),
-        (["Oxford IV", "LSE Open", "LSE IV"], "LSE", ["LSE Open", "LSE IV"]),
-        (["Oxford IV", "LSE Open", "LSE IV"], "IV", ["Oxford IV", "LSE IV"]),
+        ([], "Zagreb Open", []),
+        (["Zagreb Open"], "", ["Zagreb Open"]),
+        (["Zagreb Open", "Trinity IV"], "Zagreb Open", ["Zagreb Open"]),
+        (["Zagreb Open", "Trinity IV"], "zagreb open", ["Zagreb Open"]),
+        (["Oxford IV", "LSE Open", "Cambridge IV"], "LSE", ["LSE Open"]),
+        (
+            ["Oxford IV", "LSE Open", "Cambridge IV"],
+            "IV",
+            ["Oxford IV", "Cambridge IV"],
+        ),
     ],
 )
 def test_tournament_list_name_filter(
@@ -184,8 +187,11 @@ def test_tournament_list_name_filter(
     expect_names: list[str],
 ) -> None:
     with http_client() as client:
-        for name in insert_names:
-            client.post("/api/v1/tournaments/create", json={"name": name})
+        for number, name in enumerate(insert_names):
+            client.post(
+                "/api/v1/tournaments/create",
+                json={"name": name, "slug": f"tournament{number}"},
+            )
         response = client.get(
             "/api/v1/tournaments/",
             params={"name": name_filter},
@@ -227,37 +233,6 @@ def test_api_tournament_patch_missing() -> None:
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
-def test_api_tournament_slug_auto_generate_from_abbreviation() -> None:
-    """Slugs are auto-generated from abbreviation if not provided."""
-    with http_client() as client:
-        response = client.post(
-            "/api/v1/tournaments/create",
-            json={
-                "name": "Some Tournament",
-                "abbreviation": "ST 2024",
-            },
-        )
-        tournament_id = response.json()["id"]
-        response = client.get(f"/api/v1/tournaments/{tournament_id}")
-    assert response.status_code == http.HTTPStatus.OK
-    assert response.json()["slug"] == "st2024"
-
-
-def test_api_tournament_slug_auto_generate_from_name() -> None:
-    """Slug is auto-generated from name if abbreviation not provided."""
-    with http_client() as client:
-        response = client.post(
-            "/api/v1/tournaments/create",
-            json={
-                "name": "Oxford IV 2024",
-            },
-        )
-        tournament_id = response.json()["id"]
-        response = client.get(f"/api/v1/tournaments/{tournament_id}")
-    assert response.status_code == http.HTTPStatus.OK
-    assert response.json()["slug"] == "oxfordiv2024"
-
-
 def test_api_tournament_slug_unique_constraint() -> None:
     """Duplicate slugs return 409 Conflict."""
     with http_client() as client:
@@ -265,8 +240,8 @@ def test_api_tournament_slug_unique_constraint() -> None:
         response = client.post(
             "/api/v1/tournaments/create",
             json={
-                "name": "Tournament 1",
-                "slug": "uniqueslug",
+                "name": "Manchester IV 2026",
+                "slug": "manchesteriv",
             },
         )
         assert response.status_code == http.HTTPStatus.OK
@@ -275,22 +250,25 @@ def test_api_tournament_slug_unique_constraint() -> None:
         response = client.post(
             "/api/v1/tournaments/create",
             json={
-                "name": "Tournament 2",
-                "slug": "uniqueslug",
+                "name": "Manchester IV 2027",
+                "slug": "manchesteriv",
             },
         )
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "Resource already exists"}
+    assert response.json() == {
+        "detail": "A tournament with this slug already exists.",
+    }
 
 
 @pytest.mark.parametrize(
     "invalid_slug",
     [
-        pytest.param("invalid-slug", id="kebab"),
-        pytest.param("invalid slug", id="whitespace"),
-        pytest.param("InvalidSlug", id="uppercase"),
-        pytest.param("invalid/slug", id="forward-slash"),
-        pytest.param("invalid*slug", id="asterisk"),
+        pytest.param("zagreb-open", id="kebab"),
+        pytest.param("zagreb open", id="whitespace"),
+        pytest.param("ZagrebOpen", id="uppercase"),
+        pytest.param("zagreb/open", id="forward-slash"),
+        pytest.param("zagreb*open", id="asterisk"),
+        pytest.param("poznańopen", id="accent"),
         pytest.param("", id="empty"),
     ],
 )
@@ -302,7 +280,7 @@ def test_api_tournament_slug_validation(
         response = client.post(
             "/api/v1/tournaments/create",
             json={
-                "name": "Tournament",
+                "name": "Zagreb Open",
                 "slug": invalid_slug,
             },
         )
@@ -335,7 +313,7 @@ def test_api_tournament_patch_slug() -> None:
         tournament_id = _setup_data(client)
 
         # Patch the slug
-        new_slug = "newslug2024"
+        new_slug = "sofiawudc2026"
         response = client.patch(
             f"/api/v1/tournaments/{tournament_id}",
             json={"slug": new_slug},
@@ -353,6 +331,18 @@ def test_api_tournament_patch_slug() -> None:
     assert response.json()["id"] == tournament_id
 
 
+def test_tournament_can_keep_its_slug() -> None:
+    """A form can send every field, including a slug that has not changed."""
+    with http_client() as client:
+        tournament_id = _setup_data(client)
+        response = client.patch(
+            f"/api/v1/tournaments/{tournament_id}",
+            json={"name": "Manchester IV", "slug": SLUG},
+        )
+
+    assert response.status_code == http.HTTPStatus.OK
+
+
 def test_api_tournament_patch_slug_duplicate() -> None:
     """Patching a tournament to have a duplicate slug returns 409 Conflict."""
     with http_client() as client:
@@ -360,8 +350,8 @@ def test_api_tournament_patch_slug_duplicate() -> None:
         response = client.post(
             "/api/v1/tournaments/create",
             json={
-                "name": "Tournament 1",
-                "slug": "slug1",
+                "name": "Manchester IV",
+                "slug": "manchesteriv",
             },
         )
         assert response.status_code == http.HTTPStatus.OK
@@ -370,8 +360,8 @@ def test_api_tournament_patch_slug_duplicate() -> None:
         response = client.post(
             "/api/v1/tournaments/create",
             json={
-                "name": "Tournament 2",
-                "slug": "slug2",
+                "name": "Zagreb Open",
+                "slug": "zagrebopen",
             },
         )
         assert response.status_code == http.HTTPStatus.OK
@@ -380,10 +370,12 @@ def test_api_tournament_patch_slug_duplicate() -> None:
         # Try to patch second tournament to have the same slug as the first
         response = client.patch(
             f"/api/v1/tournaments/{tournament_2_id}",
-            json={"slug": "slug1"},
+            json={"slug": "manchesteriv"},
         )
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "Resource already exists"}
+    assert response.json() == {
+        "detail": "A tournament with this slug already exists.",
+    }
 
 
 @pytest.mark.parametrize("field", ["name", "slug"])

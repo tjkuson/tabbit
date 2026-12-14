@@ -47,11 +47,7 @@ async def get_speaker(
     if speaker_model is None:
         return None
     else:
-        return Speaker(
-            id=speaker_model.id,
-            team_id=speaker_model.team_id,
-            name=speaker_model.name,
-        )
+        return speaker_model.to_schema()
 
 
 async def delete_speaker(
@@ -98,11 +94,7 @@ async def patch_speaker(
     if name is not Unset:
         speaker_model.name = name
     await session.commit()
-    return Speaker(
-        id=speaker_model.id,
-        team_id=speaker_model.team_id,
-        name=speaker_model.name,
-    )
+    return speaker_model.to_schema()
 
 
 async def list_speakers(
@@ -120,21 +112,17 @@ async def list_speakers(
     """
     query = (
         select(models.Speaker)
+        .order_by(models.Speaker.id)
         .offset(list_speakers_query.offset)
         .limit(list_speakers_query.limit)
     )
     if list_speakers_query.name is not None:
-        query = query.filter(models.Speaker.name.ilike(f"%{list_speakers_query.name}%"))
+        query = query.filter(
+            models.Speaker.name.icontains(list_speakers_query.name, autoescape=True)
+        )
     if list_speakers_query.team_id is not None:
         query = query.filter(models.Speaker.team_id == list_speakers_query.team_id)
 
     result = await session.execute(query)
     speakers = result.scalars().all()
-    return [
-        Speaker(
-            id=speaker.id,
-            team_id=speaker.team_id,
-            name=speaker.name,
-        )
-        for speaker in speakers
-    ]
+    return [speaker.to_schema() for speaker in speakers]

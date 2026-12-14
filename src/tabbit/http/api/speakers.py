@@ -15,6 +15,7 @@ from tabbit.database.session import SessionDep
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
+from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.speaker import ListSpeakersQuery
 from tabbit.http.api.schemas.speaker import Speaker
 from tabbit.http.api.schemas.speaker import SpeakerCreate
@@ -50,7 +51,7 @@ async def create_speaker(
     responses=not_found_response("speaker"),
 )
 async def get_speaker(
-    speaker_id: int,
+    speaker_id: PositiveInt64,
     session: SessionDep,
 ) -> Speaker:
     """Get a speaker using its ID."""
@@ -68,7 +69,7 @@ async def get_speaker(
     responses=not_found_response("speaker"),
 )
 async def delete_speaker(
-    speaker_id: int,
+    speaker_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
     """Delete an existing speaker."""
@@ -84,7 +85,7 @@ async def delete_speaker(
     responses=not_found_response("speaker"),
 )
 async def patch_speaker(
-    speaker_id: int,
+    speaker_id: PositiveInt64,
     speaker_patch: SpeakerPatch,
     session: SessionDep,
 ) -> Speaker:
