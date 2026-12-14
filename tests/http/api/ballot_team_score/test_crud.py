@@ -99,7 +99,7 @@ async def test_api_ballot_team_score_create() -> None:
                 "score": SCORE,
             },
         )
-        assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.OK
 
 
 @pytest.mark.asyncio
@@ -118,13 +118,13 @@ async def test_api_ballot_team_score_read() -> None:
         )
         ballot_team_score_id = response.json()["id"]
         response = await client.get(f"/api/v1/ballot-team-score/{ballot_team_score_id}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": ballot_team_score_id,
-            "ballot_id": ballot_id,
-            "team_id": team_id,
-            "score": SCORE,
-        }
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {
+        "id": ballot_team_score_id,
+        "ballot_id": ballot_id,
+        "team_id": team_id,
+        "score": SCORE,
+    }
 
 
 @pytest.mark.asyncio
@@ -149,15 +149,15 @@ async def test_api_ballot_team_score_delete() -> None:
 
         # Check the deleted ballot team score cannot be found.
         response = await client.get(f"/api/v1/ballot-team-score/{ballot_team_score_id}")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_ballot_team_score_list_empty() -> None:
     async with http_client() as client:
         response = await client.get("/api/v1/ballot-team-score/")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == []
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == []
 
 
 @pytest.mark.asyncio
@@ -176,14 +176,14 @@ async def test_api_ballot_team_score_list() -> None:
         )
         ballot_team_score_id = response.json()["id"]
         response = await client.get("/api/v1/ballot-team-score/")
-        assert response.json() == [
-            {
-                "id": ballot_team_score_id,
-                "ballot_id": ballot_id,
-                "team_id": team_id,
-                "score": SCORE,
-            }
-        ]
+    assert response.json() == [
+        {
+            "id": ballot_team_score_id,
+            "ballot_id": ballot_id,
+            "team_id": team_id,
+            "score": SCORE,
+        }
+    ]
 
 
 @pytest.mark.asyncio
@@ -202,7 +202,7 @@ async def test_api_ballot_team_score_list_offset() -> None:
         )
         team_id_2 = response.json()["id"]
 
-        _ = await client.post(
+        await client.post(
             "/api/v1/ballot-team-score/create",
             json={
                 "ballot_id": ballot_id,
@@ -220,14 +220,14 @@ async def test_api_ballot_team_score_list_offset() -> None:
         )
         last_ballot_team_score_id = response.json()["id"]
         response = await client.get("/api/v1/ballot-team-score/", params={"offset": 1})
-        assert response.json() == [
-            {
-                "id": last_ballot_team_score_id,
-                "ballot_id": ballot_id,
-                "team_id": team_id_2,
-                "score": 2,
-            }
-        ]
+    assert response.json() == [
+        {
+            "id": last_ballot_team_score_id,
+            "ballot_id": ballot_id,
+            "team_id": team_id_2,
+            "score": 2,
+        }
+    ]
 
 
 @pytest.mark.parametrize(
@@ -261,7 +261,7 @@ async def test_ballot_team_score_list_limit(
                 },
             )
             team_id = response.json()["id"]
-            _ = await client.post(
+            await client.post(
                 "/api/v1/ballot-team-score/create",
                 json={
                     "ballot_id": ballot_id,
@@ -273,7 +273,7 @@ async def test_ballot_team_score_list_limit(
             "/api/v1/ballot-team-score/",
             params={"limit": limit},
         )
-        assert len(response.json()) == expect_n
+    assert len(response.json()) == expect_n
 
 
 @pytest.mark.asyncio
@@ -324,9 +324,9 @@ async def test_api_ballot_team_score_list_filter_ballot_id() -> None:
             "/api/v1/ballot-team-score/",
             params={"ballot_id": ballot_id_2},
         )
-        assert len(response.json()) == 1
-        assert response.json()[0]["id"] == ballot_team_score_id_2
-        assert response.json()[0]["ballot_id"] == ballot_id_2
+    assert len(response.json()) == 1
+    assert response.json()[0]["id"] == ballot_team_score_id_2
+    assert response.json()[0]["ballot_id"] == ballot_id_2
 
 
 @pytest.mark.asyncio
@@ -376,23 +376,23 @@ async def test_api_ballot_team_score_list_filter_team_id() -> None:
             "/api/v1/ballot-team-score/",
             params={"team_id": team_id_2},
         )
-        assert len(response.json()) == 1
-        assert response.json()[0]["id"] == ballot_team_score_id_2
-        assert response.json()[0]["team_id"] == team_id_2
+    assert len(response.json()) == 1
+    assert response.json()[0]["id"] == ballot_team_score_id_2
+    assert response.json()[0]["team_id"] == team_id_2
 
 
 @pytest.mark.asyncio
 async def test_api_ballot_team_score_get_missing() -> None:
     async with http_client() as client:
         response = await client.get("/api/v1/ballot-team-score/1")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_ballot_team_score_delete_missing() -> None:
     async with http_client() as client:
         response = await client.delete("/api/v1/ballot-team-score/1")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
@@ -422,5 +422,5 @@ async def test_api_ballot_team_score_create_duplicate_ballot_team() -> None:
                 "score": SCORE - 1,
             },
         )
-        assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"detail": "Resource already exists"}
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json() == {"detail": "Resource already exists"}

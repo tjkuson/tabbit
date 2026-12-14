@@ -80,7 +80,7 @@ async def test_api_motion_create() -> None:
                 "infoslide": MOTION_INFOSLIDE,
             },
         )
-        assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.OK
 
 
 @pytest.mark.asyncio
@@ -117,8 +117,8 @@ async def test_api_motion_create_without_infoslide() -> None:
 
         # Verify infoslide is None
         response = await client.get(f"/api/v1/motion/{motion_id}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json()["infoslide"] is None
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json()["infoslide"] is None
 
 
 @pytest.mark.asyncio
@@ -126,13 +126,13 @@ async def test_api_motion_read() -> None:
     async with http_client() as client:
         _tournament_id, round_id, motion_id = await _setup_data(client)
         response = await client.get(f"/api/v1/motion/{motion_id}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": motion_id,
-            "round_id": round_id,
-            "text": MOTION_TEXT,
-            "infoslide": MOTION_INFOSLIDE,
-        }
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {
+        "id": motion_id,
+        "round_id": round_id,
+        "text": MOTION_TEXT,
+        "infoslide": MOTION_INFOSLIDE,
+    }
 
 
 @pytest.mark.asyncio
@@ -186,13 +186,13 @@ async def test_api_motion_update(
 
         # Read (to check the update persists)
         response = await client.get(f"/api/v1/motion/{motion_id}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": motion_id,
-            "round_id": round_id,
-            "text": expected_text,
-            "infoslide": expected_infoslide,
-        }
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {
+        "id": motion_id,
+        "round_id": round_id,
+        "text": expected_text,
+        "infoslide": expected_infoslide,
+    }
 
 
 @pytest.mark.asyncio
@@ -205,7 +205,7 @@ async def test_api_round_delete_cascades_to_motion() -> None:
 
         # Verify motion was cascade deleted
         response = await client.get(f"/api/v1/motion/{motion_id}")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
@@ -217,15 +217,15 @@ async def test_api_motion_delete() -> None:
 
         # Check the deleted motion cannot be found.
         response = await client.get(f"/api/v1/motion/{motion_id}")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_motion_list_empty() -> None:
     async with http_client() as client:
         response = await client.get("/api/v1/motion/")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == []
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == []
 
 
 @pytest.mark.asyncio
@@ -233,14 +233,14 @@ async def test_api_motion_list() -> None:
     async with http_client() as client:
         _tournament_id, round_id, motion_id = await _setup_data(client)
         response = await client.get("/api/v1/motion/")
-        assert response.json() == [
-            {
-                "id": motion_id,
-                "round_id": round_id,
-                "text": MOTION_TEXT,
-                "infoslide": MOTION_INFOSLIDE,
-            }
-        ]
+    assert response.json() == [
+        {
+            "id": motion_id,
+            "round_id": round_id,
+            "text": MOTION_TEXT,
+            "infoslide": MOTION_INFOSLIDE,
+        }
+    ]
 
 
 @pytest.mark.asyncio
@@ -310,9 +310,9 @@ async def test_api_motion_list_round_filter() -> None:
             "/api/v1/motion/",
             params={"round_id": second_round_id},
         )
-        assert len(response.json()) == 1
-        assert response.json()[0]["id"] == second_motion_id
-        assert response.json()[0]["round_id"] == second_round_id
+    assert len(response.json()) == 1
+    assert response.json()[0]["id"] == second_motion_id
+    assert response.json()[0]["round_id"] == second_round_id
 
 
 @pytest.mark.asyncio
@@ -336,7 +336,7 @@ async def test_api_motion_list_offset() -> None:
             },
         )
         round_id = response.json()["id"]
-        _ = await client.post(
+        await client.post(
             "/api/v1/motion/create",
             json={"round_id": round_id, "text": "First", "infoslide": None},
         )
@@ -347,9 +347,9 @@ async def test_api_motion_list_offset() -> None:
         last_motion_id = response.json()["id"]
 
         response = await client.get("/api/v1/motion/", params={"offset": 1})
-        assert len(response.json()) == 1
-        assert response.json()[0]["id"] == last_motion_id
-        assert response.json()[0]["text"] == "Last"
+    assert len(response.json()) == 1
+    assert response.json()[0]["id"] == last_motion_id
+    assert response.json()[0]["text"] == "Last"
 
 
 @pytest.mark.parametrize(
@@ -389,7 +389,7 @@ async def test_motion_list_limit(
         )
         round_id = response.json()["id"]
         for idx in range(insert_n):
-            _ = await client.post(
+            await client.post(
                 "/api/v1/motion/create",
                 json={
                     "round_id": round_id,
@@ -398,7 +398,7 @@ async def test_motion_list_limit(
                 },
             )
         response = await client.get("/api/v1/motion/", params={"limit": limit})
-        assert len(response.json()) == expect_n
+    assert len(response.json()) == expect_n
 
 
 @pytest.mark.parametrize(
@@ -450,7 +450,7 @@ async def test_motion_list_text_filter(
         )
         round_id = response.json()["id"]
         for text in insert_texts:
-            _ = await client.post(
+            await client.post(
                 "/api/v1/motion/create",
                 json={
                     "round_id": round_id,
@@ -459,26 +459,26 @@ async def test_motion_list_text_filter(
                 },
             )
         response = await client.get("/api/v1/motion/", params={"text": text_filter})
-        texts = [motion["text"] for motion in response.json()]
-        assert texts == expect_texts
+    texts = [motion["text"] for motion in response.json()]
+    assert texts == expect_texts
 
 
 @pytest.mark.asyncio
 async def test_api_motion_get_missing() -> None:
     async with http_client() as client:
         response = await client.get("/api/v1/motion/1")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_motion_delete_missing() -> None:
     async with http_client() as client:
         response = await client.delete("/api/v1/motion/1")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_motion_patch_missing() -> None:
     async with http_client() as client:
         response = await client.patch("/api/v1/motion/1", json={"text": "Missing"})
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND

@@ -16,13 +16,19 @@ classifiers = [
 ]
 dependencies = [
     "aiosqlite~=0.22.1",
-    "fastapi[standard]~=0.168.0",
+    "fastapi~=0.168.0",
     "httpx~=0.29.0",
+    "jinja2~=3.1",
+    "platformdirs~=4.0",
     "pydantic~=2.14",
     "pydantic-settings~=2.16",
     "sqlalchemy[asyncio]~=2.1",
     "starlette~=1.10",
+    "uvicorn~=0.56.0",
 ]
+
+[project.scripts]
+tabbit = "tabbit.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -93,7 +99,6 @@ extend-select = [
     "FAST",
     "ANN",
     "ASYNC",
-    "S",
     "FBT",
     "B",
     "A",
@@ -105,7 +110,6 @@ extend-select = [
     "LOG",
     "G",
     "INP",
-    "T20",
     "PYI",
     "PT",
     "RSE",
@@ -127,17 +131,23 @@ extend-select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"src/tabbit/testing.py" = [
-    "S101",  # Testing helpers can assert.
-]
 "tests/**" = [
     "INP001",  # Test directories are not packages under pytest importlib mode.
-    "S101",  # We can assert in tests.
     "PLR2004",  # Magic values in tests are fine.
 ]
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"asyncio.as_completed".msg = "Use structured concurrency."
+"asyncio.create_task".msg = "Use `asyncio.TaskGroup`."
+"asyncio.ensure_future".msg = "Use `asyncio.TaskGroup`."
+"asyncio.gather".msg = "Use `asyncio.TaskGroup`."
+"asyncio.run_coroutine_threadsafe".msg = "Use structured concurrency."
+"asyncio.wait".msg = "Use structured concurrency."
+"asyncio.wait_for".msg = "Use `asyncio.timeout`."
+"threading.Thread".msg = "Use structured concurrency."
 
 [tool.ruff.lint.isort]
 force-single-line = true

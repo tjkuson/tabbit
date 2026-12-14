@@ -12,9 +12,6 @@ from tabbit.http.exception_handlers import not_found_handler
 from tabbit.http.root import root_router
 from tabbit.http.views.root import views_router
 
-_VIEWS_DIR: Final = Path(__file__).parent / "http" / "views"
-_STATIC_DIR: Final = _VIEWS_DIR / "static"
-
 
 def setup_app() -> FastAPI:
     """Configure and initialize the ASGI application.
@@ -30,7 +27,8 @@ def setup_app() -> FastAPI:
         },
     )
 
-    app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
+    static_dir = Path(__file__).parent / "http" / "views" / "static"
+    app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
     app.include_router(root_router)
     app.include_router(api_router)

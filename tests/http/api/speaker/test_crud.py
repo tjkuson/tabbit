@@ -72,7 +72,7 @@ async def test_api_speaker_create() -> None:
                 "team_id": team_id,
             },
         )
-        assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.OK
 
 
 @pytest.mark.asyncio
@@ -80,12 +80,12 @@ async def test_api_speaker_read() -> None:
     async with http_client() as client:
         _tournament_id, team_id, speaker_id = await _setup_data(client)
         response = await client.get(f"/api/v1/speaker/{speaker_id}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": speaker_id,
-            "name": SPEAKER_NAME,
-            "team_id": team_id,
-        }
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {
+        "id": speaker_id,
+        "name": SPEAKER_NAME,
+        "team_id": team_id,
+    }
 
 
 @pytest.mark.asyncio
@@ -106,12 +106,12 @@ async def test_api_speaker_update() -> None:
 
         # Check the update persists.
         response = await client.get(f"/api/v1/speaker/{speaker_id}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": speaker_id,
-            "name": new_name,
-            "team_id": team_id,
-        }
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {
+        "id": speaker_id,
+        "name": new_name,
+        "team_id": team_id,
+    }
 
 
 @pytest.mark.asyncio
@@ -123,15 +123,15 @@ async def test_api_speaker_delete() -> None:
 
         # Check the deleted speaker cannot be found.
         response = await client.get(f"/api/v1/speaker/{speaker_id}")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_speaker_list_empty() -> None:
     async with http_client() as client:
         response = await client.get("/api/v1/speaker/")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == []
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == []
 
 
 @pytest.mark.asyncio
@@ -139,13 +139,13 @@ async def test_api_speaker_list() -> None:
     async with http_client() as client:
         _tournament_id, team_id, speaker_id = await _setup_data(client)
         response = await client.get("/api/v1/speaker/")
-        assert response.json() == [
-            {
-                "id": speaker_id,
-                "name": SPEAKER_NAME,
-                "team_id": team_id,
-            }
-        ]
+    assert response.json() == [
+        {
+            "id": speaker_id,
+            "name": SPEAKER_NAME,
+            "team_id": team_id,
+        }
+    ]
 
 
 @pytest.mark.asyncio
@@ -161,7 +161,7 @@ async def test_api_speaker_list_offset() -> None:
             json={"name": TEAM_NAME, "tournament_id": tournament_id},
         )
         team_id = response.json()["id"]
-        _ = await client.post(
+        await client.post(
             "/api/v1/speaker/create",
             json={"name": "First Speaker", "team_id": team_id},
         )
@@ -171,13 +171,13 @@ async def test_api_speaker_list_offset() -> None:
         )
         last_id = response.json()["id"]
         response = await client.get("/api/v1/speaker/", params={"offset": 1})
-        assert response.json() == [
-            {
-                "id": last_id,
-                "name": "Last Speaker",
-                "team_id": team_id,
-            }
-        ]
+    assert response.json() == [
+        {
+            "id": last_id,
+            "name": "Last Speaker",
+            "team_id": team_id,
+        }
+    ]
 
 
 @pytest.mark.parametrize(
@@ -209,12 +209,12 @@ async def test_speaker_list_limit(
         )
         team_id = response.json()["id"]
         for idx in range(insert_n):
-            _ = await client.post(
+            await client.post(
                 "/api/v1/speaker/create",
                 json={"name": f"Speaker {idx}", "team_id": team_id},
             )
         response = await client.get("/api/v1/speaker/", params={"limit": limit})
-        assert len(response.json()) == expect_n
+    assert len(response.json()) == expect_n
 
 
 @pytest.mark.parametrize(
@@ -251,13 +251,13 @@ async def test_speaker_list_name_filter(
         )
         team_id = response.json()["id"]
         for name in insert_names:
-            _ = await client.post(
+            await client.post(
                 "/api/v1/speaker/create",
                 json={"name": name, "team_id": team_id},
             )
         response = await client.get("/api/v1/speaker/", params={"name": name_filter})
-        names = [speaker["name"] for speaker in response.json()]
-        assert names == expect_names
+    names = [speaker["name"] for speaker in response.json()]
+    assert names == expect_names
 
 
 @pytest.mark.asyncio
@@ -269,12 +269,12 @@ async def test_api_speaker_patch_empty() -> None:
             f"/api/v1/speaker/{speaker_id}",
             json={},
         )
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": speaker_id,
-            "name": SPEAKER_NAME,
-            "team_id": team_id,
-        }
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {
+        "id": speaker_id,
+        "name": SPEAKER_NAME,
+        "team_id": team_id,
+    }
 
 
 @pytest.mark.asyncio
@@ -316,26 +316,26 @@ async def test_speaker_list_team_filter() -> None:
 
         # Filter by team 2
         response = await client.get("/api/v1/speaker/", params={"team_id": team2_id})
-        assert len(response.json()) == 1
-        assert response.json()[0]["id"] == speaker2_id
+    assert len(response.json()) == 1
+    assert response.json()[0]["id"] == speaker2_id
 
 
 @pytest.mark.asyncio
 async def test_api_speaker_get_missing() -> None:
     async with http_client() as client:
         response = await client.get("/api/v1/speaker/1")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_speaker_delete_missing() -> None:
     async with http_client() as client:
         response = await client.delete("/api/v1/speaker/1")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_speaker_patch_missing() -> None:
     async with http_client() as client:
         response = await client.patch("/api/v1/speaker/1", json={"name": "Missing"})
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND

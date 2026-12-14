@@ -23,6 +23,17 @@ pre-commit run --all-files
 These checks are run via GitHub Actions and will block merging if any fail.
 Running them locally saves time and expedites the review process.
 
+### Running
+
+Run Tabbit from a checkout with
+
+```shell
+TABBIT_DATA_DIR=. uv run tabbit
+```
+
+Setting `TABBIT_DATA_DIR` keeps development data in the checkout, away from any
+real tournaments on your computer.
+
 ### Testing
 
 If you are adding a new feature, test the feature works as expected. If you are
@@ -63,6 +74,7 @@ Application code is stored in the `src` directory. The following top-level
 overview may be helpful.
 
 - `tabbit.asgi`: manages the ASGI application.
+- `tabbit.cli`: launches the application on a local machine.
 - `tabbit.config`: manages configuration (such as application settings and
   logging).
 - `tabbit.database`: manages database operations (such as creating, reading,

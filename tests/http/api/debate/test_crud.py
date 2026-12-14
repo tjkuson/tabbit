@@ -75,7 +75,7 @@ async def test_api_debate_create() -> None:
                 "round_id": round_id,
             },
         )
-        assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.OK
 
 
 @pytest.mark.asyncio
@@ -83,11 +83,11 @@ async def test_api_debate_read() -> None:
     async with http_client() as client:
         _tournament_id, round_id, debate_id = await _setup_data(client)
         response = await client.get(f"/api/v1/debate/{debate_id}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": debate_id,
-            "round_id": round_id,
-        }
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {
+        "id": debate_id,
+        "round_id": round_id,
+    }
 
 
 @pytest.mark.asyncio
@@ -118,11 +118,11 @@ async def test_api_debate_update() -> None:
 
         # Check the update persists.
         response = await client.get(f"/api/v1/debate/{debate_id}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": debate_id,
-            "round_id": second_round_id,
-        }
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {
+        "id": debate_id,
+        "round_id": second_round_id,
+    }
 
 
 @pytest.mark.asyncio
@@ -134,15 +134,15 @@ async def test_api_debate_delete() -> None:
 
         # Check the deleted debate cannot be found.
         response = await client.get(f"/api/v1/debate/{debate_id}")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_debate_list_empty() -> None:
     async with http_client() as client:
         response = await client.get("/api/v1/debate/")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == []
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == []
 
 
 @pytest.mark.asyncio
@@ -150,12 +150,12 @@ async def test_api_debate_list() -> None:
     async with http_client() as client:
         _tournament_id, round_id, debate_id = await _setup_data(client)
         response = await client.get("/api/v1/debate/")
-        assert response.json() == [
-            {
-                "id": debate_id,
-                "round_id": round_id,
-            }
-        ]
+    assert response.json() == [
+        {
+            "id": debate_id,
+            "round_id": round_id,
+        }
+    ]
 
 
 @pytest.mark.asyncio
@@ -176,7 +176,7 @@ async def test_api_debate_list_offset() -> None:
             },
         )
         round_id = response.json()["id"]
-        _ = await client.post(
+        await client.post(
             "/api/v1/debate/create",
             json={
                 "round_id": round_id,
@@ -190,12 +190,12 @@ async def test_api_debate_list_offset() -> None:
         )
         last_id = response.json()["id"]
         response = await client.get("/api/v1/debate/", params={"offset": 1})
-        assert response.json() == [
-            {
-                "id": last_id,
-                "round_id": round_id,
-            }
-        ]
+    assert response.json() == [
+        {
+            "id": last_id,
+            "round_id": round_id,
+        }
+    ]
 
 
 @pytest.mark.parametrize(
@@ -232,14 +232,14 @@ async def test_debate_list_limit(
         )
         round_id = response.json()["id"]
         for _ in range(insert_n):
-            _ = await client.post(
+            await client.post(
                 "/api/v1/debate/create",
                 json={
                     "round_id": round_id,
                 },
             )
         response = await client.get("/api/v1/debate/", params={"limit": limit})
-        assert len(response.json()) == expect_n
+    assert len(response.json()) == expect_n
 
 
 @pytest.mark.asyncio
@@ -251,11 +251,11 @@ async def test_api_debate_patch_empty() -> None:
             f"/api/v1/debate/{debate_id}",
             json={},
         )
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": debate_id,
-            "round_id": round_id,
-        }
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {
+        "id": debate_id,
+        "round_id": round_id,
+    }
 
 
 @pytest.mark.asyncio
@@ -307,26 +307,26 @@ async def test_debate_list_round_filter() -> None:
 
         # Filter by round 2
         response = await client.get("/api/v1/debate/", params={"round_id": round2_id})
-        assert len(response.json()) == 1
-        assert response.json()[0]["id"] == debate2_id
+    assert len(response.json()) == 1
+    assert response.json()[0]["id"] == debate2_id
 
 
 @pytest.mark.asyncio
 async def test_api_debate_get_missing() -> None:
     async with http_client() as client:
         response = await client.get("/api/v1/debate/1")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_debate_delete_missing() -> None:
     async with http_client() as client:
         response = await client.delete("/api/v1/debate/1")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_debate_patch_missing() -> None:
     async with http_client() as client:
         response = await client.patch("/api/v1/debate/1", json={"round_id": 1})
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND

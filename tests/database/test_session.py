@@ -1,21 +1,25 @@
+from pathlib import Path
+
 import pytest
 
-from tabbit.config.settings import settings
-from tabbit.database.session import SessionManager
-from tabbit.database.session import get_session_manager
+from tabbit.config.settings import Settings
+from tabbit.database.session import create_schema
+from tabbit.database.session import open_engine
 
 
 @pytest.mark.asyncio
-async def test_get_session_manager_lifecycle(
-    monkeypatch: pytest.MonkeyPatch,
+async def test_database_is_created_in_data_directory(
+    tmp_path: Path,
 ) -> None:
-    """get_session_manager creates a SessionManager from settings and closes it."""
-    monkeypatch.setattr(settings, "database_url", "sqlite+aiosqlite:///:memory:")
-    gen = get_session_manager()
-    manager = await anext(gen)
-    assert isinstance(manager, SessionManager)
-    assert manager.engine.url.drivername == "sqlite+aiosqlite"
-    assert manager.engine.url.database == ":memory:"
+    """Characters that are special in URLs can appear in the data directory.
 
-    with pytest.raises(StopAsyncIteration):
-        await anext(gen)
+    The path becomes part of the database URL, so leaving it unescaped
+    would silently put the database somewhere else.
+    """
+    data_dir = tmp_path / "IV? 100%25 #1"
+    data_dir.mkdir()
+
+    async with open_engine(Settings(data_dir=data_dir).database_url) as engine:
+        await create_schema(engine)
+
+    assert (data_dir / "tabbit.db").exists()

@@ -116,7 +116,7 @@ async def test_api_ballot_speaker_points_create() -> None:
                 "score": SCORE,
             },
         )
-        assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.OK
 
 
 @pytest.mark.asyncio
@@ -142,14 +142,14 @@ async def test_api_ballot_speaker_points_read() -> None:
         response = await client.get(
             f"/api/v1/ballot-speaker-points/{ballot_speaker_points_id}"
         )
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": ballot_speaker_points_id,
-            "ballot_id": ballot_id,
-            "speaker_id": speaker_id,
-            "speaker_position": SPEAKER_POSITION,
-            "score": SCORE,
-        }
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {
+        "id": ballot_speaker_points_id,
+        "ballot_id": ballot_id,
+        "speaker_id": speaker_id,
+        "speaker_position": SPEAKER_POSITION,
+        "score": SCORE,
+    }
 
 
 @pytest.mark.asyncio
@@ -181,15 +181,15 @@ async def test_api_ballot_speaker_points_delete() -> None:
         response = await client.get(
             f"/api/v1/ballot-speaker-points/{ballot_speaker_points_id}"
         )
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_ballot_speaker_points_list_empty() -> None:
     async with http_client() as client:
         response = await client.get("/api/v1/ballot-speaker-points/")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == []
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == []
 
 
 @pytest.mark.asyncio
@@ -213,15 +213,15 @@ async def test_api_ballot_speaker_points_list() -> None:
         )
         ballot_speaker_points_id = response.json()["id"]
         response = await client.get("/api/v1/ballot-speaker-points/")
-        assert response.json() == [
-            {
-                "id": ballot_speaker_points_id,
-                "ballot_id": ballot_id,
-                "speaker_id": speaker_id,
-                "speaker_position": SPEAKER_POSITION,
-                "score": SCORE,
-            }
-        ]
+    assert response.json() == [
+        {
+            "id": ballot_speaker_points_id,
+            "ballot_id": ballot_id,
+            "speaker_id": speaker_id,
+            "speaker_position": SPEAKER_POSITION,
+            "score": SCORE,
+        }
+    ]
 
 
 @pytest.mark.asyncio
@@ -249,7 +249,7 @@ async def test_api_ballot_speaker_points_list_offset() -> None:
         )
         speaker_id_2 = response.json()["id"]
 
-        _ = await client.post(
+        await client.post(
             "/api/v1/ballot-speaker-points/create",
             json={
                 "ballot_id": ballot_id,
@@ -272,15 +272,15 @@ async def test_api_ballot_speaker_points_list_offset() -> None:
             "/api/v1/ballot-speaker-points/",
             params={"offset": 1},
         )
-        assert response.json() == [
-            {
-                "id": last_ballot_speaker_points_id,
-                "ballot_id": ballot_id,
-                "speaker_id": speaker_id_2,
-                "speaker_position": 2,
-                "score": 80,
-            }
-        ]
+    assert response.json() == [
+        {
+            "id": last_ballot_speaker_points_id,
+            "ballot_id": ballot_id,
+            "speaker_id": speaker_id_2,
+            "speaker_position": 2,
+            "score": 80,
+        }
+    ]
 
 
 @pytest.mark.parametrize(
@@ -323,7 +323,7 @@ async def test_ballot_speaker_points_list_limit(
                 },
             )
             speaker_id = response.json()["id"]
-            _ = await client.post(
+            await client.post(
                 "/api/v1/ballot-speaker-points/create",
                 json={
                     "ballot_id": ballot_id,
@@ -336,7 +336,7 @@ async def test_ballot_speaker_points_list_limit(
             "/api/v1/ballot-speaker-points/",
             params={"limit": limit},
         )
-        assert len(response.json()) == expect_n
+    assert len(response.json()) == expect_n
 
 
 @pytest.mark.asyncio
@@ -393,9 +393,9 @@ async def test_api_ballot_speaker_points_list_filter_ballot_id() -> None:
             "/api/v1/ballot-speaker-points/",
             params={"ballot_id": ballot_id_2},
         )
-        assert len(response.json()) == 1
-        assert response.json()[0]["id"] == ballot_speaker_points_id_2
-        assert response.json()[0]["ballot_id"] == ballot_id_2
+    assert len(response.json()) == 1
+    assert response.json()[0]["id"] == ballot_speaker_points_id_2
+    assert response.json()[0]["ballot_id"] == ballot_id_2
 
 
 @pytest.mark.asyncio
@@ -460,23 +460,23 @@ async def test_api_ballot_speaker_points_list_filter_speaker_id() -> None:
             "/api/v1/ballot-speaker-points/",
             params={"speaker_id": speaker_id_2},
         )
-        assert len(response.json()) == 1
-        assert response.json()[0]["id"] == ballot_speaker_points_id_2
-        assert response.json()[0]["speaker_id"] == speaker_id_2
+    assert len(response.json()) == 1
+    assert response.json()[0]["id"] == ballot_speaker_points_id_2
+    assert response.json()[0]["speaker_id"] == speaker_id_2
 
 
 @pytest.mark.asyncio
 async def test_api_ballot_speaker_points_get_missing() -> None:
     async with http_client() as client:
         response = await client.get("/api/v1/ballot-speaker-points/1")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_ballot_speaker_points_delete_missing() -> None:
     async with http_client() as client:
         response = await client.delete("/api/v1/ballot-speaker-points/1")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
@@ -512,5 +512,5 @@ async def test_api_ballot_speaker_points_create_duplicate_ballot_speaker() -> No
                 "score": SCORE + 1,
             },
         )
-        assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"detail": "Resource already exists"}
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json() == {"detail": "Resource already exists"}

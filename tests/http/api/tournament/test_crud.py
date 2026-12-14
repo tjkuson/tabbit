@@ -35,7 +35,7 @@ async def test_api_tournament_create() -> None:
                 "abbreviation": ABBREVIATION,
             },
         )
-        assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.OK
 
 
 @pytest.mark.asyncio
@@ -43,13 +43,13 @@ async def test_api_tournament_read() -> None:
     async with http_client() as client:
         tournament_id = await _setup_data(client)
         response = await client.get(f"/api/v1/tournaments/{tournament_id}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": tournament_id,
-            "name": NAME,
-            "abbreviation": ABBREVIATION,
-            "slug": SLUG,
-        }
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {
+        "id": tournament_id,
+        "name": NAME,
+        "abbreviation": ABBREVIATION,
+        "slug": SLUG,
+    }
 
 
 @pytest.mark.asyncio
@@ -79,13 +79,13 @@ async def test_api_tournament_update(
 
         # Check the update persists.
         response = await client.get(f"/api/v1/tournaments/{tournament_id}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": tournament_id,
-            "name": NAME,
-            "abbreviation": abbreviation,
-            "slug": SLUG,
-        }
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {
+        "id": tournament_id,
+        "name": NAME,
+        "abbreviation": abbreviation,
+        "slug": SLUG,
+    }
 
 
 @pytest.mark.asyncio
@@ -97,15 +97,15 @@ async def test_api_tournament_delete() -> None:
 
         # Check the deleted tournament cannot be found.
         response = await client.get(f"/api/v1/tournaments/{tournament_id}")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_tournament_list_empty() -> None:
     async with http_client() as client:
         response = await client.get("/api/v1/tournaments/")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == []
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == []
 
 
 @pytest.mark.asyncio
@@ -113,20 +113,20 @@ async def test_api_tournament_list() -> None:
     async with http_client() as client:
         tournament_id = await _setup_data(client)
         response = await client.get("/api/v1/tournaments/")
-        assert response.json() == [
-            {
-                "id": tournament_id,
-                "name": NAME,
-                "abbreviation": ABBREVIATION,
-                "slug": SLUG,
-            }
-        ]
+    assert response.json() == [
+        {
+            "id": tournament_id,
+            "name": NAME,
+            "abbreviation": ABBREVIATION,
+            "slug": SLUG,
+        }
+    ]
 
 
 @pytest.mark.asyncio
 async def test_api_tournament_list_offset() -> None:
     async with http_client() as client:
-        _ = await client.post(
+        await client.post(
             "/api/v1/tournaments/create",
             json={"name": "Imperial Open 2021"},
         )
@@ -136,15 +136,15 @@ async def test_api_tournament_list_offset() -> None:
         )
         last_id = response.json()["id"]
         response = await client.get("/api/v1/tournaments/", params={"offset": 1})
-        json_response = response.json()
-        # Check that we have the correct tournament
-        assert len(json_response) == 1
-        assert json_response[0]["id"] == last_id
-        assert json_response[0]["name"] == "Imperial Open 2022"
-        assert json_response[0]["abbreviation"] is None
-        # Check that slug is present and is the auto-generated lowercase name
-        assert "slug" in json_response[0]
-        assert json_response[0]["slug"] == "imperialopen2022"
+    json_response = response.json()
+    # Check that we have the correct tournament
+    assert len(json_response) == 1
+    assert json_response[0]["id"] == last_id
+    assert json_response[0]["name"] == "Imperial Open 2022"
+    assert json_response[0]["abbreviation"] is None
+    # Check that slug is present and is the auto-generated lowercase name
+    assert "slug" in json_response[0]
+    assert json_response[0]["slug"] == "imperialopen2022"
 
 
 @pytest.mark.parametrize(
@@ -166,12 +166,12 @@ async def test_tournament_list_limit(
 ) -> None:
     async with http_client() as client:
         for idx in range(insert_n):
-            _ = await client.post(
+            await client.post(
                 "/api/v1/tournaments/create",
                 json={"name": f"Imperial IV {idx}"},
             )
         response = await client.get("/api/v1/tournaments/", params={"limit": limit})
-        assert len(response.json()) == expect_n
+    assert len(response.json()) == expect_n
 
 
 @pytest.mark.parametrize(
@@ -194,13 +194,13 @@ async def test_tournament_list_name_filter(
 ) -> None:
     async with http_client() as client:
         for name in insert_names:
-            _ = await client.post("/api/v1/tournaments/create", json={"name": name})
+            await client.post("/api/v1/tournaments/create", json={"name": name})
         response = await client.get(
             "/api/v1/tournaments/",
             params={"name": name_filter},
         )
-        names = [tournament["name"] for tournament in response.json()]
-        assert names == expect_names
+    names = [tournament["name"] for tournament in response.json()]
+    assert names == expect_names
 
 
 @pytest.mark.asyncio
@@ -212,22 +212,22 @@ async def test_api_tournament_patch_name() -> None:
             f"/api/v1/tournaments/{tournament_id}",
             json={"name": new_name},
         )
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json()["name"] == new_name
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json()["name"] == new_name
 
 
 @pytest.mark.asyncio
 async def test_api_tournament_get_missing() -> None:
     async with http_client() as client:
         response = await client.get("/api/v1/tournaments/1")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_tournament_delete_missing() -> None:
     async with http_client() as client:
         response = await client.delete("/api/v1/tournaments/1")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
@@ -237,7 +237,7 @@ async def test_api_tournament_patch_missing() -> None:
             "/api/v1/tournaments/1",
             json={"abbreviation": None},
         )
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
@@ -253,8 +253,8 @@ async def test_api_tournament_slug_auto_generate_from_abbreviation() -> None:
         )
         tournament_id = response.json()["id"]
         response = await client.get(f"/api/v1/tournaments/{tournament_id}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json()["slug"] == "st2024"
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json()["slug"] == "st2024"
 
 
 @pytest.mark.asyncio
@@ -269,8 +269,8 @@ async def test_api_tournament_slug_auto_generate_from_name() -> None:
         )
         tournament_id = response.json()["id"]
         response = await client.get(f"/api/v1/tournaments/{tournament_id}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json()["slug"] == "oxfordiv2024"
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json()["slug"] == "oxfordiv2024"
 
 
 @pytest.mark.asyncio
@@ -295,8 +295,8 @@ async def test_api_tournament_slug_unique_constraint() -> None:
                 "slug": "uniqueslug",
             },
         )
-        assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"detail": "Resource already exists"}
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json() == {"detail": "Resource already exists"}
 
 
 @pytest.mark.parametrize(
@@ -323,7 +323,7 @@ async def test_api_tournament_slug_validation(
                 "slug": invalid_slug,
             },
         )
-        assert response.status_code == http.HTTPStatus.UNPROCESSABLE_ENTITY
+    assert response.status_code == http.HTTPStatus.UNPROCESSABLE_ENTITY
 
 
 @pytest.mark.asyncio
@@ -335,9 +335,9 @@ async def test_api_tournament_get_by_slug() -> None:
 
         # Get by slug
         response = await client.get(f"/api/v1/tournaments/by-slug/{SLUG}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json()["id"] == tournament_id
-        assert response.json()["slug"] == SLUG
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json()["id"] == tournament_id
+    assert response.json()["slug"] == SLUG
 
 
 @pytest.mark.asyncio
@@ -345,7 +345,7 @@ async def test_api_tournament_get_by_slug_not_found() -> None:
     """404 returned when getting a non-existent tournament by slug."""
     async with http_client() as client:
         response = await client.get("/api/v1/tournaments/by-slug/nonexistent")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
@@ -369,8 +369,8 @@ async def test_api_tournament_patch_slug() -> None:
 
         # Verify get by new slug works
         response = await client.get(f"/api/v1/tournaments/by-slug/{new_slug}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json()["id"] == tournament_id
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json()["id"] == tournament_id
 
 
 @pytest.mark.asyncio
@@ -403,8 +403,8 @@ async def test_api_tournament_patch_slug_duplicate() -> None:
             f"/api/v1/tournaments/{tournament_2_id}",
             json={"slug": "slug1"},
         )
-        assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"detail": "Resource already exists"}
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json() == {"detail": "Resource already exists"}
 
 
 @pytest.mark.asyncio
@@ -419,4 +419,4 @@ async def test_api_tournament_patch_null_non_nullable_rejected(
             f"/api/v1/tournaments/{tournament_id}",
             json={field: None},
         )
-        assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
+    assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
