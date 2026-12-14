@@ -11,6 +11,39 @@ from tabbit.testing import http_client
 
 
 @pytest.mark.asyncio
+async def test_non_api_route_returns_html_404() -> None:
+    """Non-API routes return HTML 404 page."""
+    async with http_client() as client:
+        response = await client.get("/nonexistent")
+        assert response.status_code == http.HTTPStatus.NOT_FOUND
+        assert "text/html" in response.headers["content-type"]
+        assert "404 - Page Not Found" in response.text
+        assert "doesn't exist" in response.text
+
+
+@pytest.mark.asyncio
+async def test_api_route_returns_json_404() -> None:
+    """API routes return JSON 404 responses."""
+    async with http_client() as client:
+        response = await client.get("/api/v1/nonexistent")
+        assert response.status_code == http.HTTPStatus.NOT_FOUND
+        assert "application/json" in response.headers["content-type"]
+
+
+@pytest.mark.asyncio
+async def test_unsupported_method_is_not_reported_as_missing_page() -> None:
+    """Using the wrong method on a page that exists returns 405, not the 404 page.
+
+    Saying that the page is missing, or that Tabbit is broken, would hide the
+    mistake in the request.
+    """
+    async with http_client() as client:
+        response = await client.put("/")
+        assert response.status_code == http.HTTPStatus.METHOD_NOT_ALLOWED
+        assert "Page Not Found" not in response.text
+
+
+@pytest.mark.asyncio
 async def test_unrecognized_violation_is_server_error() -> None:
     """A violation that the user cannot resolve is not reported as a conflict.
 
