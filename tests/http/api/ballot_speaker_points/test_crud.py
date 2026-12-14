@@ -269,7 +269,8 @@ async def test_api_ballot_speaker_points_list_offset() -> None:
         )
         last_ballot_speaker_points_id = response.json()["id"]
         response = await client.get(
-            "/api/v1/ballot-speaker-points/", params={"offset": 1}
+            "/api/v1/ballot-speaker-points/",
+            params={"offset": 1},
         )
         assert response.json() == [
             {
@@ -332,7 +333,8 @@ async def test_ballot_speaker_points_list_limit(
                 },
             )
         response = await client.get(
-            "/api/v1/ballot-speaker-points/", params={"limit": limit}
+            "/api/v1/ballot-speaker-points/",
+            params={"limit": limit},
         )
         assert len(response.json()) == expect_n
 
@@ -511,6 +513,4 @@ async def test_api_ballot_speaker_points_create_duplicate_ballot_speaker() -> No
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {
-            "message": "This speaker already has points recorded for this ballot"
-        }
+        assert response.json() == {"detail": "Resource already exists"}

@@ -298,7 +298,8 @@ async def test_api_motion_list_round_filter() -> None:
 
         # Test filtering by first round
         response = await client.get(
-            "/api/v1/motion/", params={"round_id": first_round_id}
+            "/api/v1/motion/",
+            params={"round_id": first_round_id},
         )
         assert len(response.json()) == 1
         assert response.json()[0]["id"] == first_motion_id
@@ -306,7 +307,8 @@ async def test_api_motion_list_round_filter() -> None:
 
         # Test filtering by second round
         response = await client.get(
-            "/api/v1/motion/", params={"round_id": second_round_id}
+            "/api/v1/motion/",
+            params={"round_id": second_round_id},
         )
         assert len(response.json()) == 1
         assert response.json()[0]["id"] == second_motion_id

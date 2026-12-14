@@ -195,7 +195,8 @@ async def remove_speaker_from_tag(
         The tag ID if successful, None if the association was not found.
     """
     stmt = delete(models.SpeakerTag).where(
-        models.SpeakerTag.tag_id == tag_id, models.SpeakerTag.speaker_id == speaker_id
+        models.SpeakerTag.tag_id == tag_id,
+        models.SpeakerTag.speaker_id == speaker_id,
     )
     result = await session.execute(stmt)
     await session.commit()
@@ -279,7 +280,8 @@ async def remove_judge_from_tag(
         The tag ID if successful, None if the association was not found.
     """
     stmt = delete(models.JudgeTag).where(
-        models.JudgeTag.tag_id == tag_id, models.JudgeTag.judge_id == judge_id
+        models.JudgeTag.tag_id == tag_id,
+        models.JudgeTag.judge_id == judge_id,
     )
     result = await session.execute(stmt)
     await session.commit()

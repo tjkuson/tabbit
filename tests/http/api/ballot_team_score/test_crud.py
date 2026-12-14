@@ -270,7 +270,8 @@ async def test_ballot_team_score_list_limit(
                 },
             )
         response = await client.get(
-            "/api/v1/ballot-team-score/", params={"limit": limit}
+            "/api/v1/ballot-team-score/",
+            params={"limit": limit},
         )
         assert len(response.json()) == expect_n
 
@@ -422,6 +423,4 @@ async def test_api_ballot_team_score_create_duplicate_ballot_team() -> None:
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {
-            "message": "This team already has a score recorded for this ballot"
-        }
+        assert response.json() == {"detail": "Resource already exists"}

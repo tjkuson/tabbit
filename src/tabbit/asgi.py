@@ -3,16 +3,14 @@ from pathlib import Path
 from typing import Final
 
 from fastapi import FastAPI
-from fastapi import Request
-from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from starlette.exceptions import HTTPException as StarletteHTTPException
-from starlette.responses import Response
+from sqlalchemy.exc import IntegrityError
 
 from tabbit.http.api.root import api_router
+from tabbit.http.exception_handlers import integrity_error_handler
+from tabbit.http.exception_handlers import not_found_handler
 from tabbit.http.root import root_router
 from tabbit.http.views.root import views_router
-from tabbit.http.views.templating import templates
 
 _VIEWS_DIR: Final = Path(__file__).parent / "http" / "views"
 _STATIC_DIR: Final = _VIEWS_DIR / "static"
@@ -24,31 +22,13 @@ def setup_app() -> FastAPI:
     Returns:
         An ASGI application.
     """
-    app = FastAPI(title="Tabbit")
-
-    @app.exception_handler(StarletteHTTPException)
-    async def custom_404_handler(
-        request: Request,
-        exc: StarletteHTTPException,
-    ) -> Response:
-        """Handle 404 errors.
-
-        Return HTML for non-API routes, JSON for API routes.
-        """
-        if exc.status_code != http.HTTPStatus.NOT_FOUND:  # pragma: no cover
-            raise exc
-
-        if request.url.path.startswith("/api/v1/"):
-            return JSONResponse(
-                status_code=http.HTTPStatus.NOT_FOUND,
-                content={"detail": exc.detail},
-            )
-        else:
-            return templates.TemplateResponse(
-                request=request,
-                name="404.html",
-                status_code=http.HTTPStatus.NOT_FOUND,
-            )
+    app = FastAPI(
+        title="Tabbit",
+        exception_handlers={
+            http.HTTPStatus.NOT_FOUND: not_found_handler,
+            IntegrityError: integrity_error_handler,
+        },
+    )
 
     app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
 

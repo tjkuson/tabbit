@@ -116,7 +116,9 @@ class Round(Base):
     __tablename__ = TableName.ROUND
     __table_args__ = (
         UniqueConstraint(
-            "tournament_id", "sequence", name="uq_round_tournament_sequence"
+            "tournament_id",
+            "sequence",
+            name="uq_round_tournament_sequence",
         ),
     )
 

@@ -48,7 +48,8 @@ async def get_ballot_speaker_points(
         The ballot speaker points if found, None otherwise.
     """
     ballot_speaker_points_model = await session.get(
-        models.BallotSpeakerPoints, ballot_speaker_points_id
+        models.BallotSpeakerPoints,
+        ballot_speaker_points_id,
     )
     if ballot_speaker_points_model is None:
         return None
@@ -76,7 +77,8 @@ async def delete_ballot_speaker_points(
         The ballot speaker points ID if deleted, None if not found.
     """
     ballot_speaker_points_model = await session.get(
-        models.BallotSpeakerPoints, ballot_speaker_points_id
+        models.BallotSpeakerPoints,
+        ballot_speaker_points_id,
     )
     if ballot_speaker_points_model is None:
         return None

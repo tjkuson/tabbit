@@ -127,7 +127,8 @@ async def test_api_tournament_list() -> None:
 async def test_api_tournament_list_offset() -> None:
     async with http_client() as client:
         _ = await client.post(
-            "/api/v1/tournaments/create", json={"name": "Imperial Open 2021"}
+            "/api/v1/tournaments/create",
+            json={"name": "Imperial Open 2021"},
         )
         response = await client.post(
             "/api/v1/tournaments/create",
@@ -195,7 +196,8 @@ async def test_tournament_list_name_filter(
         for name in insert_names:
             _ = await client.post("/api/v1/tournaments/create", json={"name": name})
         response = await client.get(
-            "/api/v1/tournaments/", params={"name": name_filter}
+            "/api/v1/tournaments/",
+            params={"name": name_filter},
         )
         names = [tournament["name"] for tournament in response.json()]
         assert names == expect_names
@@ -232,7 +234,8 @@ async def test_api_tournament_delete_missing() -> None:
 async def test_api_tournament_patch_missing() -> None:
     async with http_client() as client:
         response = await client.patch(
-            "/api/v1/tournaments/1", json={"abbreviation": None}
+            "/api/v1/tournaments/1",
+            json={"abbreviation": None},
         )
         assert response.status_code == http.HTTPStatus.NOT_FOUND
 
@@ -293,9 +296,7 @@ async def test_api_tournament_slug_unique_constraint() -> None:
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {
-            "message": "A tournament with this slug already exists"
-        }
+        assert response.json() == {"detail": "Resource already exists"}
 
 
 @pytest.mark.parametrize(
@@ -403,9 +404,7 @@ async def test_api_tournament_patch_slug_duplicate() -> None:
             json={"slug": "slug1"},
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {
-            "message": "A tournament with this slug already exists"
-        }
+        assert response.json() == {"detail": "Resource already exists"}
 
 
 @pytest.mark.asyncio

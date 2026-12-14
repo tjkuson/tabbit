@@ -47,7 +47,8 @@ async def get_ballot_team_score(
         The ballot team score if found, None otherwise.
     """
     ballot_team_score_model = await session.get(
-        models.BallotTeamScore, ballot_team_score_id
+        models.BallotTeamScore,
+        ballot_team_score_id,
     )
     if ballot_team_score_model is None:
         return None
@@ -74,7 +75,8 @@ async def delete_ballot_team_score(
         The ballot team score ID if deleted, None if not found.
     """
     ballot_team_score_model = await session.get(
-        models.BallotTeamScore, ballot_team_score_id
+        models.BallotTeamScore,
+        ballot_team_score_id,
     )
     if ballot_team_score_model is None:
         return None

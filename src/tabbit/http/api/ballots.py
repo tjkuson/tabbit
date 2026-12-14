@@ -6,17 +6,13 @@ from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
+from fastapi import HTTPException
 from fastapi import Query
-from fastapi.encoders import jsonable_encoder
-from fastapi.responses import JSONResponse
-from fastapi.responses import Response
-from sqlalchemy.exc import IntegrityError
 
 from tabbit.database.operations import ballot as crud
 from tabbit.database.schemas.ballot import BallotCreate as DBBallotCreate
 from tabbit.database.schemas.ballot import ListBallotsQuery as DBListBallotsQuery
 from tabbit.database.session import SessionDep
-from tabbit.http.api.constraint_messages import get_constraint_violation_message
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
@@ -35,56 +31,34 @@ ballots_router: Final = APIRouter(
 
 @ballots_router.post(
     "/create",
-    response_model=BallotID,
-    responses=conflict_response("Database constraint violated"),
+    responses=conflict_response("The debate or judge does not exist"),
 )
 async def create_ballot(
     ballot: BallotCreate,
     session: SessionDep,
-) -> JSONResponse:
-    """Create a ballot.
-
-    Returns the ballot ID upon creation, or 409 Conflict if constraints are violated.
-    """
+) -> BallotID:
+    """Create a ballot."""
     db_ballot = DBBallotCreate(**ballot.model_dump())
-    try:
-        ballot_id = BallotID(id=await crud.create_ballot(session, db_ballot))
-    except IntegrityError as exc:
-        logger.warning("Constraint violation.", exc_info=exc)
-        message = get_constraint_violation_message(exc)
-        return JSONResponse(
-            status_code=http.HTTPStatus.CONFLICT,
-            content={"message": message},
-        )
+    ballot_id = await crud.create_ballot(session, db_ballot)
     logger.info("Created ballot.", extra={"ballot_id": ballot_id})
-    return JSONResponse(content=jsonable_encoder(ballot_id))
+    return BallotID(id=ballot_id)
 
 
 @ballots_router.get(
     "/{ballot_id}",
-    response_model=Ballot,
     responses=not_found_response("ballot"),
 )
 async def get_ballot(
     ballot_id: int,
     session: SessionDep,
-) -> JSONResponse:
-    """Get a ballot using its ID.
-
-    Returns the ballot if found; otherwise, 404 Not Found.
-    """
+) -> Ballot:
+    """Get a ballot using its ID."""
     db_ballot = await crud.get_ballot(session, ballot_id)
-
     if db_ballot is None:
-        logger.info("Ballot not found.", extra={"ballot_id": ballot_id})
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Ballot not found."},
-        )
-    else:
-        ballot = Ballot.model_validate(db_ballot)
-        logger.info("Got ballot by ID.", extra={"ballot_id": ballot_id})
-        return JSONResponse(content=jsonable_encoder(ballot))
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Ballot not found.")
+
+    logger.info("Got ballot by ID.", extra={"ballot_id": ballot_id})
+    return Ballot.model_validate(db_ballot)
 
 
 @ballots_router.delete(
@@ -95,38 +69,22 @@ async def get_ballot(
 async def delete_ballot(
     ballot_id: int,
     session: SessionDep,
-) -> Response:
-    """Delete an existing ballot.
+) -> None:
+    """Delete an existing ballot."""
+    deleted_id = await crud.delete_ballot(session, ballot_id)
+    if deleted_id is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Ballot not found.")
 
-    Returns the ballot if found; otherwise, 404 Not Found.
-    """
-    ballot = await crud.delete_ballot(session, ballot_id)
-
-    if ballot is None:
-        logger.info("Ballot not found.", extra={"ballot_id": ballot_id})
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Ballot not found."},
-        )
-    else:
-        logger.info("Deleted ballot by ID.", extra={"ballot_id": ballot_id})
-        return Response(status_code=http.HTTPStatus.NO_CONTENT)
+    logger.info("Deleted ballot by ID.", extra={"ballot_id": ballot_id})
 
 
-@ballots_router.get(
-    "/",
-    response_model=list[Ballot],
-)
+@ballots_router.get("/")
 async def list_ballots(
     query: Annotated[ListBallotsQuery, Query()],
     session: SessionDep,
-) -> JSONResponse:
-    """List ballots with optional filtering and pagination.
-
-    Returns an empty list if none are found.
-    """
+) -> list[Ballot]:
+    """List ballots with optional filtering and pagination."""
     db_query = DBListBallotsQuery(**query.model_dump())
     db_ballots = await crud.list_ballots(session, db_query)
-    ballots = [Ballot.model_validate(db_ballot) for db_ballot in db_ballots]
     logger.info("Listed ballots.", extra={"query": query})
-    return JSONResponse(content=jsonable_encoder(ballots))
+    return [Ballot.model_validate(db_ballot) for db_ballot in db_ballots]

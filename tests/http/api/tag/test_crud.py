@@ -113,9 +113,7 @@ async def test_api_tag_create_duplicate_name_same_tournament() -> None:
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {
-            "message": "A tag with this name already exists in this tournament"
-        }
+        assert response.json() == {"detail": "Resource already exists"}
 
 
 @pytest.mark.asyncio
@@ -188,6 +186,23 @@ async def test_api_tag_update() -> None:
         response = await client.get(f"/api/v1/tag/{tag_id}")
         assert response.status_code == http.HTTPStatus.OK
         assert response.json()["name"] == new_name
+
+
+@pytest.mark.asyncio
+async def test_api_tag_patch_duplicate_name() -> None:
+    """Renaming a tag to a name already taken returns 409 Conflict."""
+    async with http_client() as client:
+        tournament_id = await _setup_tournament(client)
+        for name in ("Novice", "Open"):
+            response = await client.post(
+                "/api/v1/tag/create",
+                json={"name": name, "tournament_id": tournament_id},
+            )
+        tag_id = response.json()["id"]
+        response = await client.patch(f"/api/v1/tag/{tag_id}", json={"name": "Novice"})
+
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json() == {"detail": "Resource already exists"}
 
 
 @pytest.mark.asyncio
@@ -361,14 +376,16 @@ async def test_tag_list_tournament_filter() -> None:
 
         # Filter by tournament 1
         response = await client.get(
-            "/api/v1/tag/", params={"tournament_id": tournament1_id}
+            "/api/v1/tag/",
+            params={"tournament_id": tournament1_id},
         )
         assert len(response.json()) == 1
         assert response.json()[0]["id"] == tag1_id
 
         # Filter by tournament 2
         response = await client.get(
-            "/api/v1/tag/", params={"tournament_id": tournament2_id}
+            "/api/v1/tag/",
+            params={"tournament_id": tournament2_id},
         )
         assert len(response.json()) == 1
         assert response.json()[0]["id"] == tag2_id
@@ -432,9 +449,7 @@ async def test_api_tag_add_speakers_duplicate() -> None:
             json={"speaker_ids": [speaker_id]},
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {
-            "message": "This speaker is already associated with this tag"
-        }
+        assert response.json() == {"detail": "Resource already exists"}
 
 
 @pytest.mark.asyncio
@@ -589,9 +604,7 @@ async def test_api_tag_add_judges_duplicate() -> None:
             json={"judge_ids": [judge_id]},
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {
-            "message": "This judge is already associated with this tag"
-        }
+        assert response.json() == {"detail": "Resource already exists"}
 
 
 @pytest.mark.asyncio

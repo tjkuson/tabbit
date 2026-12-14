@@ -346,14 +346,16 @@ async def test_round_list_tournament_filter() -> None:
 
         # Filter by tournament 1
         response = await client.get(
-            "/api/v1/round/", params={"tournament_id": tournament1_id}
+            "/api/v1/round/",
+            params={"tournament_id": tournament1_id},
         )
         assert len(response.json()) == 1
         assert response.json()[0]["id"] == round1_id
 
         # Filter by tournament 2
         response = await client.get(
-            "/api/v1/round/", params={"tournament_id": tournament2_id}
+            "/api/v1/round/",
+            params={"tournament_id": tournament2_id},
         )
         assert len(response.json()) == 1
         assert response.json()[0]["id"] == round2_id
@@ -443,9 +445,7 @@ async def test_api_round_create_duplicate_sequence_in_tournament() -> None:
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {
-            "message": "A round with this sequence already exists in this tournament"
-        }
+        assert response.json() == {"detail": "Resource already exists"}
 
 
 @pytest.mark.asyncio
@@ -493,6 +493,4 @@ async def test_api_round_patch_duplicate_sequence_in_tournament() -> None:
             json={"sequence": ROUND_SEQUENCE},
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {
-            "message": "A round with this sequence already exists in this tournament"
-        }
+        assert response.json() == {"detail": "Resource already exists"}

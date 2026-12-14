@@ -4,16 +4,12 @@ from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
+from fastapi import HTTPException
 from fastapi import Query
-from fastapi.encoders import jsonable_encoder
-from fastapi.responses import JSONResponse
-from fastapi.responses import Response
-from sqlalchemy.exc import IntegrityError
 
 from tabbit.database.operations import round as crud
 from tabbit.database.schemas import round as db_schemas
 from tabbit.database.session import SessionDep
-from tabbit.http.api.constraint_messages import get_constraint_violation_message
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
@@ -33,56 +29,37 @@ rounds_router: Final = APIRouter(
 
 @rounds_router.post(
     "/create",
-    response_model=RoundID,
-    responses=conflict_response("Round with this sequence already exists"),
+    responses=conflict_response(
+        "A round with this sequence already exists in this tournament, "
+        "or the tournament does not exist"
+    ),
 )
 async def create_round(
     round_: RoundCreate,
     session: SessionDep,
-) -> JSONResponse:
-    """Create a round.
-
-    Returns the round ID upon creation.
-    """
+) -> RoundID:
+    """Create a round."""
     db_round = db_schemas.RoundCreate(**round_.model_dump())
-    try:
-        round_id = RoundID(id=await crud.create_round(session, db_round))
-    except IntegrityError as exc:
-        logger.warning("Constraint violation.", exc_info=exc)
-        message = get_constraint_violation_message(exc)
-        return JSONResponse(
-            status_code=http.HTTPStatus.CONFLICT,
-            content={"message": message},
-        )
+    round_id = await crud.create_round(session, db_round)
     logger.info("Created round.", extra={"round_id": round_id})
-    return JSONResponse(content=jsonable_encoder(round_id))
+    return RoundID(id=round_id)
 
 
 @rounds_router.get(
     "/{round_id}",
-    response_model=Round,
     responses=not_found_response("round"),
 )
 async def get_round(
     round_id: int,
     session: SessionDep,
-) -> JSONResponse:
-    """Get a round using its ID.
-
-    Returns the round if found; otherwise, 404 Not Found.
-    """
+) -> Round:
+    """Get a round using its ID."""
     db_round = await crud.get_round(session, round_id)
-
     if db_round is None:
-        logger.info("Round not found.", extra={"round_id": round_id})
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Round not found."},
-        )
-    else:
-        round_ = Round.model_validate(db_round)
-        logger.info("Got round by ID.", extra={"round_id": round_id})
-        return JSONResponse(content=jsonable_encoder(round_))
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
+
+    logger.info("Got round by ID.", extra={"round_id": round_id})
+    return Round.model_validate(db_round)
 
 
 @rounds_router.delete(
@@ -93,27 +70,17 @@ async def get_round(
 async def delete_round(
     round_id: int,
     session: SessionDep,
-) -> Response:
-    """Delete an existing round.
+) -> None:
+    """Delete an existing round."""
+    deleted_id = await crud.delete_round(session, round_id)
+    if deleted_id is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
 
-    Returns the round if found; otherwise, 404 Not Found.
-    """
-    round_ = await crud.delete_round(session, round_id)
-
-    if round_ is None:
-        logger.info("Round not found.", extra={"round_id": round_id})
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Round not found."},
-        )
-    else:
-        logger.info("Deleted round by ID.", extra={"round_id": round_id})
-        return Response(status_code=http.HTTPStatus.NO_CONTENT)
+    logger.info("Deleted round by ID.", extra={"round_id": round_id})
 
 
 @rounds_router.patch(
     "/{round_id}",
-    response_model=Round,
     responses=not_found_response("round")
     | conflict_response("Round with this sequence already exists"),
 )
@@ -121,55 +88,28 @@ async def patch_round(
     round_id: int,
     round_patch: RoundPatch,
     session: SessionDep,
-) -> JSONResponse:
-    """Patch an existing round.
-
-    Returns the updated round.
-    """
+) -> Round:
+    """Patch an existing round."""
     patch_data = round_patch.model_dump()
     db_patch = db_schemas.RoundPatch(**patch_data)
-    try:
-        db_round = await crud.patch_round(session, round_id, db_patch)
-    except IntegrityError as exc:
-        logger.warning("Constraint violation.", exc_info=exc)
-        message = get_constraint_violation_message(exc)
-        return JSONResponse(
-            status_code=http.HTTPStatus.CONFLICT,
-            content={"message": message},
-        )
-
+    db_round = await crud.patch_round(session, round_id, db_patch)
     if db_round is None:
-        logger.info(
-            "Round not found.",
-            extra={"round_patch": round_patch},
-        )
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Round not found."},
-        )
-    else:
-        round_ = Round.model_validate(db_round)
-        logger.info(
-            "Patched round.",
-            extra={"round_patch": round_patch},
-        )
-        return JSONResponse(content=jsonable_encoder(round_))
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
+
+    logger.info(
+        "Patched round.",
+        extra={"round_patch": round_patch},
+    )
+    return Round.model_validate(db_round)
 
 
-@rounds_router.get(
-    "/",
-    response_model=list[Round],
-)
+@rounds_router.get("/")
 async def list_rounds(
     query: Annotated[ListRoundsQuery, Query()],
     session: SessionDep,
-) -> JSONResponse:
-    """List rounds with optional filtering and pagination.
-
-    Returns an empty list if none are found.
-    """
+) -> list[Round]:
+    """List rounds with optional filtering and pagination."""
     db_query = db_schemas.ListRoundsQuery(**query.model_dump())
     db_rounds = await crud.list_rounds(session, db_query)
-    rounds = [Round.model_validate(db_round) for db_round in db_rounds]
     logger.info("Listed rounds.", extra={"query": query})
-    return JSONResponse(content=jsonable_encoder(rounds))
+    return [Round.model_validate(db_round) for db_round in db_rounds]
