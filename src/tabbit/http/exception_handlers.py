@@ -37,9 +37,11 @@ async def integrity_error_handler(
             it a bug rather than a conflict.
     """
     match exc.orig:
-        case sqlite3.IntegrityError(sqlite_errorname="SQLITE_CONSTRAINT_FOREIGNKEY"):
+        case sqlite3.IntegrityError(
+            sqlite_errorcode=sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY,
+        ):
             detail = "Referenced resource does not exist"
-        case sqlite3.IntegrityError(sqlite_errorname="SQLITE_CONSTRAINT_UNIQUE"):
+        case sqlite3.IntegrityError(sqlite_errorcode=sqlite3.SQLITE_CONSTRAINT_UNIQUE):
             detail = "Resource already exists"
         case _:
             raise exc
