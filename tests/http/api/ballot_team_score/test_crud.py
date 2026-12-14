@@ -270,7 +270,8 @@ async def test_ballot_team_score_list_limit(
                 },
             )
         response = await client.get(
-            "/api/v1/ballot-team-score/", params={"limit": limit}
+            "/api/v1/ballot-team-score/",
+            params={"limit": limit},
         )
         assert len(response.json()) == expect_n
 

@@ -269,14 +269,16 @@ async def test_judge_list_tournament_filter() -> None:
 
         # Filter by tournament 1
         response = await client.get(
-            "/api/v1/judge/", params={"tournament_id": tournament1_id}
+            "/api/v1/judge/",
+            params={"tournament_id": tournament1_id},
         )
         assert len(response.json()) == 1
         assert response.json()[0]["id"] == judge1_id
 
         # Filter by tournament 2
         response = await client.get(
-            "/api/v1/judge/", params={"tournament_id": tournament2_id}
+            "/api/v1/judge/",
+            params={"tournament_id": tournament2_id},
         )
         assert len(response.json()) == 1
         assert response.json()[0]["id"] == judge2_id

@@ -264,14 +264,16 @@ async def test_team_list_tournament_filter() -> None:
 
         # Filter by tournament 1
         response = await client.get(
-            "/api/v1/team/", params={"tournament_id": tournament1_id}
+            "/api/v1/team/",
+            params={"tournament_id": tournament1_id},
         )
         assert len(response.json()) == 1
         assert response.json()[0]["id"] == team1_id
 
         # Filter by tournament 2
         response = await client.get(
-            "/api/v1/team/", params={"tournament_id": tournament2_id}
+            "/api/v1/team/",
+            params={"tournament_id": tournament2_id},
         )
         assert len(response.json()) == 1
         assert response.json()[0]["id"] == team2_id

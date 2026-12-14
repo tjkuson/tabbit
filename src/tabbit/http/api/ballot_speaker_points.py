@@ -48,7 +48,8 @@ async def create_ballot_speaker_points(
         **ballot_speaker_points.model_dump()
     )
     ballot_speaker_points_id = await crud.create_ballot_speaker_points(
-        session, db_ballot_speaker_points
+        session,
+        db_ballot_speaker_points,
     )
     logger.info(
         "Created ballot speaker points.",
@@ -67,11 +68,13 @@ async def get_ballot_speaker_points(
 ) -> BallotSpeakerPoints:
     """Get ballot speaker points using its ID."""
     db_ballot_speaker_points = await crud.get_ballot_speaker_points(
-        session, ballot_speaker_points_id
+        session,
+        ballot_speaker_points_id,
     )
     if db_ballot_speaker_points is None:
         raise HTTPException(
-            http.HTTPStatus.NOT_FOUND, "Ballot speaker points not found."
+            http.HTTPStatus.NOT_FOUND,
+            "Ballot speaker points not found.",
         )
 
     logger.info(
@@ -92,11 +95,13 @@ async def delete_ballot_speaker_points(
 ) -> None:
     """Delete existing ballot speaker points."""
     deleted_id = await crud.delete_ballot_speaker_points(
-        session, ballot_speaker_points_id
+        session,
+        ballot_speaker_points_id,
     )
     if deleted_id is None:
         raise HTTPException(
-            http.HTTPStatus.NOT_FOUND, "Ballot speaker points not found."
+            http.HTTPStatus.NOT_FOUND,
+            "Ballot speaker points not found.",
         )
 
     logger.info(

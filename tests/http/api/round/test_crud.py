@@ -346,14 +346,16 @@ async def test_round_list_tournament_filter() -> None:
 
         # Filter by tournament 1
         response = await client.get(
-            "/api/v1/round/", params={"tournament_id": tournament1_id}
+            "/api/v1/round/",
+            params={"tournament_id": tournament1_id},
         )
         assert len(response.json()) == 1
         assert response.json()[0]["id"] == round1_id
 
         # Filter by tournament 2
         response = await client.get(
-            "/api/v1/round/", params={"tournament_id": tournament2_id}
+            "/api/v1/round/",
+            params={"tournament_id": tournament2_id},
         )
         assert len(response.json()) == 1
         assert response.json()[0]["id"] == round2_id

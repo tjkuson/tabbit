@@ -152,7 +152,8 @@ async def remove_speaker_from_tag(
     result = await crud.remove_speaker_from_tag(session, tag_id, speaker_id)
     if result is None:
         raise HTTPException(
-            http.HTTPStatus.NOT_FOUND, "Speaker-tag association not found."
+            http.HTTPStatus.NOT_FOUND,
+            "Speaker-tag association not found.",
         )
 
     logger.info(
@@ -208,7 +209,8 @@ async def remove_judge_from_tag(
     result = await crud.remove_judge_from_tag(session, tag_id, judge_id)
     if result is None:
         raise HTTPException(
-            http.HTTPStatus.NOT_FOUND, "Judge-tag association not found."
+            http.HTTPStatus.NOT_FOUND,
+            "Judge-tag association not found.",
         )
 
     logger.info(

@@ -44,7 +44,8 @@ async def create_ballot_team_score(
     """Create ballot team score."""
     db_ballot_team_score = DBBallotTeamScoreCreate(**ballot_team_score.model_dump())
     ballot_team_score_id = await crud.create_ballot_team_score(
-        session, db_ballot_team_score
+        session,
+        db_ballot_team_score,
     )
     logger.info(
         "Created ballot team score.",
@@ -63,7 +64,8 @@ async def get_ballot_team_score(
 ) -> BallotTeamScore:
     """Get ballot team score using its ID."""
     db_ballot_team_score = await crud.get_ballot_team_score(
-        session, ballot_team_score_id
+        session,
+        ballot_team_score_id,
     )
     if db_ballot_team_score is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Ballot team score not found.")
