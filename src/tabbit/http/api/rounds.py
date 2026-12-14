@@ -12,6 +12,7 @@ from tabbit.database.operations import round as crud
 from tabbit.database.schemas import round as db_schemas
 from tabbit.database.session import SessionDep
 from tabbit.exceptions import TabbitRoundDrawnError
+from tabbit.exceptions import TabbitRoundHasBallotsError
 from tabbit.exceptions import TabbitTeamCountError
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
@@ -70,14 +71,17 @@ async def get_round(
 @rounds_router.delete(
     "/{round_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("round"),
+    responses=not_found_response("round") | conflict_response("The round has ballots"),
 )
 async def delete_round(
     round_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete a round and its draw."""
-    deleted_id = await crud.delete_round(session, round_id)
+    """Delete a round and its draw, unless any of its debates has a ballot."""
+    try:
+        deleted_id = await crud.delete_round(session, round_id)
+    except TabbitRoundHasBallotsError as exc:
+        raise HTTPException(http.HTTPStatus.CONFLICT, "The round has ballots.") from exc
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
 
@@ -156,14 +160,17 @@ async def create_draw(
 @rounds_router.delete(
     "/{round_id}/draw",
     status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("round"),
+    responses=not_found_response("round") | conflict_response("The round has ballots"),
 )
 async def delete_draw(
     round_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
     """Delete every debate in a round, so that it can be drawn again."""
-    deleted_id = await draw.delete_draw(session, round_id)
+    try:
+        deleted_id = await draw.delete_draw(session, round_id)
+    except TabbitRoundHasBallotsError as exc:
+        raise HTTPException(http.HTTPStatus.CONFLICT, "The round has ballots.") from exc
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
 

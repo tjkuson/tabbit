@@ -14,6 +14,10 @@ class TabbitRoundDrawnError(TabbitError):
     pass
 
 
+class TabbitRoundHasBallotsError(TabbitError):
+    pass
+
+
 class TabbitTeamCountError(TabbitError):
     def __init__(self, team_count: int) -> None:
         super().__init__(f"Debates cannot be filled with {team_count} teams.")
@@ -27,4 +31,8 @@ class TabbitSpeakersNotFoundError(TabbitError):
 
 
 class TabbitDebateError(TabbitError):
+    pass
+
+
+class TabbitBallotError(TabbitError, ValueError):
     pass

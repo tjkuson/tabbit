@@ -1,3 +1,4 @@
+from sqlalchemy import delete
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -6,6 +7,7 @@ from tabbit.database.schemas.round import ListRoundsQuery
 from tabbit.database.schemas.round import Round
 from tabbit.database.schemas.round import RoundCreate
 from tabbit.database.schemas.round import RoundPatch
+from tabbit.exceptions import TabbitRoundHasBallotsError
 from tabbit.sentinel import Unset
 
 
@@ -69,14 +71,28 @@ async def delete_round(
 
     Returns:
         The round ID if deleted, None if the round was not found.
-    """
-    round_model = await session.get(models.Round, round_id)
-    if round_model is None:
-        return None
 
-    await session.delete(round_model)
+    Raises:
+        TabbitRoundHasBallotsError: If any of the round's debates has a ballot.
+    """
+    has_ballots = (
+        select(models.Speech)
+        .join(models.DebateTeam)
+        .where(models.DebateTeam.round_id == round_id)
+        .exists()
+    )
+    # If this were a separate check, a ballot could be saved just after it and then
+    # be deleted too.
+    deleted_id = await session.scalar(
+        delete(models.Round)
+        .where(models.Round.id == round_id, ~has_ballots)
+        .returning(models.Round.id),
+    )
+    if deleted_id is None and await session.get(models.Round, round_id) is not None:
+        raise TabbitRoundHasBallotsError(f"Round {round_id} has ballots.")
+
     await session.commit()
-    return round_id
+    return deleted_id
 
 
 async def patch_round(

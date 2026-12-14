@@ -6,6 +6,7 @@ from tabbit.database import models
 from tabbit.database.schemas.debate import Debate
 from tabbit.debating.british_parliamentary import draw_at_random
 from tabbit.exceptions import TabbitRoundDrawnError
+from tabbit.exceptions import TabbitRoundHasBallotsError
 
 
 async def create_random_draw(
@@ -72,13 +73,30 @@ async def delete_draw(
 
     Returns:
         The round ID if deleted, None if the round was not found.
+
+    Raises:
+        TabbitRoundHasBallotsError: If any of the debates has a ballot.
     """
     round_model = await session.get(models.Round, round_id)
     if round_model is None:
         return None
 
-    await session.execute(
-        delete(models.Debate).where(models.Debate.round_id == round_id),
+    has_ballots = (
+        select(models.Speech)
+        .join(models.DebateTeam)
+        .where(models.DebateTeam.round_id == round_id)
+        .exists()
     )
+    # If this were a separate check, a ballot could be saved just after it and then
+    # be deleted too.
+    await session.execute(
+        delete(models.Debate).where(models.Debate.round_id == round_id, ~has_ballots),
+    )
+    debate_ids = await session.scalars(
+        select(models.Debate.id).where(models.Debate.round_id == round_id),
+    )
+    if debate_ids.first() is not None:
+        raise TabbitRoundHasBallotsError(f"Round {round_id} has ballots.")
+
     await session.commit()
     return round_id

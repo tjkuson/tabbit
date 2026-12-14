@@ -66,7 +66,8 @@ async def get_speaker(
 @speakers_router.delete(
     "/{speaker_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("speaker"),
+    responses=not_found_response("speaker")
+    | conflict_response("The speaker has given a speech"),
 )
 async def delete_speaker(
     speaker_id: PositiveInt64,

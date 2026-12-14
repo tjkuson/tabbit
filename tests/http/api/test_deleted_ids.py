@@ -46,7 +46,7 @@ def test_deleted_id_is_not_reused(
 
 
 def test_deleted_debate_id_is_not_reused() -> None:
-    """A request for a debate in a deleted draw cannot reach the new one."""
+    """A ballot for a deleted draw cannot be saved to the new one."""
     with http_client() as client:
         client.post(
             "/api/v1/tournaments/create",

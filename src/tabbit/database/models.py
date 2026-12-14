@@ -31,6 +31,7 @@ from tabbit.database.schemas.speaker import Speaker as SpeakerSchema
 from tabbit.database.schemas.tag import Tag as TagSchema
 from tabbit.database.schemas.team import Team as TeamSchema
 from tabbit.database.schemas.tournament import Tournament as TournamentSchema
+from tabbit.debating import british_parliamentary
 from tabbit.debating.british_parliamentary import DebatePosition
 
 
@@ -232,6 +233,20 @@ class Debate(Base):
             team_ids={team.position: team.team_id for team in self.teams},
         )
 
+    def to_domain(self) -> british_parliamentary.Debate:
+        speeches = {}
+        for team in self.teams:
+            if team.speeches != []:
+                first, second = team.speeches
+                speeches[team.position] = (first.to_domain(), second.to_domain())
+        ballot = None
+        if speeches != {}:
+            ballot = british_parliamentary.Ballot(speeches=frozendict(speeches))
+        return british_parliamentary.Debate(
+            team_ids=frozendict({team.position: team.team_id for team in self.teams}),
+            ballot=ballot,
+        )
+
 
 @final
 class DebateTeam(Base):
@@ -259,6 +274,7 @@ class DebateTeam(Base):
             ondelete="CASCADE",
         ),
         UniqueConstraint("debate_id", "position", name="uq_debate_team_position"),
+        UniqueConstraint("debate_id", "team_id", name="uq_debate_team_team_id"),
     )
 
     team_id: Mapped[int] = mapped_column(primary_key=True)
@@ -268,6 +284,36 @@ class DebateTeam(Base):
     position: Mapped[DebatePosition] = mapped_column(
         Enum(DebatePosition, create_constraint=True),
     )
+
+    speeches: Mapped[list[Speech]] = relationship(order_by="Speech.sequence")
+
+
+@final
+class Speech(Base):
+    __tablename__ = TableName.SPEECH
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["debate_id", "team_id"],
+            [f"{TableName.DEBATE_TEAM}.debate_id", f"{TableName.DEBATE_TEAM}.team_id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["team_id", "speaker_id"],
+            [f"{TableName.SPEAKER}.team_id", f"{TableName.SPEAKER}.id"],
+        ),
+    )
+
+    debate_id: Mapped[int] = mapped_column(primary_key=True)
+    team_id: Mapped[int] = mapped_column(primary_key=True)
+    sequence: Mapped[int] = mapped_column(primary_key=True)
+    speaker_id: Mapped[int]
+    points: Mapped[int]
+
+    def to_domain(self) -> british_parliamentary.Speech:
+        return british_parliamentary.Speech(
+            speaker_id=self.speaker_id,
+            points=self.points,
+        )
 
 
 @final

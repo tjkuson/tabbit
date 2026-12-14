@@ -8,6 +8,26 @@ from tabbit.database.enums import RoundStatus
 from tabbit.database.session import create_schema
 from tabbit.database.session import open_engine
 from tabbit.debating.british_parliamentary import DebatePosition
+from tabbit.exceptions import TabbitBallotError
+
+
+def test_ballot_missing_a_team_is_an_error() -> None:
+    """Loading a ballot fails if one of its teams has no speeches."""
+    debate = models.Debate(
+        teams=[
+            models.DebateTeam(
+                position=DebatePosition.OPENING_GOVERNMENT,
+                speeches=[
+                    models.Speech(sequence=1, speaker_id=1, points=75),
+                    models.Speech(sequence=2, speaker_id=2, points=76),
+                ],
+            ),
+            models.DebateTeam(position=DebatePosition.OPENING_OPPOSITION, speeches=[]),
+        ],
+    )
+
+    with pytest.raises(TabbitBallotError, match="all four teams"):
+        debate.to_domain()
 
 
 @pytest.mark.asyncio

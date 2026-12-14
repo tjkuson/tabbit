@@ -12,6 +12,7 @@ class TableName(enum.StrEnum):
     ROUND = "round"
     SPEAKER = "speaker"
     SPEAKER_TAG = "speaker_tag"
+    SPEECH = "speech"
     TAG = "tag"
     TEAM = "team"
     TOURNAMENT = "tournament"
