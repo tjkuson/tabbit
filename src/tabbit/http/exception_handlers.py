@@ -2,13 +2,30 @@ import http
 import logging
 
 from fastapi import Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import JSONResponse
+from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
+from starlette.exceptions import HTTPException
+
+from tabbit.http.views.templating import templates
 
 logger = logging.getLogger(__name__)
 
 
-async def handle_integrity_error(
+async def not_found_handler(request: Request, exc: HTTPException) -> Response:
+    """Respond with a page, or with JSON under the API."""
+    if request.url.path.startswith("/api/"):
+        return await http_exception_handler(request, exc)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="404.html",
+        status_code=exc.status_code,
+    )
+
+
+async def integrity_error_handler(
     _request: Request,
     exc: IntegrityError,
 ) -> JSONResponse:
@@ -51,7 +68,7 @@ async def handle_integrity_error(
     if message is None:
         raise exc
 
-    logger.warning("Constraint violation.", exc_info=exc)
+    logger.info("Constraint violation.", extra={"violation": message})
     return JSONResponse(
         status_code=http.HTTPStatus.CONFLICT,
         content={"detail": message},

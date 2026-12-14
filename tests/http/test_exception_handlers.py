@@ -1,4 +1,5 @@
 import http
+import logging
 import sqlite3
 
 import httpx
@@ -6,6 +7,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from tabbit.asgi import setup_app
+from tabbit.testing import http_client
 
 
 @pytest.mark.asyncio
@@ -30,3 +32,21 @@ async def test_unrecognized_violation_is_server_error() -> None:
         response = await client.get("/api/v1/broken")
 
     assert response.status_code == http.HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+@pytest.mark.asyncio
+async def test_conflict_is_not_logged_as_a_problem(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Conflicts stay out of the warnings that are shown in the terminal.
+
+    Reusing a name is an everyday mistake, and a tab director should not see
+    a traceback for it.
+    """
+    tournament = {"name": "Test Tournament", "abbreviation": "TT"}
+    async with http_client() as client:
+        await client.post("/api/v1/tournaments/create", json=tournament)
+        response = await client.post("/api/v1/tournaments/create", json=tournament)
+
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
