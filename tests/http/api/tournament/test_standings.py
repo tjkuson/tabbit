@@ -1,0 +1,188 @@
+import http
+
+from fastapi.testclient import TestClient
+
+from tabbit.testing import http_client
+
+
+def _create_teams(client: TestClient) -> None:
+    """Create a tournament with four teams.
+
+    Each team has one speaker, whose ID is the same as the team's.
+    """
+    client.post(
+        "/api/v1/tournaments/create",
+        json={"name": "Manchester IV", "slug": "manchesteriv"},
+    )
+    for team_id in range(1, 5):
+        client.post(
+            "/api/v1/team/create",
+            json={"name": f"Team {team_id}", "tournament_id": 1},
+        )
+        client.post(
+            "/api/v1/speaker/create",
+            json={"name": "Emmeline", "team_id": team_id},
+        )
+
+
+def _draw_round(client: TestClient, sequence: int) -> None:
+    """Draw a round with one debate.
+
+    The IDs of the round and debate are both the sequence.
+    """
+    client.post(
+        "/api/v1/round/create",
+        json={
+            "name": f"Round {sequence}",
+            "sequence": sequence,
+            "status": "draft",
+            "tournament_id": 1,
+        },
+    )
+    client.post(f"/api/v1/round/{sequence}/draw")
+
+
+def _save_ballot(
+    client: TestClient,
+    debate_id: int,
+    points: dict[int, tuple[int, int]],
+) -> None:
+    """Save a ballot using the points for each team's two speeches."""
+    debate = client.get(f"/api/v1/debate/{debate_id}").json()
+    speeches = {
+        position: [
+            {"speaker_id": team_id, "points": speech_points}
+            for speech_points in points[team_id]
+        ]
+        for position, team_id in debate["team_ids"].items()
+    }
+    response = client.put(
+        f"/api/v1/debate/{debate_id}/ballot",
+        json={"speeches": speeches},
+    )
+    response.raise_for_status()
+
+
+def test_standings_add_up_rounds() -> None:
+    """Standings cover every round, whichever positions the teams were in."""
+    with http_client() as client:
+        _create_teams(client)
+        _draw_round(client, 1)
+        _save_ballot(
+            client,
+            debate_id=1,
+            points={1: (80, 81), 2: (75, 76), 3: (70, 71), 4: (65, 66)},
+        )
+        _draw_round(client, 2)
+        _save_ballot(
+            client,
+            debate_id=2,
+            points={1: (75, 75), 2: (80, 82), 3: (65, 65), 4: (70, 71)},
+        )
+        response = client.get("/api/v1/tournaments/1/standings")
+
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == [
+        {
+            "rank": 1,
+            "team_id": 2,
+            "team_points": 5,
+            "speaker_points": 313,
+            "firsts": 1,
+            "seconds": 1,
+        },
+        {
+            "rank": 2,
+            "team_id": 1,
+            "team_points": 5,
+            "speaker_points": 311,
+            "firsts": 1,
+            "seconds": 1,
+        },
+        {
+            "rank": 3,
+            "team_id": 4,
+            "team_points": 1,
+            "speaker_points": 272,
+            "firsts": 0,
+            "seconds": 0,
+        },
+        {
+            "rank": 4,
+            "team_id": 3,
+            "team_points": 1,
+            "speaker_points": 271,
+            "firsts": 0,
+            "seconds": 0,
+        },
+    ]
+
+
+def test_correction_changes_standings() -> None:
+    """Only the latest ballot for a debate counts."""
+    with http_client() as client:
+        _create_teams(client)
+        _draw_round(client, 1)
+        _save_ballot(
+            client,
+            debate_id=1,
+            points={1: (80, 80), 2: (75, 75), 3: (70, 70), 4: (65, 65)},
+        )
+        _save_ballot(
+            client,
+            debate_id=1,
+            points={1: (60, 60), 2: (75, 75), 3: (70, 70), 4: (65, 65)},
+        )
+        standings = client.get("/api/v1/tournaments/1/standings").json()
+
+    assert [team["team_id"] for team in standings] == [2, 3, 4, 1]
+    assert [team["team_points"] for team in standings] == [3, 2, 1, 0]
+
+
+def test_debates_without_ballots_add_nothing() -> None:
+    """A drawn round has no effect until its ballots are saved."""
+    with http_client() as client:
+        _create_teams(client)
+        _draw_round(client, 1)
+        standings = client.get("/api/v1/tournaments/1/standings").json()
+
+    assert [team["team_points"] for team in standings] == [0, 0, 0, 0]
+
+
+def test_standings_before_any_draw() -> None:
+    """Teams that have not debated are all level."""
+    with http_client() as client:
+        _create_teams(client)
+        standings = client.get("/api/v1/tournaments/1/standings").json()
+
+    assert [team["team_id"] for team in standings] == [1, 2, 3, 4]
+    assert [team["rank"] for team in standings] == [1, 1, 1, 1]
+
+
+def test_standings_leave_out_other_tournaments() -> None:
+    """Teams and ballots from another tournament do not appear."""
+    with http_client() as client:
+        _create_teams(client)
+        _draw_round(client, 1)
+        _save_ballot(
+            client,
+            debate_id=1,
+            points={1: (80, 80), 2: (75, 75), 3: (70, 70), 4: (65, 65)},
+        )
+        client.post(
+            "/api/v1/tournaments/create",
+            json={"name": "Zagreb Open", "slug": "zagrebopen"},
+        )
+        client.post("/api/v1/team/create", json={"name": "Team 5", "tournament_id": 2})
+        standings = client.get("/api/v1/tournaments/2/standings").json()
+
+    assert [(team["team_id"], team["team_points"]) for team in standings] == [(5, 0)]
+
+
+def test_missing_tournament_has_no_standings() -> None:
+    """Getting the standings of a missing tournament returns 404."""
+    with http_client() as client:
+        response = client.get("/api/v1/tournaments/1/standings")
+
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.json() == {"detail": "Tournament not found."}

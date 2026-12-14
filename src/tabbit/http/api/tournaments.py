@@ -7,6 +7,7 @@ from fastapi import APIRouter
 from fastapi import HTTPException
 from fastapi import Query
 
+from tabbit.database.operations import standings as standings_crud
 from tabbit.database.operations import tournament as crud
 from tabbit.database.schemas import tournament as db_schemas
 from tabbit.database.session import SessionDep
@@ -15,6 +16,7 @@ from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
 from tabbit.http.api.schemas.fields import PositiveInt64
+from tabbit.http.api.schemas.standings import Standing
 from tabbit.http.api.schemas.tournament import ListTournamentsQuery
 from tabbit.http.api.schemas.tournament import Slug
 from tabbit.http.api.schemas.tournament import Tournament
@@ -131,6 +133,26 @@ async def patch_tournament(
         extra={"tournament_patch": tournament_patch},
     )
     return Tournament.model_validate(db_tournament)
+
+
+@tournaments_router.get(
+    "/{tournament_id}/standings",
+    responses=not_found_response("tournament"),
+)
+async def get_standings(
+    tournament_id: PositiveInt64,
+    session: SessionDep,
+) -> list[Standing]:
+    """Rank every team using the ballots saved so far.
+
+    Ties on team points are broken by speaker points, then firsts, then seconds.
+    """
+    standings = await standings_crud.get_standings(session, tournament_id)
+    if standings is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
+
+    logger.info("Got standings.", extra={"tournament_id": tournament_id})
+    return [Standing.from_domain(standing) for standing in standings]
 
 
 @tournaments_router.get("/")

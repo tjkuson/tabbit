@@ -3,9 +3,11 @@
 import enum
 import itertools
 import random
+from collections.abc import Collection
 from collections.abc import Mapping
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Self
 from typing import final
 
 from tabbit.exceptions import TabbitBallotError
@@ -34,6 +36,15 @@ class Speech:
 
 @final
 @dataclass(frozen=True, slots=True)
+class Result:
+    """How a team did in one debate."""
+
+    team_points: int
+    speaker_points: int
+
+
+@final
+@dataclass(frozen=True, slots=True)
 class Ballot:
     """What the judges decided, with each team's speeches in speaking order."""
 
@@ -52,6 +63,17 @@ class Ballot:
             for position, (first, second) in self.speeches.items()
         }
 
+    def results(self) -> Mapping[DebatePosition, Result]:
+        """Give each team a point for every team that it beat."""
+        speaker_points = self._speaker_points()
+        return {
+            position: Result(
+                team_points=sum(points > other for other in speaker_points.values()),
+                speaker_points=points,
+            )
+            for position, points in speaker_points.items()
+        }
+
 
 @final
 @dataclass(frozen=True, slots=True)
@@ -67,6 +89,16 @@ class Debate:
 
         if len(set(self.team_ids.values())) != len(self.team_ids):
             raise TabbitDebateError("A team cannot have two positions in a debate.")
+
+    def results(self) -> dict[int, Result]:
+        """Get each team's result, or nothing if there is no ballot yet."""
+        if self.ballot is None:
+            return {}
+
+        results = self.ballot.results()
+        return {
+            team_id: results[position] for position, team_id in self.team_ids.items()
+        }
 
 
 def draw_at_random(team_ids: Sequence[int]) -> list[Debate]:
@@ -84,3 +116,53 @@ def draw_at_random(team_ids: Sequence[int]) -> list[Debate]:
         Debate(team_ids=frozendict(zip(DebatePosition, debate, strict=True)))
         for debate in itertools.batched(shuffled, len(DebatePosition), strict=True)
     ]
+
+
+@final
+@dataclass(frozen=True, slots=True, order=True)
+class Score:
+    """A team's total results. The order of the fields decides how ties are broken."""
+
+    team_points: int
+    speaker_points: int
+    firsts: int
+    seconds: int
+
+    @classmethod
+    def from_results(cls, results: Collection[Result]) -> Self:
+        team_points = [result.team_points for result in results]
+        return cls(
+            team_points=sum(team_points),
+            speaker_points=sum(result.speaker_points for result in results),
+            firsts=team_points.count(3),
+            seconds=team_points.count(2),
+        )
+
+
+@final
+@dataclass(frozen=True, slots=True, order=True)
+class Standing:
+    rank: int
+    team_id: int
+    score: Score
+
+
+def rank_teams(
+    team_ids: Collection[int],
+    debates: Collection[Debate],
+) -> list[Standing]:
+    """Rank teams from best to worst, with teams that are level sharing a rank."""
+    results: dict[int, list[Result]] = {team_id: [] for team_id in team_ids}
+    for debate in debates:
+        for team_id, result in debate.results().items():
+            results[team_id].append(result)
+
+    scores = {
+        team_id: Score.from_results(team_results)
+        for team_id, team_results in results.items()
+    }
+    best_first = sorted(scores.values(), reverse=True)
+    return sorted(
+        Standing(rank=best_first.index(score) + 1, team_id=team_id, score=score)
+        for team_id, score in scores.items()
+    )
