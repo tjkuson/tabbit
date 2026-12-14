@@ -80,6 +80,8 @@ overview may be helpful.
 - `tabbit.database`: manages database operations (such as creating, reading,
   updating, and deleting data), models for representing database objects, and
   session management.
+- `tabbit.debating`: the rules of debating, which do not depend on the database
+  or the API.
 - `tabbit.exceptions`: Tabbit exception types.
 - `tabbit.http`: manages the user-facing API.
 

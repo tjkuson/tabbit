@@ -4,6 +4,8 @@ from typing import final
 
 @final
 class TableName(enum.StrEnum):
+    DEBATE = "debate"
+    DEBATE_TEAM = "debate_team"
     JUDGE = "judge"
     JUDGE_TAG = "judge_tag"
     MOTION = "motion"

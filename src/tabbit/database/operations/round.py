@@ -61,7 +61,7 @@ async def delete_round(
     session: AsyncSession,
     round_id: int,
 ) -> int | None:
-    """Delete a round via its ID.
+    """Delete a round and its draw.
 
     Args:
         session: The database session to use for the operation.

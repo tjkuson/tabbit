@@ -66,7 +66,7 @@ async def get_team(
 @teams_router.delete(
     "/{team_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("team"),
+    responses=not_found_response("team") | conflict_response("The team is in a draw"),
 )
 async def delete_team(
     team_id: PositiveInt64,

@@ -12,15 +12,18 @@ and defines its columns, relationships, and behaviour.
 from typing import final
 
 from sqlalchemy import CheckConstraint
+from sqlalchemy import Enum
 from sqlalchemy import ForeignKey
 from sqlalchemy import ForeignKeyConstraint
 from sqlalchemy import UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.orm import Mapped
 from sqlalchemy.orm import mapped_column
+from sqlalchemy.orm import relationship
 
 from tabbit.database.enums import RoundStatus
 from tabbit.database.enums import TableName
+from tabbit.database.schemas.debate import Debate as DebateSchema
 from tabbit.database.schemas.judge import Judge as JudgeSchema
 from tabbit.database.schemas.motion import Motion as MotionSchema
 from tabbit.database.schemas.round import Round as RoundSchema
@@ -28,6 +31,7 @@ from tabbit.database.schemas.speaker import Speaker as SpeakerSchema
 from tabbit.database.schemas.tag import Tag as TagSchema
 from tabbit.database.schemas.team import Team as TeamSchema
 from tabbit.database.schemas.tournament import Tournament as TournamentSchema
+from tabbit.debating.british_parliamentary import DebatePosition
 
 
 class Base(DeclarativeBase):
@@ -138,6 +142,7 @@ class Round(Base):
             "sequence",
             name="uq_round_tournament_sequence",
         ),
+        UniqueConstraint("tournament_id", "id", name="uq_round_tournament_id"),
         {"sqlite_autoincrement": True},
     )
 
@@ -203,6 +208,66 @@ class Tag(Base):
             tournament_id=self.tournament_id,
             name=self.name,
         )
+
+
+@final
+class Debate(Base):
+    __tablename__ = TableName.DEBATE
+    __table_args__ = (
+        UniqueConstraint("round_id", "id", name="uq_debate_round_id"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    round_id: Mapped[int] = mapped_column(
+        ForeignKey(f"{TableName.ROUND}.id", ondelete="CASCADE"),
+    )
+
+    teams: Mapped[list[DebateTeam]] = relationship(lazy="joined")
+
+    def to_schema(self) -> DebateSchema:
+        return DebateSchema(
+            id=self.id,
+            round_id=self.round_id,
+            team_ids={team.position: team.team_id for team in self.teams},
+        )
+
+
+@final
+class DebateTeam(Base):
+    """A team's position in a debate.
+
+    The round and tournament can also be found through the debate. They are
+    stored here too so that the database can ensure that the team and debate
+    are in the same tournament, and that the team is in only one debate per
+    round.
+    """
+
+    __tablename__ = TableName.DEBATE_TEAM
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "round_id"],
+            [f"{TableName.ROUND}.tournament_id", f"{TableName.ROUND}.id"],
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "team_id"],
+            [f"{TableName.TEAM}.tournament_id", f"{TableName.TEAM}.id"],
+        ),
+        ForeignKeyConstraint(
+            ["round_id", "debate_id"],
+            [f"{TableName.DEBATE}.round_id", f"{TableName.DEBATE}.id"],
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("debate_id", "position", name="uq_debate_team_position"),
+    )
+
+    team_id: Mapped[int] = mapped_column(primary_key=True)
+    round_id: Mapped[int] = mapped_column(primary_key=True)
+    tournament_id: Mapped[int]
+    debate_id: Mapped[int]
+    position: Mapped[DebatePosition] = mapped_column(
+        Enum(DebatePosition, create_constraint=True),
+    )
 
 
 @final
