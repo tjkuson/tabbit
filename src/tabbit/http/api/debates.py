@@ -31,7 +31,7 @@ debates_router: Final = APIRouter(
 
 @debates_router.post(
     "/create",
-    responses=conflict_response("Database constraint violated"),
+    responses=conflict_response("The round does not exist"),
 )
 async def create_debate(
     debate: DebateCreate,
@@ -80,7 +80,7 @@ async def delete_debate(
 @debates_router.patch(
     "/{debate_id}",
     responses=not_found_response("debate")
-    | conflict_response("Referenced resource does not exist"),
+    | conflict_response("The round does not exist"),
 )
 async def patch_debate(
     debate_id: int,

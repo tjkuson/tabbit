@@ -32,7 +32,7 @@ speakers_router: Final = APIRouter(
 
 @speakers_router.post(
     "/create",
-    responses=conflict_response("Database constraint violated"),
+    responses=conflict_response("The team does not exist"),
 )
 async def create_speaker(
     speaker: SpeakerCreate,

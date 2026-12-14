@@ -33,7 +33,10 @@ tags_router: Final = APIRouter(
 
 @tags_router.post(
     "/create",
-    responses=conflict_response("Database constraint violated"),
+    responses=conflict_response(
+        "A tag with this name already exists in this tournament, "
+        "or the tournament does not exist"
+    ),
 )
 async def create_tag(
     tag: TagCreate,
@@ -118,7 +121,7 @@ async def list_tags(
 
 @tags_router.post(
     "/{tag_id}/speakers",
-    responses=conflict_response("Database constraint violated")
+    responses=conflict_response("A speaker already has this tag or does not exist")
     | not_found_response("tag"),
 )
 async def add_speakers_to_tag(
@@ -175,7 +178,7 @@ async def list_speakers_for_tag(
 
 @tags_router.post(
     "/{tag_id}/judges",
-    responses=conflict_response("Database constraint violated")
+    responses=conflict_response("A judge already has this tag or does not exist")
     | not_found_response("tag"),
 )
 async def add_judges_to_tag(

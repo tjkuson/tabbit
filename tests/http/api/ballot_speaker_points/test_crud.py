@@ -513,6 +513,4 @@ async def test_api_ballot_speaker_points_create_duplicate_ballot_speaker() -> No
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {
-            "detail": "This speaker already has points recorded for this ballot"
-        }
+        assert response.json() == {"detail": "Resource already exists"}

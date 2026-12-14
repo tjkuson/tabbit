@@ -31,7 +31,7 @@ motions_router: Final = APIRouter(
 
 @motions_router.post(
     "/create",
-    responses=conflict_response("Referenced resource does not exist"),
+    responses=conflict_response("The round does not exist"),
 )
 async def create_motion(
     motion: MotionCreate,

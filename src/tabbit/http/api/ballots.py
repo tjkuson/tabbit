@@ -31,7 +31,7 @@ ballots_router: Final = APIRouter(
 
 @ballots_router.post(
     "/create",
-    responses=conflict_response("Database constraint violated"),
+    responses=conflict_response("The debate or judge does not exist"),
 )
 async def create_ballot(
     ballot: BallotCreate,

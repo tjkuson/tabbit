@@ -32,7 +32,7 @@ judges_router: Final = APIRouter(
 
 @judges_router.post(
     "/create",
-    responses=conflict_response("Database constraint violated"),
+    responses=conflict_response("The tournament does not exist"),
 )
 async def create_judge(
     judge: JudgeCreate,

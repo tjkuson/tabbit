@@ -296,9 +296,7 @@ async def test_api_tournament_slug_unique_constraint() -> None:
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {
-            "detail": "A tournament with this slug already exists"
-        }
+        assert response.json() == {"detail": "Resource already exists"}
 
 
 @pytest.mark.parametrize(
@@ -406,9 +404,7 @@ async def test_api_tournament_patch_slug_duplicate() -> None:
             json={"slug": "slug1"},
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {
-            "detail": "A tournament with this slug already exists"
-        }
+        assert response.json() == {"detail": "Resource already exists"}
 
 
 @pytest.mark.asyncio

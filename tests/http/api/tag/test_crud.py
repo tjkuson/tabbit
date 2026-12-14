@@ -113,9 +113,7 @@ async def test_api_tag_create_duplicate_name_same_tournament() -> None:
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {
-            "detail": "A tag with this name already exists in this tournament"
-        }
+        assert response.json() == {"detail": "Resource already exists"}
 
 
 @pytest.mark.asyncio
@@ -206,9 +204,7 @@ async def test_api_tag_patch_duplicate_name() -> None:
             json={"name": TAG_NAME},
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {
-            "detail": "A tag with this name already exists in this tournament"
-        }
+        assert response.json() == {"detail": "Resource already exists"}
 
 
 @pytest.mark.asyncio
@@ -455,9 +451,7 @@ async def test_api_tag_add_speakers_duplicate() -> None:
             json={"speaker_ids": [speaker_id]},
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {
-            "detail": "This speaker is already associated with this tag"
-        }
+        assert response.json() == {"detail": "Resource already exists"}
 
 
 @pytest.mark.asyncio
@@ -612,9 +606,7 @@ async def test_api_tag_add_judges_duplicate() -> None:
             json={"judge_ids": [judge_id]},
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {
-            "detail": "This judge is already associated with this tag"
-        }
+        assert response.json() == {"detail": "Resource already exists"}
 
 
 @pytest.mark.asyncio
