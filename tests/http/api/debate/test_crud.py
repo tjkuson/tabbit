@@ -176,7 +176,7 @@ async def test_api_debate_list_offset() -> None:
             },
         )
         round_id = response.json()["id"]
-        _ = await client.post(
+        await client.post(
             "/api/v1/debate/create",
             json={
                 "round_id": round_id,
@@ -232,7 +232,7 @@ async def test_debate_list_limit(
         )
         round_id = response.json()["id"]
         for _ in range(insert_n):
-            _ = await client.post(
+            await client.post(
                 "/api/v1/debate/create",
                 json={
                     "round_id": round_id,

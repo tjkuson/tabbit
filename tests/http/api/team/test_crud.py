@@ -150,7 +150,7 @@ async def test_api_team_list_offset() -> None:
             json={"name": TOURNAMENT_NAME, "abbreviation": TOURNAMENT_ABBREVIATION},
         )
         tournament_id = response.json()["id"]
-        _ = await client.post(
+        await client.post(
             "/api/v1/team/create",
             json={"name": "First Team", "tournament_id": tournament_id},
         )
@@ -194,7 +194,7 @@ async def test_team_list_limit(
         )
         tournament_id = response.json()["id"]
         for idx in range(insert_n):
-            _ = await client.post(
+            await client.post(
                 "/api/v1/team/create",
                 json={"name": f"Team {idx}", "tournament_id": tournament_id},
             )
@@ -227,7 +227,7 @@ async def test_team_list_name_filter(
         )
         tournament_id = response.json()["id"]
         for name in insert_names:
-            _ = await client.post(
+            await client.post(
                 "/api/v1/team/create",
                 json={"name": name, "tournament_id": tournament_id},
             )

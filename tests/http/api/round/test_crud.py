@@ -164,7 +164,7 @@ async def test_api_round_list_offset() -> None:
             json={"name": TOURNAMENT_NAME, "abbreviation": TOURNAMENT_ABBREVIATION},
         )
         tournament_id = response.json()["id"]
-        _ = await client.post(
+        await client.post(
             "/api/v1/round/create",
             json={
                 "name": "First Round",
@@ -220,7 +220,7 @@ async def test_round_list_limit(
         )
         tournament_id = response.json()["id"]
         for idx in range(insert_n):
-            _ = await client.post(
+            await client.post(
                 "/api/v1/round/create",
                 json={
                     "name": f"Round {idx}",
@@ -258,7 +258,7 @@ async def test_round_list_name_filter(
         )
         tournament_id = response.json()["id"]
         for idx, name in enumerate(insert_names):
-            _ = await client.post(
+            await client.post(
                 "/api/v1/round/create",
                 json={
                     "name": name,
@@ -295,7 +295,7 @@ async def test_round_list_status_filter(
         )
         tournament_id = response.json()["id"]
         for idx, status in enumerate(insert_statuses):
-            _ = await client.post(
+            await client.post(
                 "/api/v1/round/create",
                 json={
                     "name": f"Round {idx}",

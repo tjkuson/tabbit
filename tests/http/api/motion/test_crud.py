@@ -336,7 +336,7 @@ async def test_api_motion_list_offset() -> None:
             },
         )
         round_id = response.json()["id"]
-        _ = await client.post(
+        await client.post(
             "/api/v1/motion/create",
             json={"round_id": round_id, "text": "First", "infoslide": None},
         )
@@ -389,7 +389,7 @@ async def test_motion_list_limit(
         )
         round_id = response.json()["id"]
         for idx in range(insert_n):
-            _ = await client.post(
+            await client.post(
                 "/api/v1/motion/create",
                 json={
                     "round_id": round_id,
@@ -450,7 +450,7 @@ async def test_motion_list_text_filter(
         )
         round_id = response.json()["id"]
         for text in insert_texts:
-            _ = await client.post(
+            await client.post(
                 "/api/v1/motion/create",
                 json={
                     "round_id": round_id,

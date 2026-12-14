@@ -202,7 +202,7 @@ async def test_api_ballot_team_score_list_offset() -> None:
         )
         team_id_2 = response.json()["id"]
 
-        _ = await client.post(
+        await client.post(
             "/api/v1/ballot-team-score/create",
             json={
                 "ballot_id": ballot_id,
@@ -261,7 +261,7 @@ async def test_ballot_team_score_list_limit(
                 },
             )
             team_id = response.json()["id"]
-            _ = await client.post(
+            await client.post(
                 "/api/v1/ballot-team-score/create",
                 json={
                     "ballot_id": ballot_id,

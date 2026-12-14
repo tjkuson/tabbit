@@ -264,7 +264,7 @@ async def test_api_tag_list_offset() -> None:
     """Lists tags with offset pagination."""
     async with http_client() as client:
         tournament_id = await _setup_tournament(client)
-        _ = await client.post(
+        await client.post(
             "/api/v1/tag/create",
             json={"name": "First Tag", "tournament_id": tournament_id},
         )
@@ -304,7 +304,7 @@ async def test_tag_list_limit(
     async with http_client() as client:
         tournament_id = await _setup_tournament(client)
         for idx in range(insert_n):
-            _ = await client.post(
+            await client.post(
                 "/api/v1/tag/create",
                 json={"name": f"Tag {idx}", "tournament_id": tournament_id},
             )
@@ -342,7 +342,7 @@ async def test_tag_list_name_filter(
     async with http_client() as client:
         tournament_id = await _setup_tournament(client)
         for name in insert_names:
-            _ = await client.post(
+            await client.post(
                 "/api/v1/tag/create",
                 json={"name": name, "tournament_id": tournament_id},
             )

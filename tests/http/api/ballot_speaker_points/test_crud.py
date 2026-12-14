@@ -249,7 +249,7 @@ async def test_api_ballot_speaker_points_list_offset() -> None:
         )
         speaker_id_2 = response.json()["id"]
 
-        _ = await client.post(
+        await client.post(
             "/api/v1/ballot-speaker-points/create",
             json={
                 "ballot_id": ballot_id,
@@ -323,7 +323,7 @@ async def test_ballot_speaker_points_list_limit(
                 },
             )
             speaker_id = response.json()["id"]
-            _ = await client.post(
+            await client.post(
                 "/api/v1/ballot-speaker-points/create",
                 json={
                     "ballot_id": ballot_id,

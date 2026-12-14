@@ -135,7 +135,7 @@ async def test_api_judge_list_offset() -> None:
             json={"name": TOURNAMENT_NAME, "abbreviation": TOURNAMENT_ABBREVIATION},
         )
         tournament_id = response.json()["id"]
-        _ = await client.post(
+        await client.post(
             "/api/v1/judge/create",
             json={"name": "First Judge", "tournament_id": tournament_id},
         )
@@ -178,7 +178,7 @@ async def test_judge_list_limit(
         )
         tournament_id = response.json()["id"]
         for idx in range(insert_n):
-            _ = await client.post(
+            await client.post(
                 "/api/v1/judge/create",
                 json={"name": f"Judge {idx}", "tournament_id": tournament_id},
             )
@@ -215,7 +215,7 @@ async def test_judge_list_name_filter(
         )
         tournament_id = response.json()["id"]
         for name in insert_names:
-            _ = await client.post(
+            await client.post(
                 "/api/v1/judge/create",
                 json={"name": name, "tournament_id": tournament_id},
             )

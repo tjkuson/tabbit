@@ -157,7 +157,7 @@ async def test_api_ballot_list() -> None:
 async def test_api_ballot_list_offset() -> None:
     async with http_client() as client:
         _tournament_id, judge_id, debate_id, _round_id = await _setup_data(client)
-        _ = await client.post(
+        await client.post(
             "/api/v1/ballot/create",
             json={
                 "debate_id": debate_id,
@@ -205,7 +205,7 @@ async def test_ballot_list_limit(
     async with http_client() as client:
         _tournament_id, judge_id, debate_id, _round_id = await _setup_data(client)
         for idx in range(insert_n):
-            _ = await client.post(
+            await client.post(
                 "/api/v1/ballot/create",
                 json={
                     "debate_id": debate_id,

@@ -161,7 +161,7 @@ async def test_api_speaker_list_offset() -> None:
             json={"name": TEAM_NAME, "tournament_id": tournament_id},
         )
         team_id = response.json()["id"]
-        _ = await client.post(
+        await client.post(
             "/api/v1/speaker/create",
             json={"name": "First Speaker", "team_id": team_id},
         )
@@ -209,7 +209,7 @@ async def test_speaker_list_limit(
         )
         team_id = response.json()["id"]
         for idx in range(insert_n):
-            _ = await client.post(
+            await client.post(
                 "/api/v1/speaker/create",
                 json={"name": f"Speaker {idx}", "team_id": team_id},
             )
@@ -251,7 +251,7 @@ async def test_speaker_list_name_filter(
         )
         team_id = response.json()["id"]
         for name in insert_names:
-            _ = await client.post(
+            await client.post(
                 "/api/v1/speaker/create",
                 json={"name": name, "team_id": team_id},
             )

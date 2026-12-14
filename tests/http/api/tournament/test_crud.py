@@ -126,7 +126,7 @@ async def test_api_tournament_list() -> None:
 @pytest.mark.asyncio
 async def test_api_tournament_list_offset() -> None:
     async with http_client() as client:
-        _ = await client.post(
+        await client.post(
             "/api/v1/tournaments/create",
             json={"name": "Imperial Open 2021"},
         )
@@ -166,7 +166,7 @@ async def test_tournament_list_limit(
 ) -> None:
     async with http_client() as client:
         for idx in range(insert_n):
-            _ = await client.post(
+            await client.post(
                 "/api/v1/tournaments/create",
                 json={"name": f"Imperial IV {idx}"},
             )
@@ -194,7 +194,7 @@ async def test_tournament_list_name_filter(
 ) -> None:
     async with http_client() as client:
         for name in insert_names:
-            _ = await client.post("/api/v1/tournaments/create", json={"name": name})
+            await client.post("/api/v1/tournaments/create", json={"name": name})
         response = await client.get(
             "/api/v1/tournaments/",
             params={"name": name_filter},
