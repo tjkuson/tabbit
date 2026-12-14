@@ -87,7 +87,7 @@ async def test_api_tag_create() -> None:
                 "tournament_id": tournament_id,
             },
         )
-        assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.OK
 
 
 @pytest.mark.asyncio
@@ -112,8 +112,8 @@ async def test_api_tag_create_duplicate_name_same_tournament() -> None:
                 "tournament_id": tournament_id,
             },
         )
-        assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"detail": "Resource already exists"}
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json() == {"detail": "Resource already exists"}
 
 
 @pytest.mark.asyncio
@@ -148,7 +148,7 @@ async def test_api_tag_create_duplicate_name_different_tournament() -> None:
                 "tournament_id": tournament2_id,
             },
         )
-        assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.OK
 
 
 @pytest.mark.asyncio
@@ -157,12 +157,12 @@ async def test_api_tag_read() -> None:
     async with http_client() as client:
         tournament_id, tag_id = await _setup_tag(client)
         response = await client.get(f"/api/v1/tag/{tag_id}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": tag_id,
-            "name": TAG_NAME,
-            "tournament_id": tournament_id,
-        }
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {
+        "id": tag_id,
+        "name": TAG_NAME,
+        "tournament_id": tournament_id,
+    }
 
 
 @pytest.mark.asyncio
@@ -184,8 +184,8 @@ async def test_api_tag_update() -> None:
 
         # Check the update persists
         response = await client.get(f"/api/v1/tag/{tag_id}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json()["name"] == new_name
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json()["name"] == new_name
 
 
 @pytest.mark.asyncio
@@ -214,12 +214,12 @@ async def test_api_tag_patch_empty() -> None:
             f"/api/v1/tag/{tag_id}",
             json={},
         )
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": tag_id,
-            "name": TAG_NAME,
-            "tournament_id": tournament_id,
-        }
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {
+        "id": tag_id,
+        "name": TAG_NAME,
+        "tournament_id": tournament_id,
+    }
 
 
 @pytest.mark.asyncio
@@ -232,7 +232,7 @@ async def test_api_tag_delete() -> None:
 
         # Check the deleted tag cannot be found
         response = await client.get(f"/api/v1/tag/{tag_id}")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
@@ -240,8 +240,8 @@ async def test_api_tag_list_empty() -> None:
     """Lists tags when none exist."""
     async with http_client() as client:
         response = await client.get("/api/v1/tag/")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == []
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == []
 
 
 @pytest.mark.asyncio
@@ -250,13 +250,13 @@ async def test_api_tag_list() -> None:
     async with http_client() as client:
         tournament_id, tag_id = await _setup_tag(client)
         response = await client.get("/api/v1/tag/")
-        assert response.json() == [
-            {
-                "id": tag_id,
-                "name": TAG_NAME,
-                "tournament_id": tournament_id,
-            }
-        ]
+    assert response.json() == [
+        {
+            "id": tag_id,
+            "name": TAG_NAME,
+            "tournament_id": tournament_id,
+        }
+    ]
 
 
 @pytest.mark.asyncio
@@ -274,13 +274,13 @@ async def test_api_tag_list_offset() -> None:
         )
         last_id = response.json()["id"]
         response = await client.get("/api/v1/tag/", params={"offset": 1})
-        assert response.json() == [
-            {
-                "id": last_id,
-                "name": "Last Tag",
-                "tournament_id": tournament_id,
-            }
-        ]
+    assert response.json() == [
+        {
+            "id": last_id,
+            "name": "Last Tag",
+            "tournament_id": tournament_id,
+        }
+    ]
 
 
 @pytest.mark.parametrize(
@@ -309,7 +309,7 @@ async def test_tag_list_limit(
                 json={"name": f"Tag {idx}", "tournament_id": tournament_id},
             )
         response = await client.get("/api/v1/tag/", params={"limit": limit})
-        assert len(response.json()) == expect_n
+    assert len(response.json()) == expect_n
 
 
 @pytest.mark.parametrize(
@@ -347,8 +347,8 @@ async def test_tag_list_name_filter(
                 json={"name": name, "tournament_id": tournament_id},
             )
         response = await client.get("/api/v1/tag/", params={"name": name_filter})
-        names = [tag["name"] for tag in response.json()]
-        assert names == expect_names
+    names = [tag["name"] for tag in response.json()]
+    assert names == expect_names
 
 
 @pytest.mark.asyncio
@@ -387,8 +387,8 @@ async def test_tag_list_tournament_filter() -> None:
             "/api/v1/tag/",
             params={"tournament_id": tournament2_id},
         )
-        assert len(response.json()) == 1
-        assert response.json()[0]["id"] == tag2_id
+    assert len(response.json()) == 1
+    assert response.json()[0]["id"] == tag2_id
 
 
 @pytest.mark.asyncio
@@ -396,7 +396,7 @@ async def test_api_tag_get_missing() -> None:
     """Getting a non-existent tag returns 404."""
     async with http_client() as client:
         response = await client.get("/api/v1/tag/1")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
@@ -404,7 +404,7 @@ async def test_api_tag_delete_missing() -> None:
     """Deleting a non-existent tag returns 404."""
     async with http_client() as client:
         response = await client.delete("/api/v1/tag/1")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
@@ -412,7 +412,7 @@ async def test_api_tag_patch_missing() -> None:
     """Patching a non-existent tag returns 404."""
     async with http_client() as client:
         response = await client.patch("/api/v1/tag/1", json={"name": "Missing"})
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
@@ -426,8 +426,8 @@ async def test_api_tag_add_speakers() -> None:
             f"/api/v1/tag/{tag_id}/speakers",
             json={"speaker_ids": [speaker_id]},
         )
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {"id": tag_id}
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {"id": tag_id}
 
 
 @pytest.mark.asyncio
@@ -448,8 +448,8 @@ async def test_api_tag_add_speakers_duplicate() -> None:
             f"/api/v1/tag/{tag_id}/speakers",
             json={"speaker_ids": [speaker_id]},
         )
-        assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"detail": "Resource already exists"}
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json() == {"detail": "Resource already exists"}
 
 
 @pytest.mark.asyncio
@@ -460,7 +460,7 @@ async def test_api_tag_add_speakers_missing_tag() -> None:
             "/api/v1/tag/999/speakers",
             json={"speaker_ids": [1]},
         )
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
@@ -478,10 +478,10 @@ async def test_api_tag_list_speakers() -> None:
 
         # List speakers for tag
         response = await client.get(f"/api/v1/tag/{tag_id}/speakers")
-        assert response.status_code == http.HTTPStatus.OK
-        assert len(response.json()) == 1
-        assert response.json()[0]["id"] == speaker_id
-        assert response.json()[0]["name"] == SPEAKER_NAME
+    assert response.status_code == http.HTTPStatus.OK
+    assert len(response.json()) == 1
+    assert response.json()[0]["id"] == speaker_id
+    assert response.json()[0]["name"] == SPEAKER_NAME
 
 
 @pytest.mark.asyncio
@@ -490,8 +490,8 @@ async def test_api_tag_list_speakers_empty() -> None:
     async with http_client() as client:
         _tournament_id, tag_id = await _setup_tag(client)
         response = await client.get(f"/api/v1/tag/{tag_id}/speakers")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == []
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == []
 
 
 @pytest.mark.asyncio
@@ -513,7 +513,7 @@ async def test_api_tag_remove_speaker() -> None:
 
         # Verify speaker is removed
         response = await client.get(f"/api/v1/tag/{tag_id}/speakers")
-        assert response.json() == []
+    assert response.json() == []
 
 
 @pytest.mark.asyncio
@@ -525,7 +525,7 @@ async def test_api_tag_remove_speaker_not_associated() -> None:
 
         # Try to remove speaker without adding it first
         response = await client.delete(f"/api/v1/tag/{tag_id}/speakers/{speaker_id}")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
@@ -566,8 +566,8 @@ async def test_tag_list_speaker_filter() -> None:
 
         # Filter tags by speaker should now return both
         response = await client.get("/api/v1/tag/", params={"speaker_id": speaker_id})
-        tag_ids = {tag["id"] for tag in response.json()}
-        assert tag_ids == {tag1_id, tag2_id}
+    tag_ids = {tag["id"] for tag in response.json()}
+    assert tag_ids == {tag1_id, tag2_id}
 
 
 @pytest.mark.asyncio
@@ -581,8 +581,8 @@ async def test_api_tag_add_judges() -> None:
             f"/api/v1/tag/{tag_id}/judges",
             json={"judge_ids": [judge_id]},
         )
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {"id": tag_id}
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {"id": tag_id}
 
 
 @pytest.mark.asyncio
@@ -603,8 +603,8 @@ async def test_api_tag_add_judges_duplicate() -> None:
             f"/api/v1/tag/{tag_id}/judges",
             json={"judge_ids": [judge_id]},
         )
-        assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"detail": "Resource already exists"}
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json() == {"detail": "Resource already exists"}
 
 
 @pytest.mark.asyncio
@@ -615,7 +615,7 @@ async def test_api_tag_add_judges_missing_tag() -> None:
             "/api/v1/tag/999/judges",
             json={"judge_ids": [1]},
         )
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
@@ -633,10 +633,10 @@ async def test_api_tag_list_judges() -> None:
 
         # List judges for tag
         response = await client.get(f"/api/v1/tag/{tag_id}/judges")
-        assert response.status_code == http.HTTPStatus.OK
-        assert len(response.json()) == 1
-        assert response.json()[0]["id"] == judge_id
-        assert response.json()[0]["name"] == JUDGE_NAME
+    assert response.status_code == http.HTTPStatus.OK
+    assert len(response.json()) == 1
+    assert response.json()[0]["id"] == judge_id
+    assert response.json()[0]["name"] == JUDGE_NAME
 
 
 @pytest.mark.asyncio
@@ -645,8 +645,8 @@ async def test_api_tag_list_judges_empty() -> None:
     async with http_client() as client:
         _tournament_id, tag_id = await _setup_tag(client)
         response = await client.get(f"/api/v1/tag/{tag_id}/judges")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == []
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == []
 
 
 @pytest.mark.asyncio
@@ -668,7 +668,7 @@ async def test_api_tag_remove_judge() -> None:
 
         # Verify judge is removed
         response = await client.get(f"/api/v1/tag/{tag_id}/judges")
-        assert response.json() == []
+    assert response.json() == []
 
 
 @pytest.mark.asyncio
@@ -680,7 +680,7 @@ async def test_api_tag_remove_judge_not_associated() -> None:
 
         # Try to remove judge without adding it first
         response = await client.delete(f"/api/v1/tag/{tag_id}/judges/{judge_id}")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
@@ -721,8 +721,8 @@ async def test_tag_list_judge_filter() -> None:
 
         # Filter tags by judge should now return both
         response = await client.get("/api/v1/tag/", params={"judge_id": judge_id})
-        tag_ids = {tag["id"] for tag in response.json()}
-        assert tag_ids == {tag1_id, tag2_id}
+    tag_ids = {tag["id"] for tag in response.json()}
+    assert tag_ids == {tag1_id, tag2_id}
 
 
 @pytest.mark.asyncio
@@ -751,4 +751,4 @@ async def test_api_tag_delete_removes_associations() -> None:
         response = await client.get(f"/api/v1/speaker/{speaker_id}")
         assert response.status_code == http.HTTPStatus.OK
         response = await client.get(f"/api/v1/judge/{judge_id}")
-        assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.OK

@@ -32,8 +32,8 @@ async def test_tournaments_view_returns_html() -> None:
     """The root route returns an HTML page."""
     async with http_client() as client:
         response = await client.get("/")
-        assert response.status_code == http.HTTPStatus.OK
-        assert "text/html" in response.headers["content-type"]
+    assert response.status_code == http.HTTPStatus.OK
+    assert "text/html" in response.headers["content-type"]
 
 
 @pytest.mark.asyncio
@@ -41,10 +41,10 @@ async def test_tournaments_view_empty_state() -> None:
     """The root route displays properly when no tournaments exist."""
     async with http_client() as client:
         response = await client.get("/")
-        assert response.status_code == http.HTTPStatus.OK
-        assert "Tournaments" in response.text
-        # Should still show table structure even when empty
-        assert "<table" in response.text
+    assert response.status_code == http.HTTPStatus.OK
+    assert "Tournaments" in response.text
+    # Should still show table structure even when empty
+    assert "<table" in response.text
 
 
 @pytest.mark.asyncio
@@ -55,11 +55,11 @@ async def test_tournaments_view_shows_tournament_data() -> None:
         await _create_tournament(client, NAME, ABBREVIATION)
 
         response = await client.get("/")
-        assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.OK
 
-        # Check that the tournament data appears in the response
-        assert NAME in response.text
-        assert ABBREVIATION in response.text
+    # Check that the tournament data appears in the response
+    assert NAME in response.text
+    assert ABBREVIATION in response.text
 
 
 @pytest.mark.asyncio
@@ -72,14 +72,14 @@ async def test_tournaments_view_shows_multiple_tournaments() -> None:
         await _create_tournament(client, "LSE Open 2025", None)
 
         response = await client.get("/")
-        assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.OK
 
-        # Check all tournaments appear
-        assert "Oxford IV 2025" in response.text
-        assert "Ox IV" in response.text
-        assert "Cambridge IV 2025" in response.text
-        assert "Cam IV" in response.text
-        assert "LSE Open 2025" in response.text
+    # Check all tournaments appear
+    assert "Oxford IV 2025" in response.text
+    assert "Ox IV" in response.text
+    assert "Cambridge IV 2025" in response.text
+    assert "Cam IV" in response.text
+    assert "LSE Open 2025" in response.text
 
 
 @pytest.mark.asyncio
@@ -89,7 +89,7 @@ async def test_tournaments_view_shows_tournament_id() -> None:
         tournament_id = await _create_tournament(client, NAME, ABBREVIATION)
 
         response = await client.get("/")
-        assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.OK
 
-        # Check that the ID appears in the response
-        assert str(tournament_id) in response.text
+    # Check that the ID appears in the response
+    assert str(tournament_id) in response.text

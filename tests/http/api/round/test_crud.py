@@ -60,7 +60,7 @@ async def test_api_round_create() -> None:
                 "status": ROUND_STATUS,
             },
         )
-        assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.OK
 
 
 @pytest.mark.asyncio
@@ -68,15 +68,15 @@ async def test_api_round_read() -> None:
     async with http_client() as client:
         tournament_id, round_id = await _setup_data(client)
         response = await client.get(f"/api/v1/round/{round_id}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": round_id,
-            "name": ROUND_NAME,
-            "abbreviation": ROUND_ABBREVIATION,
-            "tournament_id": tournament_id,
-            "sequence": ROUND_SEQUENCE,
-            "status": ROUND_STATUS,
-        }
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {
+        "id": round_id,
+        "name": ROUND_NAME,
+        "abbreviation": ROUND_ABBREVIATION,
+        "tournament_id": tournament_id,
+        "sequence": ROUND_SEQUENCE,
+        "status": ROUND_STATUS,
+    }
 
 
 @pytest.mark.asyncio
@@ -108,15 +108,15 @@ async def test_api_round_update(
 
         # Check the update persists.
         response = await client.get(f"/api/v1/round/{round_id}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": round_id,
-            "name": ROUND_NAME,
-            "abbreviation": abbreviation,
-            "tournament_id": tournament_id,
-            "sequence": ROUND_SEQUENCE,
-            "status": ROUND_STATUS,
-        }
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {
+        "id": round_id,
+        "name": ROUND_NAME,
+        "abbreviation": abbreviation,
+        "tournament_id": tournament_id,
+        "sequence": ROUND_SEQUENCE,
+        "status": ROUND_STATUS,
+    }
 
 
 @pytest.mark.asyncio
@@ -128,15 +128,15 @@ async def test_api_round_delete() -> None:
 
         # Check the deleted round cannot be found.
         response = await client.get(f"/api/v1/round/{round_id}")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_round_list_empty() -> None:
     async with http_client() as client:
         response = await client.get("/api/v1/round/")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == []
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == []
 
 
 @pytest.mark.asyncio
@@ -144,16 +144,16 @@ async def test_api_round_list() -> None:
     async with http_client() as client:
         tournament_id, round_id = await _setup_data(client)
         response = await client.get("/api/v1/round/")
-        assert response.json() == [
-            {
-                "id": round_id,
-                "name": ROUND_NAME,
-                "abbreviation": ROUND_ABBREVIATION,
-                "tournament_id": tournament_id,
-                "sequence": ROUND_SEQUENCE,
-                "status": ROUND_STATUS,
-            }
-        ]
+    assert response.json() == [
+        {
+            "id": round_id,
+            "name": ROUND_NAME,
+            "abbreviation": ROUND_ABBREVIATION,
+            "tournament_id": tournament_id,
+            "sequence": ROUND_SEQUENCE,
+            "status": ROUND_STATUS,
+        }
+    ]
 
 
 @pytest.mark.asyncio
@@ -184,16 +184,16 @@ async def test_api_round_list_offset() -> None:
         )
         last_id = response.json()["id"]
         response = await client.get("/api/v1/round/", params={"offset": 1})
-        assert response.json() == [
-            {
-                "id": last_id,
-                "name": "Last Round",
-                "abbreviation": None,
-                "tournament_id": tournament_id,
-                "sequence": 2,
-                "status": "draft",
-            }
-        ]
+    assert response.json() == [
+        {
+            "id": last_id,
+            "name": "Last Round",
+            "abbreviation": None,
+            "tournament_id": tournament_id,
+            "sequence": 2,
+            "status": "draft",
+        }
+    ]
 
 
 @pytest.mark.parametrize(
@@ -230,7 +230,7 @@ async def test_round_list_limit(
                 },
             )
         response = await client.get("/api/v1/round/", params={"limit": limit})
-        assert len(response.json()) == expect_n
+    assert len(response.json()) == expect_n
 
 
 @pytest.mark.parametrize(
@@ -268,8 +268,8 @@ async def test_round_list_name_filter(
                 },
             )
         response = await client.get("/api/v1/round/", params={"name": name_filter})
-        names = [round_["name"] for round_ in response.json()]
-        assert names == expect_names
+    names = [round_["name"] for round_ in response.json()]
+    assert names == expect_names
 
 
 @pytest.mark.parametrize(
@@ -305,7 +305,7 @@ async def test_round_list_status_filter(
                 },
             )
         response = await client.get("/api/v1/round/", params={"status": status_filter})
-        assert len(response.json()) == expect_count
+    assert len(response.json()) == expect_count
 
 
 @pytest.mark.asyncio
@@ -357,8 +357,8 @@ async def test_round_list_tournament_filter() -> None:
             "/api/v1/round/",
             params={"tournament_id": tournament2_id},
         )
-        assert len(response.json()) == 1
-        assert response.json()[0]["id"] == round2_id
+    assert len(response.json()) == 1
+    assert response.json()[0]["id"] == round2_id
 
 
 @pytest.mark.asyncio
@@ -370,8 +370,8 @@ async def test_api_round_patch_name() -> None:
             f"/api/v1/round/{round_id}",
             json={"name": new_name},
         )
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json()["name"] == new_name
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json()["name"] == new_name
 
 
 @pytest.mark.asyncio
@@ -383,29 +383,29 @@ async def test_api_round_patch_status() -> None:
             f"/api/v1/round/{round_id}",
             json={"status": new_status},
         )
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json()["status"] == new_status
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json()["status"] == new_status
 
 
 @pytest.mark.asyncio
 async def test_api_round_get_missing() -> None:
     async with http_client() as client:
         response = await client.get("/api/v1/round/1")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_round_delete_missing() -> None:
     async with http_client() as client:
         response = await client.delete("/api/v1/round/1")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_round_patch_missing() -> None:
     async with http_client() as client:
         response = await client.patch("/api/v1/round/1", json={"abbreviation": None})
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
@@ -444,8 +444,8 @@ async def test_api_round_create_duplicate_sequence_in_tournament() -> None:
                 "status": ROUND_STATUS,
             },
         )
-        assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"detail": "Resource already exists"}
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json() == {"detail": "Resource already exists"}
 
 
 @pytest.mark.asyncio
@@ -492,5 +492,5 @@ async def test_api_round_patch_duplicate_sequence_in_tournament() -> None:
             f"/api/v1/round/{round_id}",
             json={"sequence": ROUND_SEQUENCE},
         )
-        assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"detail": "Resource already exists"}
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json() == {"detail": "Resource already exists"}

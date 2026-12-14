@@ -9,5 +9,5 @@ from tabbit.testing import http_client
 async def test_ping() -> None:
     async with http_client() as client:
         response = await client.get("/ping")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == "ready"
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == "ready"

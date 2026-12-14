@@ -51,7 +51,7 @@ async def test_api_judge_create() -> None:
                 "tournament_id": tournament_id,
             },
         )
-        assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.OK
 
 
 @pytest.mark.asyncio
@@ -59,12 +59,12 @@ async def test_api_judge_read() -> None:
     async with http_client() as client:
         tournament_id, judge_id = await _setup_data(client)
         response = await client.get(f"/api/v1/judge/{judge_id}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": judge_id,
-            "name": JUDGE_NAME,
-            "tournament_id": tournament_id,
-        }
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {
+        "id": judge_id,
+        "name": JUDGE_NAME,
+        "tournament_id": tournament_id,
+    }
 
 
 @pytest.mark.asyncio
@@ -85,12 +85,12 @@ async def test_api_judge_update() -> None:
 
         # Check the update persists.
         response = await client.get(f"/api/v1/judge/{judge_id}")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": judge_id,
-            "name": new_name,
-            "tournament_id": tournament_id,
-        }
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {
+        "id": judge_id,
+        "name": new_name,
+        "tournament_id": tournament_id,
+    }
 
 
 @pytest.mark.asyncio
@@ -102,15 +102,15 @@ async def test_api_judge_delete() -> None:
 
         # Check the deleted judge cannot be found.
         response = await client.get(f"/api/v1/judge/{judge_id}")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_judge_list_empty() -> None:
     async with http_client() as client:
         response = await client.get("/api/v1/judge/")
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == []
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == []
 
 
 @pytest.mark.asyncio
@@ -118,13 +118,13 @@ async def test_api_judge_list() -> None:
     async with http_client() as client:
         tournament_id, judge_id = await _setup_data(client)
         response = await client.get("/api/v1/judge/")
-        assert response.json() == [
-            {
-                "id": judge_id,
-                "name": JUDGE_NAME,
-                "tournament_id": tournament_id,
-            }
-        ]
+    assert response.json() == [
+        {
+            "id": judge_id,
+            "name": JUDGE_NAME,
+            "tournament_id": tournament_id,
+        }
+    ]
 
 
 @pytest.mark.asyncio
@@ -145,13 +145,13 @@ async def test_api_judge_list_offset() -> None:
         )
         last_id = response.json()["id"]
         response = await client.get("/api/v1/judge/", params={"offset": 1})
-        assert response.json() == [
-            {
-                "id": last_id,
-                "name": "Last Judge",
-                "tournament_id": tournament_id,
-            }
-        ]
+    assert response.json() == [
+        {
+            "id": last_id,
+            "name": "Last Judge",
+            "tournament_id": tournament_id,
+        }
+    ]
 
 
 @pytest.mark.parametrize(
@@ -183,7 +183,7 @@ async def test_judge_list_limit(
                 json={"name": f"Judge {idx}", "tournament_id": tournament_id},
             )
         response = await client.get("/api/v1/judge/", params={"limit": limit})
-        assert len(response.json()) == expect_n
+    assert len(response.json()) == expect_n
 
 
 @pytest.mark.parametrize(
@@ -220,8 +220,8 @@ async def test_judge_list_name_filter(
                 json={"name": name, "tournament_id": tournament_id},
             )
         response = await client.get("/api/v1/judge/", params={"name": name_filter})
-        names = [judge["name"] for judge in response.json()]
-        assert names == expect_names
+    names = [judge["name"] for judge in response.json()]
+    assert names == expect_names
 
 
 @pytest.mark.asyncio
@@ -233,12 +233,12 @@ async def test_api_judge_patch_empty() -> None:
             f"/api/v1/judge/{judge_id}",
             json={},
         )
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": judge_id,
-            "name": JUDGE_NAME,
-            "tournament_id": tournament_id,
-        }
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {
+        "id": judge_id,
+        "name": JUDGE_NAME,
+        "tournament_id": tournament_id,
+    }
 
 
 @pytest.mark.asyncio
@@ -280,26 +280,26 @@ async def test_judge_list_tournament_filter() -> None:
             "/api/v1/judge/",
             params={"tournament_id": tournament2_id},
         )
-        assert len(response.json()) == 1
-        assert response.json()[0]["id"] == judge2_id
+    assert len(response.json()) == 1
+    assert response.json()[0]["id"] == judge2_id
 
 
 @pytest.mark.asyncio
 async def test_api_judge_get_missing() -> None:
     async with http_client() as client:
         response = await client.get("/api/v1/judge/1")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_judge_delete_missing() -> None:
     async with http_client() as client:
         response = await client.delete("/api/v1/judge/1")
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.asyncio
 async def test_api_judge_patch_missing() -> None:
     async with http_client() as client:
         response = await client.patch("/api/v1/judge/1", json={"name": "Missing"})
-        assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
