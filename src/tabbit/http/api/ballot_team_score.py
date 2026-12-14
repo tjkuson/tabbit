@@ -35,7 +35,10 @@ ballot_team_score_router: Final = APIRouter(
 
 @ballot_team_score_router.post(
     "/create",
-    responses=conflict_response("Team score for the team in this ballot already exist"),
+    responses=conflict_response(
+        "The team already has a score for this ballot, "
+        "or the team or ballot does not exist"
+    ),
 )
 async def create_ballot_team_score(
     ballot_team_score: BallotTeamScoreCreate,

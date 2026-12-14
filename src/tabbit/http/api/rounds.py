@@ -29,7 +29,10 @@ rounds_router: Final = APIRouter(
 
 @rounds_router.post(
     "/create",
-    responses=conflict_response("Round with this sequence already exists"),
+    responses=conflict_response(
+        "A round with this sequence already exists in this tournament, "
+        "or the tournament does not exist"
+    ),
 )
 async def create_round(
     round_: RoundCreate,

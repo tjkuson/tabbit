@@ -30,7 +30,8 @@ teams_router: Final = APIRouter(
 @teams_router.post(
     "/create",
     responses=conflict_response(
-        "A team with this name already exists in this tournament"
+        "A team with this name already exists in this tournament, "
+        "or the tournament does not exist"
     ),
 )
 async def create_team(

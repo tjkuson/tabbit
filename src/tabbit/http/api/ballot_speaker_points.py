@@ -36,7 +36,8 @@ ballot_speaker_points_router: Final = APIRouter(
 @ballot_speaker_points_router.post(
     "/create",
     responses=conflict_response(
-        "Speaker points for the speaker in this ballot already exist"
+        "The speaker already has points for this ballot, "
+        "or the speaker or ballot does not exist"
     ),
 )
 async def create_ballot_speaker_points(
