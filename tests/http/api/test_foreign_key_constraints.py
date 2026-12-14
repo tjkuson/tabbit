@@ -87,7 +87,11 @@ async def test_api_debate_create_invalid_round_id() -> None:
 
 @pytest.mark.asyncio
 async def test_api_debate_patch_invalid_round_id() -> None:
-    """Moving a debate to a non-existent round returns 409 Conflict."""
+    """Moving a debate to a non-existent round returns 409 Conflict.
+
+    The client chose the round, so it needs to know that the request is at
+    fault, not Tabbit.
+    """
     async with http_client() as client:
         response = await client.post(
             "/api/v1/tournaments/create",
@@ -110,18 +114,22 @@ async def test_api_debate_patch_invalid_round_id() -> None:
             json={"round_id": round_id},
         )
         debate_id = response.json()["id"]
-
         response = await client.patch(
             f"/api/v1/debate/{debate_id}",
             json={"round_id": NONEXISTENT_ID},
         )
-        assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"detail": "Referenced resource does not exist"}
+
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
 @pytest.mark.asyncio
 async def test_api_motion_create_invalid_round_id() -> None:
-    """Creating a motion with non-existent round_id returns 409 Conflict."""
+    """Creating a motion with non-existent round_id returns 409 Conflict.
+
+    The client chose the round, so it needs to know that the request is at
+    fault, not Tabbit.
+    """
     async with http_client() as client:
         response = await client.post(
             "/api/v1/motion/create",
@@ -131,8 +139,9 @@ async def test_api_motion_create_invalid_round_id() -> None:
                 "round_id": NONEXISTENT_ID,
             },
         )
-        assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"detail": "Referenced resource does not exist"}
+
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
 @pytest.mark.asyncio
