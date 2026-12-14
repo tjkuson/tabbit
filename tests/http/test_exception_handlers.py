@@ -12,10 +12,7 @@ from tabbit.testing import http_client
 
 @pytest.mark.asyncio
 async def test_missing_page_returns_html() -> None:
-    """A page that does not exist returns a 404 page.
-
-    People read this one, so JSON would be no help to them.
-    """
+    """A page that does not exist returns the HTML 404 page."""
     async with http_client() as client:
         response = await client.get("/nonexistent")
 
@@ -25,10 +22,7 @@ async def test_missing_page_returns_html() -> None:
 
 @pytest.mark.asyncio
 async def test_missing_api_resource_returns_json() -> None:
-    """A missing resource in the API returns JSON that says what is missing.
-
-    API clients cannot parse the page that people are shown.
-    """
+    """A missing resource in the API returns JSON that says what is missing."""
     async with http_client() as client:
         response = await client.get("/api/v1/team/1")
 
@@ -38,11 +32,7 @@ async def test_missing_api_resource_returns_json() -> None:
 
 @pytest.mark.asyncio
 async def test_unsupported_method_is_not_reported_as_missing_page() -> None:
-    """Using the wrong method on a page that exists returns 405, not the 404 page.
-
-    Saying that the page is missing, or that Tabbit is broken, would hide the
-    mistake in the request.
-    """
+    """Using the wrong method on a page that exists returns 405, not the 404 page."""
     async with http_client() as client:
         response = await client.put("/")
 
@@ -55,7 +45,7 @@ async def test_unrecognized_violation_is_server_error() -> None:
     """A violation that the user cannot resolve is not reported as a conflict.
 
     Input is validated before it is stored, so a missing value is a bug in
-    Tabbit and blaming the request would hide it.
+    Tabbit.
     """
     violation = sqlite3.IntegrityError("NOT NULL constraint failed: team.name")
     violation.sqlite_errorcode = sqlite3.SQLITE_CONSTRAINT_NOTNULL
@@ -78,8 +68,7 @@ async def test_conflict_is_not_logged_as_warning(
 ) -> None:
     """A conflict is not logged as a warning.
 
-    Reusing a name is an everyday mistake, and a warning would suggest to a
-    tab director that something is wrong with Tabbit.
+    Reusing a name is an everyday mistake, not a problem with Tabbit.
     """
     tournament = {"name": "Test Tournament", "abbreviation": "TT"}
     async with http_client() as client:

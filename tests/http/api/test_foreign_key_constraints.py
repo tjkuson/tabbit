@@ -87,11 +87,7 @@ async def test_api_debate_create_invalid_round_id() -> None:
 
 @pytest.mark.asyncio
 async def test_api_debate_patch_invalid_round_id() -> None:
-    """Moving a debate to a non-existent round returns 409 Conflict.
-
-    The client chose the round, so it needs to know that the request is at
-    fault, not Tabbit.
-    """
+    """Moving a debate to a non-existent round returns 409 Conflict."""
     async with http_client() as client:
         response = await client.post(
             "/api/v1/tournaments/create",
@@ -125,11 +121,7 @@ async def test_api_debate_patch_invalid_round_id() -> None:
 
 @pytest.mark.asyncio
 async def test_api_motion_create_invalid_round_id() -> None:
-    """Creating a motion with non-existent round_id returns 409 Conflict.
-
-    The client chose the round, so it needs to know that the request is at
-    fault, not Tabbit.
-    """
+    """Creating a motion with non-existent round_id returns 409 Conflict."""
     async with http_client() as client:
         response = await client.post(
             "/api/v1/motion/create",

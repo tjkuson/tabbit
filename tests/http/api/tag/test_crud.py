@@ -190,11 +190,7 @@ async def test_api_tag_update() -> None:
 
 @pytest.mark.asyncio
 async def test_api_tag_patch_duplicate_name() -> None:
-    """Renaming a tag to a name already taken returns 409 Conflict.
-
-    Tab directors tell tags apart by name, so a tournament cannot have two
-    with the same one.
-    """
+    """Renaming a tag to a name already taken returns 409 Conflict."""
     async with http_client() as client:
         tournament_id = await _setup_tournament(client)
         for name in ("Novice", "Open"):
