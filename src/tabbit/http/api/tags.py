@@ -4,10 +4,8 @@ from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
+from fastapi import HTTPException
 from fastapi import Query
-from fastapi.encoders import jsonable_encoder
-from fastapi.responses import JSONResponse
-from fastapi.responses import Response
 
 from tabbit.database.operations import tag as crud
 from tabbit.database.schemas import tag as db_schemas
@@ -35,49 +33,34 @@ tags_router: Final = APIRouter(
 
 @tags_router.post(
     "/create",
-    response_model=TagID,
     responses=conflict_response("Database constraint violated"),
 )
 async def create_tag(
     tag: TagCreate,
     session: SessionDep,
-) -> JSONResponse:
-    """Create a tag.
-
-    Returns the tag ID upon creation, or 409 Conflict if constraints are
-    violated.
-    """
+) -> TagID:
+    """Create a tag."""
     db_tag = db_schemas.TagCreate(**tag.model_dump())
-    tag_id = TagID(id=await crud.create_tag(session, db_tag))
+    tag_id = await crud.create_tag(session, db_tag)
     logger.info("Created tag.", extra={"tag_id": tag_id})
-    return JSONResponse(content=jsonable_encoder(tag_id))
+    return TagID(id=tag_id)
 
 
 @tags_router.get(
     "/{tag_id}",
-    response_model=Tag,
     responses=not_found_response("tag"),
 )
 async def get_tag(
     tag_id: int,
     session: SessionDep,
-) -> JSONResponse:
-    """Get a tag using its ID.
-
-    Returns the tag if found; otherwise, 404 Not Found.
-    """
+) -> Tag:
+    """Get a tag using its ID."""
     db_tag = await crud.get_tag(session, tag_id)
-
     if db_tag is None:
-        logger.info("Tag not found.", extra={"tag_id": tag_id})
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Tag not found."},
-        )
-    else:
-        tag = Tag.model_validate(db_tag)
-        logger.info("Got tag by ID.", extra={"tag_id": tag_id})
-        return JSONResponse(content=jsonable_encoder(tag))
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tag not found.")
+
+    logger.info("Got tag by ID.", extra={"tag_id": tag_id})
+    return Tag.model_validate(db_tag)
 
 
 @tags_router.delete(
@@ -88,27 +71,17 @@ async def get_tag(
 async def delete_tag(
     tag_id: int,
     session: SessionDep,
-) -> Response:
-    """Delete an existing tag.
+) -> None:
+    """Delete an existing tag."""
+    deleted_id = await crud.delete_tag(session, tag_id)
+    if deleted_id is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tag not found.")
 
-    Returns 204 No Content if successful; otherwise, 404 Not Found.
-    """
-    tag = await crud.delete_tag(session, tag_id)
-
-    if tag is None:
-        logger.info("Tag not found.", extra={"tag_id": tag_id})
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Tag not found."},
-        )
-    else:
-        logger.info("Deleted tag by ID.", extra={"tag_id": tag_id})
-        return Response(status_code=http.HTTPStatus.NO_CONTENT)
+    logger.info("Deleted tag by ID.", extra={"tag_id": tag_id})
 
 
 @tags_router.patch(
     "/{tag_id}",
-    response_model=Tag,
     responses=not_found_response("tag")
     | conflict_response("A tag with this name already exists in this tournament"),
 )
@@ -116,55 +89,35 @@ async def patch_tag(
     tag_id: int,
     tag_patch: TagPatch,
     session: SessionDep,
-) -> JSONResponse:
-    """Patch an existing tag.
-
-    Returns the updated tag.
-    """
+) -> Tag:
+    """Patch an existing tag."""
     patch_data = tag_patch.model_dump()
     db_patch = db_schemas.TagPatch(**patch_data)
     db_tag = await crud.patch_tag(session, tag_id, db_patch)
-
     if db_tag is None:
-        logger.info(
-            "Tag not found.",
-            extra={"tag_patch": tag_patch},
-        )
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Tag not found."},
-        )
-    else:
-        tag = Tag.model_validate(db_tag)
-        logger.info(
-            "Patched tag.",
-            extra={"tag_patch": tag_patch},
-        )
-        return JSONResponse(content=jsonable_encoder(tag))
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tag not found.")
+
+    logger.info(
+        "Patched tag.",
+        extra={"tag_patch": tag_patch},
+    )
+    return Tag.model_validate(db_tag)
 
 
-@tags_router.get(
-    "/",
-    response_model=list[Tag],
-)
+@tags_router.get("/")
 async def list_tags(
     query: Annotated[ListTagsQuery, Query()],
     session: SessionDep,
-) -> JSONResponse:
-    """List tags with optional filtering and pagination.
-
-    Returns an empty list if none are found.
-    """
+) -> list[Tag]:
+    """List tags with optional filtering and pagination."""
     db_query = db_schemas.ListTagsQuery(**query.model_dump())
     db_tags = await crud.list_tags(session, db_query)
-    tags = [Tag.model_validate(db_tag) for db_tag in db_tags]
     logger.info("Listed tags.", extra={"query": query})
-    return JSONResponse(content=jsonable_encoder(tags))
+    return [Tag.model_validate(db_tag) for db_tag in db_tags]
 
 
 @tags_router.post(
     "/{tag_id}/speakers",
-    response_model=TagID,
     responses=conflict_response("Database constraint violated")
     | not_found_response("tag"),
 )
@@ -172,26 +125,17 @@ async def add_speakers_to_tag(
     tag_id: int,
     add_speakers: AddSpeakersToTag,
     session: SessionDep,
-) -> JSONResponse:
-    """Add speakers to a tag.
-
-    Returns the tag ID if successful, 404 if tag not found, or 409 on
-    constraint violation.
-    """
+) -> TagID:
+    """Add speakers to a tag."""
     result = await crud.add_speakers_to_tag(session, tag_id, add_speakers.speaker_ids)
-
     if result is None:
-        logger.info("Tag not found.", extra={"tag_id": tag_id})
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Tag not found."},
-        )
-    else:
-        logger.info(
-            "Added speakers to tag.",
-            extra={"tag_id": tag_id, "speaker_ids": add_speakers.speaker_ids},
-        )
-        return JSONResponse(content=jsonable_encoder(TagID(id=result)))
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tag not found.")
+
+    logger.info(
+        "Added speakers to tag.",
+        extra={"tag_id": tag_id, "speaker_ids": add_speakers.speaker_ids},
+    )
+    return TagID(id=result)
 
 
 @tags_router.delete(
@@ -203,51 +147,33 @@ async def remove_speaker_from_tag(
     tag_id: int,
     speaker_id: int,
     session: SessionDep,
-) -> Response:
-    """Remove a speaker from a tag.
-
-    Returns 204 No Content if successful; otherwise, 404 Not Found.
-    """
+) -> None:
+    """Remove a speaker from a tag."""
     result = await crud.remove_speaker_from_tag(session, tag_id, speaker_id)
-
     if result is None:
-        logger.info(
-            "Speaker-tag association not found.",
-            extra={"tag_id": tag_id, "speaker_id": speaker_id},
+        raise HTTPException(
+            http.HTTPStatus.NOT_FOUND, "Speaker-tag association not found."
         )
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Speaker-tag association not found."},
-        )
-    else:
-        logger.info(
-            "Removed speaker from tag.",
-            extra={"tag_id": tag_id, "speaker_id": speaker_id},
-        )
-        return Response(status_code=http.HTTPStatus.NO_CONTENT)
+
+    logger.info(
+        "Removed speaker from tag.",
+        extra={"tag_id": tag_id, "speaker_id": speaker_id},
+    )
 
 
-@tags_router.get(
-    "/{tag_id}/speakers",
-    response_model=list[Speaker],
-)
+@tags_router.get("/{tag_id}/speakers")
 async def list_speakers_for_tag(
     tag_id: int,
     session: SessionDep,
-) -> JSONResponse:
-    """List speakers associated with a tag.
-
-    Returns an empty list if none are found.
-    """
+) -> list[Speaker]:
+    """List speakers associated with a tag."""
     db_speakers = await crud.list_speakers_for_tag(session, tag_id)
-    speakers = [Speaker.model_validate(db_speaker) for db_speaker in db_speakers]
     logger.info("Listed speakers for tag.", extra={"tag_id": tag_id})
-    return JSONResponse(content=jsonable_encoder(speakers))
+    return [Speaker.model_validate(db_speaker) for db_speaker in db_speakers]
 
 
 @tags_router.post(
     "/{tag_id}/judges",
-    response_model=TagID,
     responses=conflict_response("Database constraint violated")
     | not_found_response("tag"),
 )
@@ -255,26 +181,17 @@ async def add_judges_to_tag(
     tag_id: int,
     add_judges: AddJudgesToTag,
     session: SessionDep,
-) -> JSONResponse:
-    """Add judges to a tag.
-
-    Returns the tag ID if successful, 404 if tag not found, or 409 on
-    constraint violation.
-    """
+) -> TagID:
+    """Add judges to a tag."""
     result = await crud.add_judges_to_tag(session, tag_id, add_judges.judge_ids)
-
     if result is None:
-        logger.info("Tag not found.", extra={"tag_id": tag_id})
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Tag not found."},
-        )
-    else:
-        logger.info(
-            "Added judges to tag.",
-            extra={"tag_id": tag_id, "judge_ids": add_judges.judge_ids},
-        )
-        return JSONResponse(content=jsonable_encoder(TagID(id=result)))
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tag not found.")
+
+    logger.info(
+        "Added judges to tag.",
+        extra={"tag_id": tag_id, "judge_ids": add_judges.judge_ids},
+    )
+    return TagID(id=result)
 
 
 @tags_router.delete(
@@ -286,43 +203,26 @@ async def remove_judge_from_tag(
     tag_id: int,
     judge_id: int,
     session: SessionDep,
-) -> Response:
-    """Remove a judge from a tag.
-
-    Returns 204 No Content if successful; otherwise, 404 Not Found.
-    """
+) -> None:
+    """Remove a judge from a tag."""
     result = await crud.remove_judge_from_tag(session, tag_id, judge_id)
-
     if result is None:
-        logger.info(
-            "Judge-tag association not found.",
-            extra={"tag_id": tag_id, "judge_id": judge_id},
+        raise HTTPException(
+            http.HTTPStatus.NOT_FOUND, "Judge-tag association not found."
         )
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Judge-tag association not found."},
-        )
-    else:
-        logger.info(
-            "Removed judge from tag.",
-            extra={"tag_id": tag_id, "judge_id": judge_id},
-        )
-        return Response(status_code=http.HTTPStatus.NO_CONTENT)
+
+    logger.info(
+        "Removed judge from tag.",
+        extra={"tag_id": tag_id, "judge_id": judge_id},
+    )
 
 
-@tags_router.get(
-    "/{tag_id}/judges",
-    response_model=list[Judge],
-)
+@tags_router.get("/{tag_id}/judges")
 async def list_judges_for_tag(
     tag_id: int,
     session: SessionDep,
-) -> JSONResponse:
-    """List judges associated with a tag.
-
-    Returns an empty list if none are found.
-    """
+) -> list[Judge]:
+    """List judges associated with a tag."""
     db_judges = await crud.list_judges_for_tag(session, tag_id)
-    judges = [Judge.model_validate(db_judge) for db_judge in db_judges]
     logger.info("Listed judges for tag.", extra={"tag_id": tag_id})
-    return JSONResponse(content=jsonable_encoder(judges))
+    return [Judge.model_validate(db_judge) for db_judge in db_judges]

@@ -6,10 +6,8 @@ from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
+from fastapi import HTTPException
 from fastapi import Query
-from fastapi.encoders import jsonable_encoder
-from fastapi.responses import JSONResponse
-from fastapi.responses import Response
 
 from tabbit.database.operations import ballot_speaker_points as crud
 from tabbit.database.schemas.ballot_speaker_points import (
@@ -37,7 +35,6 @@ ballot_speaker_points_router: Final = APIRouter(
 
 @ballot_speaker_points_router.post(
     "/create",
-    response_model=BallotSpeakerPointsID,
     responses=conflict_response(
         "Speaker points for the speaker in this ballot already exist"
     ),
@@ -45,59 +42,43 @@ ballot_speaker_points_router: Final = APIRouter(
 async def create_ballot_speaker_points(
     ballot_speaker_points: BallotSpeakerPointsCreate,
     session: SessionDep,
-) -> JSONResponse:
-    """Create ballot speaker points.
-
-    Returns the ballot speaker points ID upon creation.
-    """
+) -> BallotSpeakerPointsID:
+    """Create ballot speaker points."""
     db_ballot_speaker_points = DBBallotSpeakerPointsCreate(
         **ballot_speaker_points.model_dump()
     )
-    ballot_speaker_points_id = BallotSpeakerPointsID(
-        id=await crud.create_ballot_speaker_points(session, db_ballot_speaker_points)
+    ballot_speaker_points_id = await crud.create_ballot_speaker_points(
+        session, db_ballot_speaker_points
     )
     logger.info(
         "Created ballot speaker points.",
         extra={"ballot_speaker_points_id": ballot_speaker_points_id},
     )
-    return JSONResponse(content=jsonable_encoder(ballot_speaker_points_id))
+    return BallotSpeakerPointsID(id=ballot_speaker_points_id)
 
 
 @ballot_speaker_points_router.get(
     "/{ballot_speaker_points_id}",
-    response_model=BallotSpeakerPoints,
     responses=not_found_response("ballot speaker points"),
 )
 async def get_ballot_speaker_points(
     ballot_speaker_points_id: int,
     session: SessionDep,
-) -> JSONResponse:
-    """Get ballot speaker points using its ID.
-
-    Returns the ballot speaker points if found; otherwise, 404 Not Found.
-    """
+) -> BallotSpeakerPoints:
+    """Get ballot speaker points using its ID."""
     db_ballot_speaker_points = await crud.get_ballot_speaker_points(
         session, ballot_speaker_points_id
     )
-
     if db_ballot_speaker_points is None:
-        logger.info(
-            "Ballot speaker points not found.",
-            extra={"ballot_speaker_points_id": ballot_speaker_points_id},
+        raise HTTPException(
+            http.HTTPStatus.NOT_FOUND, "Ballot speaker points not found."
         )
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Ballot speaker points not found."},
-        )
-    else:
-        ballot_speaker_points = BallotSpeakerPoints.model_validate(
-            db_ballot_speaker_points
-        )
-        logger.info(
-            "Got ballot speaker points by ID.",
-            extra={"ballot_speaker_points_id": ballot_speaker_points_id},
-        )
-        return JSONResponse(content=jsonable_encoder(ballot_speaker_points))
+
+    logger.info(
+        "Got ballot speaker points by ID.",
+        extra={"ballot_speaker_points_id": ballot_speaker_points_id},
+    )
+    return BallotSpeakerPoints.model_validate(db_ballot_speaker_points)
 
 
 @ballot_speaker_points_router.delete(
@@ -108,49 +89,32 @@ async def get_ballot_speaker_points(
 async def delete_ballot_speaker_points(
     ballot_speaker_points_id: int,
     session: SessionDep,
-) -> Response:
-    """Delete existing ballot speaker points.
-
-    Returns the ballot speaker points if found; otherwise, 404 Not Found.
-    """
-    ballot_speaker_points = await crud.delete_ballot_speaker_points(
+) -> None:
+    """Delete existing ballot speaker points."""
+    deleted_id = await crud.delete_ballot_speaker_points(
         session, ballot_speaker_points_id
     )
+    if deleted_id is None:
+        raise HTTPException(
+            http.HTTPStatus.NOT_FOUND, "Ballot speaker points not found."
+        )
 
-    if ballot_speaker_points is None:
-        logger.info(
-            "Ballot speaker points not found.",
-            extra={"ballot_speaker_points_id": ballot_speaker_points_id},
-        )
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Ballot speaker points not found."},
-        )
-    else:
-        logger.info(
-            "Deleted ballot speaker points by ID.",
-            extra={"ballot_speaker_points_id": ballot_speaker_points_id},
-        )
-        return Response(status_code=http.HTTPStatus.NO_CONTENT)
+    logger.info(
+        "Deleted ballot speaker points by ID.",
+        extra={"ballot_speaker_points_id": ballot_speaker_points_id},
+    )
 
 
-@ballot_speaker_points_router.get(
-    "/",
-    response_model=list[BallotSpeakerPoints],
-)
+@ballot_speaker_points_router.get("/")
 async def list_ballot_speaker_points(
     query: Annotated[ListBallotSpeakerPointsQuery, Query()],
     session: SessionDep,
-) -> JSONResponse:
-    """List ballot speaker points with optional filtering and pagination.
-
-    Returns an empty list if none are found.
-    """
+) -> list[BallotSpeakerPoints]:
+    """List ballot speaker points with optional filtering and pagination."""
     db_query = DBListBallotSpeakerPointsQuery(**query.model_dump())
     db_ballot_speaker_points = await crud.list_ballot_speaker_points(session, db_query)
-    ballot_speaker_points = [
+    logger.info("Listed ballot speaker points.", extra={"query": query})
+    return [
         BallotSpeakerPoints.model_validate(db_bsp)
         for db_bsp in db_ballot_speaker_points
     ]
-    logger.info("Listed ballot speaker points.", extra={"query": query})
-    return JSONResponse(content=jsonable_encoder(ballot_speaker_points))

@@ -54,5 +54,5 @@ async def handle_integrity_error(
     logger.warning("Constraint violation.", exc_info=exc)
     return JSONResponse(
         status_code=http.HTTPStatus.CONFLICT,
-        content={"message": message},
+        content={"detail": message},
     )

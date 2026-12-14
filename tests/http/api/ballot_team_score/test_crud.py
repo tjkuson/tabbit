@@ -423,5 +423,5 @@ async def test_api_ballot_team_score_create_duplicate_ballot_team() -> None:
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
         assert response.json() == {
-            "message": "This team already has a score recorded for this ballot"
+            "detail": "This team already has a score recorded for this ballot"
         }

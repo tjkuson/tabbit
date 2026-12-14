@@ -294,7 +294,7 @@ async def test_api_tournament_slug_unique_constraint() -> None:
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
         assert response.json() == {
-            "message": "A tournament with this slug already exists"
+            "detail": "A tournament with this slug already exists"
         }
 
 
@@ -404,7 +404,7 @@ async def test_api_tournament_patch_slug_duplicate() -> None:
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
         assert response.json() == {
-            "message": "A tournament with this slug already exists"
+            "detail": "A tournament with this slug already exists"
         }
 
 

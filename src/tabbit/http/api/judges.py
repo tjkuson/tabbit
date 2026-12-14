@@ -4,10 +4,8 @@ from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
+from fastapi import HTTPException
 from fastapi import Query
-from fastapi.encoders import jsonable_encoder
-from fastapi.responses import JSONResponse
-from fastapi.responses import Response
 from pydantic import MISSING
 
 from tabbit.database.operations import judge as crud
@@ -34,48 +32,34 @@ judges_router: Final = APIRouter(
 
 @judges_router.post(
     "/create",
-    response_model=JudgeID,
     responses=conflict_response("Database constraint violated"),
 )
 async def create_judge(
     judge: JudgeCreate,
     session: SessionDep,
-) -> JSONResponse:
-    """Create a judge.
-
-    Returns the judge ID upon creation, or 409 Conflict if constraints are violated.
-    """
+) -> JudgeID:
+    """Create a judge."""
     db_judge = DBJudgeCreate(**judge.model_dump())
-    judge_id = JudgeID(id=await crud.create_judge(session, db_judge))
+    judge_id = await crud.create_judge(session, db_judge)
     logger.info("Created judge.", extra={"judge_id": judge_id})
-    return JSONResponse(content=jsonable_encoder(judge_id))
+    return JudgeID(id=judge_id)
 
 
 @judges_router.get(
     "/{judge_id}",
-    response_model=Judge,
     responses=not_found_response("judge"),
 )
 async def get_judge(
     judge_id: int,
     session: SessionDep,
-) -> JSONResponse:
-    """Get a judge using its ID.
-
-    Returns the judge if found; otherwise, 404 Not Found.
-    """
+) -> Judge:
+    """Get a judge using its ID."""
     db_judge = await crud.get_judge(session, judge_id)
-
     if db_judge is None:
-        logger.info("Judge not found.", extra={"judge_id": judge_id})
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Judge not found."},
-        )
-    else:
-        judge = Judge.model_validate(db_judge)
-        logger.info("Got judge by ID.", extra={"judge_id": judge_id})
-        return JSONResponse(content=jsonable_encoder(judge))
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Judge not found.")
+
+    logger.info("Got judge by ID.", extra={"judge_id": judge_id})
+    return Judge.model_validate(db_judge)
 
 
 @judges_router.delete(
@@ -86,73 +70,44 @@ async def get_judge(
 async def delete_judge(
     judge_id: int,
     session: SessionDep,
-) -> Response:
-    """Delete an existing judge.
+) -> None:
+    """Delete an existing judge."""
+    deleted_id = await crud.delete_judge(session, judge_id)
+    if deleted_id is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Judge not found.")
 
-    Returns the judge if found; otherwise, 404 Not Found.
-    """
-    judge = await crud.delete_judge(session, judge_id)
-
-    if judge is None:
-        logger.info("Judge not found.", extra={"judge_id": judge_id})
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Judge not found."},
-        )
-    else:
-        logger.info("Deleted judge by ID.", extra={"judge_id": judge_id})
-        return Response(status_code=http.HTTPStatus.NO_CONTENT)
+    logger.info("Deleted judge by ID.", extra={"judge_id": judge_id})
 
 
 @judges_router.patch(
     "/{judge_id}",
-    response_model=Judge,
     responses=not_found_response("judge"),
 )
 async def patch_judge(
     judge_id: int,
     judge_patch: JudgePatch,
     session: SessionDep,
-) -> JSONResponse:
-    """Patch an existing judge.
-
-    Returns the updated judge.
-    """
+) -> Judge:
+    """Patch an existing judge."""
     name = Unset if judge_patch.name is MISSING else judge_patch.name
     db_judge = await crud.patch_judge(session, judge_id, name=name)
-
     if db_judge is None:
-        logger.info(
-            "Judge not found.",
-            extra={"judge_patch": judge_patch},
-        )
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Judge not found."},
-        )
-    else:
-        judge = Judge.model_validate(db_judge)
-        logger.info(
-            "Patched judge.",
-            extra={"judge_patch": judge_patch},
-        )
-        return JSONResponse(content=jsonable_encoder(judge))
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Judge not found.")
+
+    logger.info(
+        "Patched judge.",
+        extra={"judge_patch": judge_patch},
+    )
+    return Judge.model_validate(db_judge)
 
 
-@judges_router.get(
-    "/",
-    response_model=list[Judge],
-)
+@judges_router.get("/")
 async def list_judges(
     query: Annotated[ListJudgesQuery, Query()],
     session: SessionDep,
-) -> JSONResponse:
-    """List judges with optional filtering and pagination.
-
-    Returns an empty list if none are found.
-    """
+) -> list[Judge]:
+    """List judges with optional filtering and pagination."""
     db_query = DBListJudgesQuery(**query.model_dump())
     db_judges = await crud.list_judges(session, db_query)
-    judges = [Judge.model_validate(db_judge) for db_judge in db_judges]
     logger.info("Listed judges.", extra={"query": query})
-    return JSONResponse(content=jsonable_encoder(judges))
+    return [Judge.model_validate(db_judge) for db_judge in db_judges]

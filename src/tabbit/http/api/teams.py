@@ -4,10 +4,8 @@ from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
+from fastapi import HTTPException
 from fastapi import Query
-from fastapi.encoders import jsonable_encoder
-from fastapi.responses import JSONResponse
-from fastapi.responses import Response
 
 from tabbit.database.operations import team as crud
 from tabbit.database.schemas import team as db_schemas
@@ -31,7 +29,6 @@ teams_router: Final = APIRouter(
 
 @teams_router.post(
     "/create",
-    response_model=TeamID,
     responses=conflict_response(
         "A team with this name already exists in this tournament"
     ),
@@ -39,42 +36,29 @@ teams_router: Final = APIRouter(
 async def create_team(
     team: TeamCreate,
     session: SessionDep,
-) -> JSONResponse:
-    """Create a team.
-
-    Returns the team ID upon creation.
-    """
+) -> TeamID:
+    """Create a team."""
     db_team = db_schemas.TeamCreate(**team.model_dump())
-    team_id = TeamID(id=await crud.create_team(session, db_team))
+    team_id = await crud.create_team(session, db_team)
     logger.info("Created team.", extra={"team_id": team_id})
-    return JSONResponse(content=jsonable_encoder(team_id))
+    return TeamID(id=team_id)
 
 
 @teams_router.get(
     "/{team_id}",
-    response_model=Team,
     responses=not_found_response("team"),
 )
 async def get_team(
     team_id: int,
     session: SessionDep,
-) -> JSONResponse:
-    """Get a team using its ID.
-
-    Returns the team if found; otherwise, 404 Not Found.
-    """
+) -> Team:
+    """Get a team using its ID."""
     db_team = await crud.get_team(session, team_id)
-
     if db_team is None:
-        logger.info("Team not found.", extra={"team_id": team_id})
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Team not found."},
-        )
-    else:
-        team = Team.model_validate(db_team)
-        logger.info("Got team by ID.", extra={"team_id": team_id})
-        return JSONResponse(content=jsonable_encoder(team))
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Team not found.")
+
+    logger.info("Got team by ID.", extra={"team_id": team_id})
+    return Team.model_validate(db_team)
 
 
 @teams_router.delete(
@@ -85,27 +69,17 @@ async def get_team(
 async def delete_team(
     team_id: int,
     session: SessionDep,
-) -> Response:
-    """Delete an existing team.
+) -> None:
+    """Delete an existing team."""
+    deleted_id = await crud.delete_team(session, team_id)
+    if deleted_id is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Team not found.")
 
-    Returns the team if found; otherwise, 404 Not Found.
-    """
-    team = await crud.delete_team(session, team_id)
-
-    if team is None:
-        logger.info("Team not found.", extra={"team_id": team_id})
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Team not found."},
-        )
-    else:
-        logger.info("Deleted team by ID.", extra={"team_id": team_id})
-        return Response(status_code=http.HTTPStatus.NO_CONTENT)
+    logger.info("Deleted team by ID.", extra={"team_id": team_id})
 
 
 @teams_router.patch(
     "/{team_id}",
-    response_model=Team,
     responses=not_found_response("team")
     | conflict_response("A team with this name already exists in this tournament"),
 )
@@ -113,47 +87,28 @@ async def patch_team(
     team_id: int,
     team_patch: TeamPatch,
     session: SessionDep,
-) -> JSONResponse:
-    """Patch an existing team.
-
-    Returns the updated team.
-    """
+) -> Team:
+    """Patch an existing team."""
     patch_data = team_patch.model_dump()
     db_patch = db_schemas.TeamPatch(**patch_data)
     db_team = await crud.patch_team(session, team_id, db_patch)
-
     if db_team is None:
-        logger.info(
-            "Team not found.",
-            extra={"team_patch": team_patch},
-        )
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Team not found."},
-        )
-    else:
-        team = Team.model_validate(db_team)
-        logger.info(
-            "Patched team.",
-            extra={"team_patch": team_patch},
-        )
-        return JSONResponse(content=jsonable_encoder(team))
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Team not found.")
+
+    logger.info(
+        "Patched team.",
+        extra={"team_patch": team_patch},
+    )
+    return Team.model_validate(db_team)
 
 
-@teams_router.get(
-    "/",
-    response_model=list[Team],
-)
+@teams_router.get("/")
 async def list_teams(
     query: Annotated[ListTeamsQuery, Query()],
     session: SessionDep,
-) -> JSONResponse:
-    """List teams with optional filtering and pagination.
-
-    Returns an empty list if none are found.
-    """
+) -> list[Team]:
+    """List teams with optional filtering and pagination."""
     db_query = db_schemas.ListTeamsQuery(**query.model_dump())
     db_teams = await crud.list_teams(session, db_query)
-    teams = [Team.model_validate(db_team) for db_team in db_teams]
     logger.info("Listed teams.", extra={"query": query})
-    return JSONResponse(content=jsonable_encoder(teams))
+    return [Team.model_validate(db_team) for db_team in db_teams]

@@ -332,7 +332,7 @@ async def test_api_team_create_duplicate_name_in_tournament() -> None:
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
         assert response.json() == {
-            "message": "A team with this name already exists in this tournament"
+            "detail": "A team with this name already exists in this tournament"
         }
 
 
@@ -378,5 +378,5 @@ async def test_api_team_patch_duplicate_name_in_tournament() -> None:
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
         assert response.json() == {
-            "message": "A team with this name already exists in this tournament"
+            "detail": "A team with this name already exists in this tournament"
         }

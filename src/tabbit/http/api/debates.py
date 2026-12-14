@@ -4,10 +4,8 @@ from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
+from fastapi import HTTPException
 from fastapi import Query
-from fastapi.encoders import jsonable_encoder
-from fastapi.responses import JSONResponse
-from fastapi.responses import Response
 from pydantic import MISSING
 
 from tabbit.database.operations import debate as crud
@@ -33,47 +31,33 @@ debates_router: Final = APIRouter(
 
 @debates_router.post(
     "/create",
-    response_model=DebateID,
     responses=conflict_response("Database constraint violated"),
 )
 async def create_debate(
     debate: DebateCreate,
     session: SessionDep,
-) -> JSONResponse:
-    """Create a debate.
-
-    Returns the debate ID upon creation, or 409 Conflict if constraints are violated.
-    """
-    debate_id = DebateID(id=await crud.create_debate(session, debate.round_id))
+) -> DebateID:
+    """Create a debate."""
+    debate_id = await crud.create_debate(session, debate.round_id)
     logger.info("Created debate.", extra={"debate_id": debate_id})
-    return JSONResponse(content=jsonable_encoder(debate_id))
+    return DebateID(id=debate_id)
 
 
 @debates_router.get(
     "/{debate_id}",
-    response_model=Debate,
     responses=not_found_response("debate"),
 )
 async def get_debate(
     debate_id: int,
     session: SessionDep,
-) -> JSONResponse:
-    """Get a debate using its ID.
-
-    Returns the debate if found; otherwise, 404 Not Found.
-    """
+) -> Debate:
+    """Get a debate using its ID."""
     db_debate = await crud.get_debate(session, debate_id)
-
     if db_debate is None:
-        logger.info("Debate not found.", extra={"debate_id": debate_id})
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Debate not found."},
-        )
-    else:
-        debate = Debate.model_validate(db_debate)
-        logger.info("Got debate by ID.", extra={"debate_id": debate_id})
-        return JSONResponse(content=jsonable_encoder(debate))
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Debate not found.")
+
+    logger.info("Got debate by ID.", extra={"debate_id": debate_id})
+    return Debate.model_validate(db_debate)
 
 
 @debates_router.delete(
@@ -84,27 +68,17 @@ async def get_debate(
 async def delete_debate(
     debate_id: int,
     session: SessionDep,
-) -> Response:
-    """Delete an existing debate.
+) -> None:
+    """Delete an existing debate."""
+    deleted_id = await crud.delete_debate(session, debate_id)
+    if deleted_id is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Debate not found.")
 
-    Returns the debate if found; otherwise, 404 Not Found.
-    """
-    debate = await crud.delete_debate(session, debate_id)
-
-    if debate is None:
-        logger.info("Debate not found.", extra={"debate_id": debate_id})
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Debate not found."},
-        )
-    else:
-        logger.info("Deleted debate by ID.", extra={"debate_id": debate_id})
-        return Response(status_code=http.HTTPStatus.NO_CONTENT)
+    logger.info("Deleted debate by ID.", extra={"debate_id": debate_id})
 
 
 @debates_router.patch(
     "/{debate_id}",
-    response_model=Debate,
     responses=not_found_response("debate")
     | conflict_response("Referenced resource does not exist"),
 )
@@ -112,50 +86,31 @@ async def patch_debate(
     debate_id: int,
     debate_patch: DebatePatch,
     session: SessionDep,
-) -> JSONResponse:
-    """Patch an existing debate.
-
-    Returns the updated debate.
-    """
+) -> Debate:
+    """Patch an existing debate."""
     round_id = Unset if debate_patch.round_id is MISSING else debate_patch.round_id
     db_debate = await crud.patch_debate(
         session,
         debate_id,
         round_id=round_id,
     )
-
     if db_debate is None:
-        logger.info(
-            "Debate not found.",
-            extra={"debate_patch": debate_patch},
-        )
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Debate not found."},
-        )
-    else:
-        debate = Debate.model_validate(db_debate)
-        logger.info(
-            "Patched debate.",
-            extra={"debate_patch": debate_patch},
-        )
-        return JSONResponse(content=jsonable_encoder(debate))
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Debate not found.")
+
+    logger.info(
+        "Patched debate.",
+        extra={"debate_patch": debate_patch},
+    )
+    return Debate.model_validate(db_debate)
 
 
-@debates_router.get(
-    "/",
-    response_model=list[Debate],
-)
+@debates_router.get("/")
 async def list_debates(
     query: Annotated[ListDebatesQuery, Query()],
     session: SessionDep,
-) -> JSONResponse:
-    """List debates with optional filtering and pagination.
-
-    Returns an empty list if none are found.
-    """
+) -> list[Debate]:
+    """List debates with optional filtering and pagination."""
     db_query = DBListDebatesQuery(**query.model_dump())
     db_debates = await crud.list_debates(session, db_query)
-    debates = [Debate.model_validate(db_debate) for db_debate in db_debates]
     logger.info("Listed debates.", extra={"query": query})
-    return JSONResponse(content=jsonable_encoder(debates))
+    return [Debate.model_validate(db_debate) for db_debate in db_debates]

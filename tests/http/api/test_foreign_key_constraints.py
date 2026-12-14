@@ -20,7 +20,7 @@ async def test_api_team_create_invalid_tournament_id() -> None:
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"message": "Referenced resource does not exist"}
+        assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
 @pytest.mark.asyncio
@@ -35,7 +35,7 @@ async def test_api_speaker_create_invalid_team_id() -> None:
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"message": "Referenced resource does not exist"}
+        assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
 @pytest.mark.asyncio
@@ -50,7 +50,7 @@ async def test_api_judge_create_invalid_tournament_id() -> None:
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"message": "Referenced resource does not exist"}
+        assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
 @pytest.mark.asyncio
@@ -68,7 +68,7 @@ async def test_api_round_create_invalid_tournament_id() -> None:
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"message": "Referenced resource does not exist"}
+        assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
 @pytest.mark.asyncio
@@ -82,7 +82,7 @@ async def test_api_debate_create_invalid_round_id() -> None:
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"message": "Referenced resource does not exist"}
+        assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
 @pytest.mark.asyncio
@@ -116,7 +116,7 @@ async def test_api_debate_patch_invalid_round_id() -> None:
             json={"round_id": NONEXISTENT_ID},
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"message": "Referenced resource does not exist"}
+        assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
 @pytest.mark.asyncio
@@ -132,7 +132,7 @@ async def test_api_motion_create_invalid_round_id() -> None:
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"message": "Referenced resource does not exist"}
+        assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
 @pytest.mark.asyncio
@@ -168,7 +168,7 @@ async def test_api_ballot_create_invalid_debate_id() -> None:
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"message": "Referenced resource does not exist"}
+        assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
 @pytest.mark.asyncio
@@ -215,7 +215,7 @@ async def test_api_ballot_create_invalid_judge_id() -> None:
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"message": "Referenced resource does not exist"}
+        assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
 @pytest.mark.asyncio
@@ -262,7 +262,7 @@ async def test_api_ballot_speaker_points_create_invalid_ballot_id() -> None:
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"message": "Referenced resource does not exist"}
+        assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
 @pytest.mark.asyncio
@@ -329,7 +329,7 @@ async def test_api_ballot_speaker_points_create_invalid_speaker_id() -> None:
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"message": "Referenced resource does not exist"}
+        assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
 @pytest.mark.asyncio
@@ -366,7 +366,7 @@ async def test_api_ballot_team_score_create_invalid_ballot_id() -> None:
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"message": "Referenced resource does not exist"}
+        assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
 @pytest.mark.asyncio
@@ -432,7 +432,7 @@ async def test_api_ballot_team_score_create_invalid_team_id() -> None:
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"message": "Referenced resource does not exist"}
+        assert response.json() == {"detail": "Referenced resource does not exist"}
 
 
 @pytest.mark.asyncio
@@ -447,4 +447,4 @@ async def test_api_tag_create_invalid_tournament_id() -> None:
             },
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
-        assert response.json() == {"message": "Referenced resource does not exist"}
+        assert response.json() == {"detail": "Referenced resource does not exist"}

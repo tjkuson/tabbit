@@ -444,7 +444,7 @@ async def test_api_round_create_duplicate_sequence_in_tournament() -> None:
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
         assert response.json() == {
-            "message": "A round with this sequence already exists in this tournament"
+            "detail": "A round with this sequence already exists in this tournament"
         }
 
 
@@ -494,5 +494,5 @@ async def test_api_round_patch_duplicate_sequence_in_tournament() -> None:
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
         assert response.json() == {
-            "message": "A round with this sequence already exists in this tournament"
+            "detail": "A round with this sequence already exists in this tournament"
         }

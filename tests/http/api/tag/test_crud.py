@@ -114,7 +114,7 @@ async def test_api_tag_create_duplicate_name_same_tournament() -> None:
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
         assert response.json() == {
-            "message": "A tag with this name already exists in this tournament"
+            "detail": "A tag with this name already exists in this tournament"
         }
 
 
@@ -207,7 +207,7 @@ async def test_api_tag_patch_duplicate_name() -> None:
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
         assert response.json() == {
-            "message": "A tag with this name already exists in this tournament"
+            "detail": "A tag with this name already exists in this tournament"
         }
 
 
@@ -454,7 +454,7 @@ async def test_api_tag_add_speakers_duplicate() -> None:
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
         assert response.json() == {
-            "message": "This speaker is already associated with this tag"
+            "detail": "This speaker is already associated with this tag"
         }
 
 
@@ -611,7 +611,7 @@ async def test_api_tag_add_judges_duplicate() -> None:
         )
         assert response.status_code == http.HTTPStatus.CONFLICT
         assert response.json() == {
-            "message": "This judge is already associated with this tag"
+            "detail": "This judge is already associated with this tag"
         }
 
 

@@ -4,10 +4,8 @@ from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
+from fastapi import HTTPException
 from fastapi import Query
-from fastapi.encoders import jsonable_encoder
-from fastapi.responses import JSONResponse
-from fastapi.responses import Response
 
 from tabbit.database.operations import tournament as crud
 from tabbit.database.schemas import tournament as db_schemas
@@ -32,77 +30,51 @@ tournaments_router: Final = APIRouter(
 
 @tournaments_router.post(
     "/create",
-    response_model=TournamentID,
     responses=conflict_response("A tournament with this slug already exists"),
 )
 async def create_tournament(
     tournament: TournamentCreate,
     session: SessionDep,
-) -> JSONResponse:
-    """Create a tournament.
-
-    Returns the tournament ID upon creation.
-    """
+) -> TournamentID:
+    """Create a tournament."""
     db_tournament = db_schemas.TournamentCreate(**tournament.model_dump())
-    tournament_id = TournamentID(
-        id=await crud.create_tournament(session, db_tournament)
-    )
+    tournament_id = await crud.create_tournament(session, db_tournament)
     logger.info("Created tournament.", extra={"tournament_id": tournament_id})
-    return JSONResponse(content=jsonable_encoder(tournament_id))
+    return TournamentID(id=tournament_id)
 
 
 @tournaments_router.get(
     "/by-slug/{slug}",
-    response_model=Tournament,
     responses=not_found_response("tournament"),
 )
 async def get_tournament_by_slug(
     slug: SlugStr,
     session: SessionDep,
-) -> JSONResponse:
-    """Get a tournament using its slug.
-
-    Returns the tournament if found; otherwise, 404 Not Found.
-    """
+) -> Tournament:
+    """Get a tournament using its slug."""
     db_tournament = await crud.get_tournament_by_slug(session, slug)
-
     if db_tournament is None:
-        logger.info("Tournament not found.", extra={"slug": slug})
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Tournament not found."},
-        )
-    else:
-        tournament = Tournament.model_validate(db_tournament)
-        logger.info("Got tournament by slug.", extra={"slug": slug})
-        return JSONResponse(content=jsonable_encoder(tournament))
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
+
+    logger.info("Got tournament by slug.", extra={"slug": slug})
+    return Tournament.model_validate(db_tournament)
 
 
 @tournaments_router.get(
     "/{tournament_id}",
-    response_model=Tournament,
     responses=not_found_response("tournament"),
 )
 async def get_tournament(
     tournament_id: int,
     session: SessionDep,
-) -> JSONResponse:
-    """Get a tournament using its ID.
-
-    Returns the tournament if found; otherwise, 404 Not Found.
-    """
+) -> Tournament:
+    """Get a tournament using its ID."""
     db_tournament = await crud.get_tournament(session, tournament_id)
-
     if db_tournament is None:
-        logger.info("Tournament not found.", extra={"tournament_id": tournament_id})
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Tournament not found."},
-        )
-    else:
-        tournament = Tournament.model_validate(db_tournament)
-        logger.info("Got tournament by ID.", extra={"tournament_id": tournament_id})
-        return JSONResponse(content=jsonable_encoder(tournament))
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
+
+    logger.info("Got tournament by ID.", extra={"tournament_id": tournament_id})
+    return Tournament.model_validate(db_tournament)
 
 
 @tournaments_router.delete(
@@ -113,27 +85,17 @@ async def get_tournament(
 async def delete_tournament(
     tournament_id: int,
     session: SessionDep,
-) -> Response:
-    """Delete an existing tournament.
+) -> None:
+    """Delete an existing tournament."""
+    deleted_id = await crud.delete_tournament(session, tournament_id)
+    if deleted_id is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
 
-    Returns the tournament if found; otherwise, 404 Not Found.
-    """
-    tournament = await crud.delete_tournament(session, tournament_id)
-
-    if tournament is None:
-        logger.info("Tournament not found.", extra={"tournament_id": tournament_id})
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Tournament not found."},
-        )
-    else:
-        logger.info("Deleted tournament by ID.", extra={"tournament_id": tournament_id})
-        return Response(status_code=http.HTTPStatus.NO_CONTENT)
+    logger.info("Deleted tournament by ID.", extra={"tournament_id": tournament_id})
 
 
 @tournaments_router.patch(
     "/{tournament_id}",
-    response_model=Tournament,
     responses=not_found_response("tournament")
     | conflict_response("A tournament with this slug already exists"),
 )
@@ -141,49 +103,30 @@ async def patch_tournament(
     tournament_id: int,
     tournament_patch: TournamentPatch,
     session: SessionDep,
-) -> JSONResponse:
-    """Patch an existing tournament.
-
-    Returns the updated tournament.
-    """
+) -> Tournament:
+    """Patch an existing tournament."""
     patch_data = tournament_patch.model_dump()
     db_patch = db_schemas.TournamentPatch(**patch_data)
     db_tournament = await crud.patch_tournament(session, tournament_id, db_patch)
-
     if db_tournament is None:
-        logger.info(
-            "Tournament not found.",
-            extra={"tournament_patch": tournament_patch},
-        )
-        return JSONResponse(
-            status_code=http.HTTPStatus.NOT_FOUND,
-            content={"message": "Tournament not found."},
-        )
-    else:
-        tournament = Tournament.model_validate(db_tournament)
-        logger.info(
-            "Patched tournament.",
-            extra={"tournament_patch": tournament_patch},
-        )
-        return JSONResponse(content=jsonable_encoder(tournament))
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
+
+    logger.info(
+        "Patched tournament.",
+        extra={"tournament_patch": tournament_patch},
+    )
+    return Tournament.model_validate(db_tournament)
 
 
-@tournaments_router.get(
-    "/",
-    response_model=list[Tournament],
-)
+@tournaments_router.get("/")
 async def list_tournaments(
     query: Annotated[ListTournamentsQuery, Query()],
     session: SessionDep,
-) -> JSONResponse:
-    """List tournaments with optional filtering and pagination.
-
-    Returns an empty list if none are found.
-    """
+) -> list[Tournament]:
+    """List tournaments with optional filtering and pagination."""
     db_query = db_schemas.ListTournamentsQuery(**query.model_dump())
     db_tournaments = await crud.list_tournaments(session, db_query)
-    tournaments = [
+    logger.info("Listed tournaments.", extra={"query": query})
+    return [
         Tournament.model_validate(db_tournament) for db_tournament in db_tournaments
     ]
-    logger.info("Listed tournaments.", extra={"query": query})
-    return JSONResponse(content=jsonable_encoder(tournaments))
