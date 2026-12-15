@@ -11,10 +11,12 @@ and defines its columns, relationships, and behaviour.
 
 from typing import final
 
+from sqlalchemy import Boolean
 from sqlalchemy import CheckConstraint
 from sqlalchemy import Enum
 from sqlalchemy import ForeignKey
 from sqlalchemy import ForeignKeyConstraint
+from sqlalchemy import Index
 from sqlalchemy import UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.orm import Mapped
@@ -233,18 +235,43 @@ class Debate(Base):
             team_ids={team.position: team.team_id for team in self.teams},
         )
 
-    def to_domain(self) -> british_parliamentary.Debate:
+    @classmethod
+    def from_domain(
+        cls,
+        round_model: Round,
+        debate: british_parliamentary.Debate,
+    ) -> Debate:
+        return cls(
+            round_id=round_model.id,
+            teams=[
+                DebateTeam(
+                    tournament_id=round_model.tournament_id,
+                    team_id=team_id,
+                    position=position,
+                    pulled_up=team_id in debate.pulled_up,
+                )
+                for position, team_id in debate.team_ids.items()
+            ],
+        )
+
+    def to_domain(
+        self,
+    ) -> british_parliamentary.Debate | british_parliamentary.DecidedDebate:
+        debate = british_parliamentary.Debate(
+            team_ids=frozendict({team.position: team.team_id for team in self.teams}),
+            pulled_up=frozenset(team.team_id for team in self.teams if team.pulled_up),
+        )
         speeches = {}
         for team in self.teams:
             if team.speeches != []:
                 first, second = team.speeches
                 speeches[team.position] = (first.to_domain(), second.to_domain())
-        ballot = None
-        if speeches != {}:
-            ballot = british_parliamentary.Ballot(speeches=frozendict(speeches))
-        return british_parliamentary.Debate(
-            team_ids=frozendict({team.position: team.team_id for team in self.teams}),
-            ballot=ballot,
+        if speeches == {}:
+            return debate
+
+        return british_parliamentary.DecidedDebate(
+            debate=debate,
+            ballot=british_parliamentary.Ballot(speeches=frozendict(speeches)),
         )
 
 
@@ -275,6 +302,7 @@ class DebateTeam(Base):
         ),
         UniqueConstraint("debate_id", "position", name="uq_debate_team_position"),
         UniqueConstraint("debate_id", "team_id", name="uq_debate_team_team_id"),
+        Index("ix_debate_team_round_id_debate_id", "round_id", "debate_id"),
     )
 
     team_id: Mapped[int] = mapped_column(primary_key=True)
@@ -284,6 +312,7 @@ class DebateTeam(Base):
     position: Mapped[DebatePosition] = mapped_column(
         Enum(DebatePosition, create_constraint=True),
     )
+    pulled_up: Mapped[bool] = mapped_column(Boolean(create_constraint=True))
 
     speeches: Mapped[list[Speech]] = relationship(order_by="Speech.sequence")
 

@@ -1,17 +1,21 @@
 """The rules of British Parliamentary debating."""
 
+import collections
 import enum
-import itertools
-import random
+from collections.abc import Callable
 from collections.abc import Collection
 from collections.abc import Mapping
-from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Self
+from typing import assert_never
 from typing import final
 
+from tabbit.debating.power_pairing.history import History
+from tabbit.debating.power_pairing.pull_ups import PullUpChoices
+from tabbit.debating.power_pairing.seatings import Seatings
 from tabbit.exceptions import TabbitBallotError
 from tabbit.exceptions import TabbitDebateError
+from tabbit.exceptions import TabbitRoundUnfinishedError
 from tabbit.exceptions import TabbitTeamCountError
 
 
@@ -78,10 +82,13 @@ class Ballot:
 @final
 @dataclass(frozen=True, slots=True)
 class Debate:
-    """The team in each position, with the ballot once there is one."""
+    """The team in each position of a debate that has been drawn.
+
+    `pulled_up` has the teams that were drawn in a bracket above their own points.
+    """
 
     team_ids: frozendict[DebatePosition, int]
-    ballot: Ballot | None = None
+    pulled_up: frozenset[int] = frozenset()
 
     def __post_init__(self) -> None:
         if self.team_ids.keys() != set(DebatePosition):
@@ -90,32 +97,110 @@ class Debate:
         if len(set(self.team_ids.values())) != len(self.team_ids):
             raise TabbitDebateError("A team cannot have two positions in a debate.")
 
-    def results(self) -> dict[int, Result]:
-        """Get each team's result, or nothing if there is no ballot yet."""
-        if self.ballot is None:
-            return {}
+        if not self.pulled_up <= set(self.team_ids.values()):
+            raise TabbitDebateError("Only a team in the debate can be pulled up.")
 
+
+@final
+@dataclass(frozen=True, slots=True)
+class DecidedDebate:
+    """A debate with the ballot that decided it."""
+
+    debate: Debate
+    ballot: Ballot
+
+    def results(self) -> dict[int, Result]:
+        """Get each team's result."""
         results = self.ballot.results()
         return {
-            team_id: results[position] for position, team_id in self.team_ids.items()
+            team_id: results[position]
+            for position, team_id in self.debate.team_ids.items()
         }
 
 
-def draw_at_random(team_ids: Sequence[int]) -> list[Debate]:
-    """Put every team into a debate, with random opponents and positions.
+type TeamHistory = History[DebatePosition]
+
+
+def team_histories(
+    team_ids: Collection[int],
+    rounds: Collection[Collection[Debate | DecidedDebate]],
+) -> dict[int, TeamHistory]:
+    """Work out each team's history from the rounds before the one being drawn.
+
+    Raises:
+        TabbitRoundUnfinishedError: If a round has no debates, or one of its
+            debates has not been decided.
+    """
+    if any(len(debates) == 0 for debates in rounds):
+        raise TabbitRoundUnfinishedError
+
+    finished = []
+    for debate in (*debates for debates in rounds):
+        match debate:
+            case DecidedDebate():
+                finished.append(debate)
+            case Debate():
+                raise TabbitRoundUnfinishedError
+            case _:  # pragma: no cover
+                assert_never(debate)
+
+    team_points = dict.fromkeys(team_ids, 0)
+    pull_ups = dict.fromkeys(team_ids, 0)
+    positions = {team_id: collections.Counter[DebatePosition]() for team_id in team_ids}
+    for decided in finished:
+        for team_id, result in decided.results().items():
+            team_points[team_id] += result.team_points
+        for team_id in decided.debate.pulled_up:
+            pull_ups[team_id] += 1
+        for position, team_id in decided.debate.team_ids.items():
+            positions[team_id][position] += 1
+
+    return {
+        team_id: History(
+            team_points=team_points[team_id],
+            pull_ups=pull_ups[team_id],
+            positions=frozendict(positions[team_id]),
+        )
+        for team_id in team_ids
+    }
+
+
+def draw(
+    histories: Mapping[int, TeamHistory],
+    randbelow: Callable[[int], int],
+) -> list[Debate]:
+    """Draw a round by section 36 of the WUDC constitution.
+
+    The rules are set out in `docs/reference/draws.md`. The tied teams that are
+    pulled up are chosen first, and then each bracket's debates. `randbelow` makes
+    each choice: given the number of ways that it can be made, it returns a whole
+    number below that, each with the same chance.
+
+    The debates are listed by the lowest team ID in each, so that their order says
+    nothing about which bracket a debate is in.
 
     Raises:
         TabbitTeamCountError: If there are no teams, or some debates would be short
             of teams.
     """
-    if len(team_ids) == 0 or len(team_ids) % len(DebatePosition) != 0:
-        raise TabbitTeamCountError(len(team_ids))
+    if len(histories) == 0 or len(histories) % len(DebatePosition) != 0:
+        raise TabbitTeamCountError(len(histories))
 
-    shuffled = random.sample(team_ids, k=len(team_ids))
-    return [
-        Debate(team_ids=frozendict(zip(DebatePosition, debate, strict=True)))
-        for debate in itertools.batched(shuffled, len(DebatePosition), strict=True)
-    ]
+    def lowest_team_id(debate: Debate) -> int:
+        return min(debate.team_ids.values())
+
+    choices = PullUpChoices.most_even(DebatePosition, histories)
+    debates = []
+    for bracket in choices.nth(randbelow(choices.count)):
+        seatings = Seatings.of(DebatePosition, bracket.allowed)
+        for team_ids in seatings.nth(randbelow(seatings.count)):
+            pulled_up = frozenset(
+                team_id
+                for team_id in team_ids.values()
+                if histories[team_id].team_points < bracket.points
+            )
+            debates.append(Debate(team_ids=team_ids, pulled_up=pulled_up))
+    return sorted(debates, key=lowest_team_id)
 
 
 @final
@@ -149,7 +234,7 @@ class Standing:
 
 def rank_teams(
     team_ids: Collection[int],
-    debates: Collection[Debate],
+    debates: Collection[DecidedDebate],
 ) -> list[Standing]:
     """Rank teams from best to worst, with teams that are level sharing a rank."""
     results: dict[int, list[Result]] = {team_id: [] for team_id in team_ids}

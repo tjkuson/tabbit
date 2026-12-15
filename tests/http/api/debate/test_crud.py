@@ -6,27 +6,30 @@ from tabbit.testing import http_client
 
 
 def _draw_two_rounds(client: TestClient) -> None:
-    """Draw rounds 1 and 2 of a tournament that has eight teams."""
-    client.post(
-        "/api/v1/tournaments/create",
-        json={"name": "Manchester IV", "slug": "manchesteriv"},
-    )
-    for number in range(8):
-        client.post(
-            "/api/v1/team/create",
-            json={"name": f"Team {number}", "tournament_id": 1},
-        )
-    for sequence in (1, 2):
+    """Draw round 1 of two tournaments, each with eight teams.
+
+    The rounds have IDs 1 and 2.
+    """
+    for tournament_id, (name, slug) in enumerate(
+        [("Manchester IV", "manchesteriv"), ("Zagreb Open", "zagrebopen")],
+        start=1,
+    ):
+        client.post("/api/v1/tournaments/create", json={"name": name, "slug": slug})
+        for number in range(8):
+            client.post(
+                "/api/v1/team/create",
+                json={"name": f"Team {number}", "tournament_id": tournament_id},
+            )
         client.post(
             "/api/v1/round/create",
             json={
-                "name": f"Round {sequence}",
-                "sequence": sequence,
+                "name": "Round 1",
+                "sequence": 1,
                 "status": "draft",
-                "tournament_id": 1,
+                "tournament_id": tournament_id,
             },
         )
-        client.post(f"/api/v1/round/{sequence}/draw")
+        client.post(f"/api/v1/round/{tournament_id}/draw")
 
 
 def test_get_debate() -> None:

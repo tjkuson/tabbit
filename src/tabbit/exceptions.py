@@ -36,3 +36,11 @@ class TabbitDebateError(TabbitError):
 
 class TabbitBallotError(TabbitError, ValueError):
     pass
+
+
+class TabbitRoundUnfinishedError(TabbitError):
+    pass
+
+
+class TabbitLaterRoundDrawnError(TabbitError):
+    pass

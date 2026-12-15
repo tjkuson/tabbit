@@ -11,8 +11,10 @@ from tabbit.database.operations import draw
 from tabbit.database.operations import round as crud
 from tabbit.database.schemas import round as db_schemas
 from tabbit.database.session import SessionDep
+from tabbit.exceptions import TabbitLaterRoundDrawnError
 from tabbit.exceptions import TabbitRoundDrawnError
 from tabbit.exceptions import TabbitRoundHasBallotsError
+from tabbit.exceptions import TabbitRoundUnfinishedError
 from tabbit.exceptions import TabbitTeamCountError
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
@@ -36,8 +38,8 @@ rounds_router: Final = APIRouter(
 @rounds_router.post(
     "/create",
     responses=conflict_response(
-        "A round with this sequence already exists in this tournament, "
-        "or the tournament does not exist"
+        "A round with this sequence already exists in this tournament, a later "
+        "round has debates, or the tournament does not exist"
     ),
 )
 async def create_round(
@@ -46,7 +48,13 @@ async def create_round(
 ) -> RoundID:
     """Create a round."""
     db_round = db_schemas.RoundCreate(**round_.model_dump())
-    round_id = await crud.create_round(session, db_round)
+    try:
+        round_id = await crud.create_round(session, db_round)
+    except TabbitLaterRoundDrawnError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "A later round already has debates.",
+        ) from exc
     logger.info("Created round.", extra={"round_id": round_id})
     return RoundID(id=round_id)
 
@@ -91,17 +99,31 @@ async def delete_round(
 @rounds_router.patch(
     "/{round_id}",
     responses=not_found_response("round")
-    | conflict_response("Round with this sequence already exists"),
+    | conflict_response(
+        "Round with this sequence already exists, or the round would move and it "
+        "or a later round has debates"
+    ),
 )
 async def patch_round(
     round_id: PositiveInt64,
     round_patch: RoundPatch,
     session: SessionDep,
 ) -> Round:
-    """Patch an existing round."""
+    """Patch an existing round. A round keeps its place once it is drawn."""
     patch_data = round_patch.model_dump()
     db_patch = db_schemas.RoundPatch(**patch_data)
-    db_round = await crud.patch_round(session, round_id, db_patch)
+    try:
+        db_round = await crud.patch_round(session, round_id, db_patch)
+    except TabbitRoundDrawnError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "The round already has debates.",
+        ) from exc
+    except TabbitLaterRoundDrawnError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "A later round already has debates.",
+        ) from exc
     if db_round is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
 
@@ -129,21 +151,26 @@ async def list_rounds(
     status_code=http.HTTPStatus.CREATED,
     responses=not_found_response("round")
     | conflict_response(
-        "The round already has debates, or the number of teams is not a multiple "
-        "of four, or is zero"
+        "The round already has debates, an earlier round is unfinished, or the "
+        "number of teams is not a multiple of four, or is zero"
     ),
 )
 async def create_draw(
     round_id: PositiveInt64,
     session: SessionDep,
 ) -> list[Debate]:
-    """Draw every team in the tournament into debates at random."""
+    """Draw every team in the tournament into debates, using earlier results."""
     try:
-        db_debates = await draw.create_random_draw(session, round_id)
+        db_debates = await draw.create_draw(session, round_id)
     except TabbitRoundDrawnError as exc:
         raise HTTPException(
             http.HTTPStatus.CONFLICT,
             "The round already has debates.",
+        ) from exc
+    except TabbitRoundUnfinishedError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "Every earlier round needs a draw and all of its ballots.",
         ) from exc
     except TabbitTeamCountError as exc:
         raise HTTPException(
@@ -153,7 +180,7 @@ async def create_draw(
     if db_debates is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
 
-    logger.info("Drew round at random.", extra={"round_id": round_id})
+    logger.info("Drew round.", extra={"round_id": round_id})
     return [Debate.model_validate(db_debate) for db_debate in db_debates]
 
 
