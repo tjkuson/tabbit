@@ -1,10 +1,12 @@
 """Motion database schemas."""
 
 from dataclasses import dataclass
+from typing import final
 
 from tabbit.sentinel import Unset
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class MotionCreate:
     """Schema for creating a motion."""
@@ -14,6 +16,7 @@ class MotionCreate:
     infoslide: str | None = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Motion:
     """Schema for a motion with ID."""
@@ -24,6 +27,7 @@ class Motion:
     infoslide: str | None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class MotionPatch:
     """Schema for partially updating a motion."""
@@ -32,6 +36,7 @@ class MotionPatch:
     infoslide: str | Unset | None = Unset
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class ListMotionsQuery:
     """Schema for listing motions with filters."""

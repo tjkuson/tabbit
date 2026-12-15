@@ -23,6 +23,7 @@ def _setup_data(client: TestClient) -> tuple[int, int, int]:
         json={
             "name": TOURNAMENT_NAME,
             "abbreviation": TOURNAMENT_ABBREVIATION,
+            "slug": "eudc2025",
         },
     )
     tournament_id = response.json()["id"]
@@ -58,6 +59,7 @@ def test_api_motion_create() -> None:
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
+                "slug": "eudc2025",
             },
         )
         tournament_id = response.json()["id"]
@@ -89,6 +91,7 @@ def test_api_motion_create_without_infoslide() -> None:
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
+                "slug": "eudc2025",
             },
         )
         tournament_id = response.json()["id"]
@@ -242,6 +245,7 @@ def test_api_motion_list_round_filter() -> None:
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
+                "slug": "eudc2025",
             },
         )
         tournament_id = response.json()["id"]
@@ -313,6 +317,7 @@ def test_api_motion_list_offset() -> None:
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
+                "slug": "eudc2025",
             },
         )
         tournament_id = response.json()["id"]
@@ -364,6 +369,7 @@ def test_motion_list_limit(
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
+                "slug": "eudc2025",
             },
         )
         tournament_id = response.json()["id"]
@@ -424,6 +430,7 @@ def test_motion_list_text_filter(
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
+                "slug": "eudc2025",
             },
         )
         tournament_id = response.json()["id"]

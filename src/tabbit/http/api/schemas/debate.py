@@ -1,51 +1,43 @@
-from pydantic import MISSING
+from collections.abc import Mapping
+from typing import final
+
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
 
-
-class DebateBase(BaseModel):
-    """Shared debate properties."""
-
-    round_id: int = Field(
-        description="The round ID.",
-        examples=[42],
-    )
+from tabbit.debating.british_parliamentary import DebatePosition
+from tabbit.http.api.schemas.fields import Page
+from tabbit.http.api.schemas.fields import PositiveInt64
 
 
-class DebateID(BaseModel):
+@final
+class Debate(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int = Field(
         description="The debate ID.",
         examples=[42],
     )
-
-
-class DebateCreate(DebateBase):
-    pass
-
-
-class Debate(DebateBase, DebateID):
-    model_config = ConfigDict(from_attributes=True)
-
-
-class DebatePatch(BaseModel):
-    round_id: int | MISSING = Field(
-        default=MISSING,
-        description="The updated round ID; not updated if unset.",
+    round_id: PositiveInt64 = Field(
+        description="The round ID.",
         examples=[42],
     )
+    team_ids: Mapping[DebatePosition, int] = Field(
+        description="The ID of the team in each position.",
+        examples=[
+            {
+                DebatePosition.OPENING_GOVERNMENT: 1,
+                DebatePosition.OPENING_OPPOSITION: 2,
+                DebatePosition.CLOSING_GOVERNMENT: 3,
+                DebatePosition.CLOSING_OPPOSITION: 4,
+            },
+        ],
+    )
 
 
-class ListDebatesQuery(BaseModel):
-    offset: int = Field(
-        default=0,
-        description="The number of records by which to offset.",
-    )
-    limit: int = Field(
-        default=100,
-        description="The maximum number of records to return.",
-    )
-    round_id: int | None = Field(
+@final
+class ListDebatesQuery(Page):
+    round_id: PositiveInt64 | None = Field(
         default=None,
         description="Optional round ID filter to search for debates.",
     )

@@ -1,8 +1,10 @@
 """Speaker database schemas."""
 
 from dataclasses import dataclass
+from typing import final
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class SpeakerCreate:
     """Schema for creating a speaker."""
@@ -11,6 +13,7 @@ class SpeakerCreate:
     name: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Speaker:
     """Schema for a speaker with ID."""
@@ -20,6 +23,7 @@ class Speaker:
     name: str
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class ListSpeakersQuery:
     """Schema for listing speakers with filters."""

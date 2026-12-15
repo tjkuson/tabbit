@@ -15,6 +15,7 @@ from tabbit.database.session import SessionDep
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
+from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.judge import Judge
 from tabbit.http.api.schemas.judge import JudgeCreate
 from tabbit.http.api.schemas.judge import JudgeID
@@ -50,7 +51,7 @@ async def create_judge(
     responses=not_found_response("judge"),
 )
 async def get_judge(
-    judge_id: int,
+    judge_id: PositiveInt64,
     session: SessionDep,
 ) -> Judge:
     """Get a judge using its ID."""
@@ -68,7 +69,7 @@ async def get_judge(
     responses=not_found_response("judge"),
 )
 async def delete_judge(
-    judge_id: int,
+    judge_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
     """Delete an existing judge."""
@@ -84,7 +85,7 @@ async def delete_judge(
     responses=not_found_response("judge"),
 )
 async def patch_judge(
-    judge_id: int,
+    judge_id: PositiveInt64,
     judge_patch: JudgePatch,
     session: SessionDep,
 ) -> Judge:

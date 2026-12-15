@@ -17,7 +17,6 @@ classifiers = [
 dependencies = [
     "aiosqlite~=0.22.1",
     "fastapi~=0.168.0",
-    "httpx2~=2.18",
     "jinja2~=3.1",
     "platformdirs~=4.0",
     "pydantic~=2.14",
@@ -38,6 +37,7 @@ build-backend = "hatchling.build"
 [dependency-groups]
 dev = [
     "coverage~=7.18",
+    "httpx2~=2.18",
     "psutil~=7.2",
     "pytest~=9.2",
     "pytest-asyncio~=1.5",

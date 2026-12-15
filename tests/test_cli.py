@@ -36,7 +36,10 @@ def test_tournament_survives_restart(tmp_path: Path) -> None:
     """Tournaments are still there the next time that Tabbit is launched."""
     data_dir = tmp_path / "new" / "directory"
     with _launch(data_dir, "--no-browser") as url:
-        httpx2.post(f"{url}/api/v1/tournaments/create", json={"name": "Oxford IV"})
+        httpx2.post(
+            f"{url}/api/v1/tournaments/create",
+            json={"name": "Oxford IV", "slug": "oxfordiv"},
+        )
     with _launch(data_dir, "--no-browser") as url:
         response = httpx2.get(url)
     assert "Oxford IV" in response.text

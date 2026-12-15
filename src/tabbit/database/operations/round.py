@@ -1,3 +1,4 @@
+from sqlalchemy import delete
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -6,6 +7,7 @@ from tabbit.database.schemas.round import ListRoundsQuery
 from tabbit.database.schemas.round import Round
 from tabbit.database.schemas.round import RoundCreate
 from tabbit.database.schemas.round import RoundPatch
+from tabbit.exceptions import TabbitRoundHasBallotsError
 from tabbit.sentinel import Unset
 
 
@@ -54,21 +56,14 @@ async def get_round(
     if round_model is None:
         return None
     else:
-        return Round(
-            id=round_model.id,
-            tournament_id=round_model.tournament_id,
-            sequence=round_model.sequence,
-            status=round_model.status,
-            name=round_model.name,
-            abbreviation=round_model.abbreviation,
-        )
+        return round_model.to_schema()
 
 
 async def delete_round(
     session: AsyncSession,
     round_id: int,
 ) -> int | None:
-    """Delete a round via its ID.
+    """Delete a round and its draw.
 
     Args:
         session: The database session to use for the operation.
@@ -76,14 +71,28 @@ async def delete_round(
 
     Returns:
         The round ID if deleted, None if the round was not found.
-    """
-    round_model = await session.get(models.Round, round_id)
-    if round_model is None:
-        return None
 
-    await session.delete(round_model)
+    Raises:
+        TabbitRoundHasBallotsError: If any of the round's debates has a ballot.
+    """
+    has_ballots = (
+        select(models.Speech)
+        .join(models.DebateTeam)
+        .where(models.DebateTeam.round_id == round_id)
+        .exists()
+    )
+    # If this were a separate check, a ballot could be saved just after it and then
+    # be deleted too.
+    deleted_id = await session.scalar(
+        delete(models.Round)
+        .where(models.Round.id == round_id, ~has_ballots)
+        .returning(models.Round.id),
+    )
+    if deleted_id is None and await session.get(models.Round, round_id) is not None:
+        raise TabbitRoundHasBallotsError(f"Round {round_id} has ballots.")
+
     await session.commit()
-    return round_id
+    return deleted_id
 
 
 async def patch_round(
@@ -118,14 +127,7 @@ async def patch_round(
         round_model.status = round_patch.status
 
     await session.commit()
-    return Round(
-        id=round_model.id,
-        tournament_id=round_model.tournament_id,
-        sequence=round_model.sequence,
-        status=round_model.status,
-        name=round_model.name,
-        abbreviation=round_model.abbreviation,
-    )
+    return round_model.to_schema()
 
 
 async def list_rounds(
@@ -143,11 +145,14 @@ async def list_rounds(
     """
     query = (
         select(models.Round)
+        .order_by(models.Round.tournament_id, models.Round.sequence)
         .offset(list_rounds_query.offset)
         .limit(list_rounds_query.limit)
     )
     if list_rounds_query.name is not None:
-        query = query.filter(models.Round.name.ilike(f"%{list_rounds_query.name}%"))
+        query = query.filter(
+            models.Round.name.icontains(list_rounds_query.name, autoescape=True)
+        )
     if list_rounds_query.tournament_id is not None:
         query = query.filter(
             models.Round.tournament_id == list_rounds_query.tournament_id
@@ -157,14 +162,4 @@ async def list_rounds(
 
     result = await session.execute(query)
     rounds = result.scalars().all()
-    return [
-        Round(
-            id=round_model.id,
-            tournament_id=round_model.tournament_id,
-            sequence=round_model.sequence,
-            status=round_model.status,
-            name=round_model.name,
-            abbreviation=round_model.abbreviation,
-        )
-        for round_model in rounds
-    ]
+    return [round_model.to_schema() for round_model in rounds]

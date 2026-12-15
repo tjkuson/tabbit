@@ -49,12 +49,7 @@ async def get_motion(
     if motion is None:
         return None
     else:
-        return Motion(
-            id=motion.id,
-            round_id=motion.round_id,
-            text=motion.text,
-            infoslide=motion.infoslide,
-        )
+        return motion.to_schema()
 
 
 async def delete_motion(
@@ -104,12 +99,7 @@ async def patch_motion(
         motion.infoslide = motion_patch.infoslide
 
     await session.commit()
-    return Motion(
-        id=motion.id,
-        round_id=motion.round_id,
-        text=motion.text,
-        infoslide=motion.infoslide,
-    )
+    return motion.to_schema()
 
 
 async def list_motions(
@@ -127,22 +117,17 @@ async def list_motions(
     """
     query = (
         select(models.Motion)
+        .order_by(models.Motion.id)
         .offset(list_motions_query.offset)
         .limit(list_motions_query.limit)
     )
     if list_motions_query.text is not None:
-        query = query.filter(models.Motion.text.ilike(f"%{list_motions_query.text}%"))
+        query = query.filter(
+            models.Motion.text.icontains(list_motions_query.text, autoescape=True)
+        )
     if list_motions_query.round_id is not None:
         query = query.filter(models.Motion.round_id == list_motions_query.round_id)
 
     result = await session.execute(query)
     motions = result.scalars().all()
-    return [
-        Motion(
-            id=motion.id,
-            round_id=motion.round_id,
-            text=motion.text,
-            infoslide=motion.infoslide,
-        )
-        for motion in motions
-    ]
+    return [motion.to_schema() for motion in motions]

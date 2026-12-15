@@ -47,11 +47,7 @@ async def get_judge(
     if judge_model is None:
         return None
     else:
-        return Judge(
-            id=judge_model.id,
-            tournament_id=judge_model.tournament_id,
-            name=judge_model.name,
-        )
+        return judge_model.to_schema()
 
 
 async def delete_judge(
@@ -98,11 +94,7 @@ async def patch_judge(
     if name is not Unset:
         judge_model.name = name
     await session.commit()
-    return Judge(
-        id=judge_model.id,
-        tournament_id=judge_model.tournament_id,
-        name=judge_model.name,
-    )
+    return judge_model.to_schema()
 
 
 async def list_judges(
@@ -120,11 +112,14 @@ async def list_judges(
     """
     query = (
         select(models.Judge)
+        .order_by(models.Judge.id)
         .offset(list_judges_query.offset)
         .limit(list_judges_query.limit)
     )
     if list_judges_query.name is not None:
-        query = query.filter(models.Judge.name.ilike(f"%{list_judges_query.name}%"))
+        query = query.filter(
+            models.Judge.name.icontains(list_judges_query.name, autoescape=True)
+        )
     if list_judges_query.tournament_id is not None:
         query = query.filter(
             models.Judge.tournament_id == list_judges_query.tournament_id
@@ -132,11 +127,4 @@ async def list_judges(
 
     result = await session.execute(query)
     judges = result.scalars().all()
-    return [
-        Judge(
-            id=judge.id,
-            tournament_id=judge.tournament_id,
-            name=judge.name,
-        )
-        for judge in judges
-    ]
+    return [judge.to_schema() for judge in judges]

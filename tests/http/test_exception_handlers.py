@@ -64,7 +64,7 @@ def test_conflict_is_not_logged_as_warning(
 
     Reusing a name is an everyday mistake, not a problem with Tabbit.
     """
-    tournament = {"name": "Test Tournament", "abbreviation": "TT"}
+    tournament = {"name": "Manchester IV", "slug": "manchesteriv"}
     with http_client() as client:
         client.post("/api/v1/tournaments/create", json=tournament)
         response = client.post("/api/v1/tournaments/create", json=tournament)

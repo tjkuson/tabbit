@@ -1,22 +1,29 @@
+from typing import final
+
 from pydantic import MISSING
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
 
+from tabbit.http.api.schemas.fields import NonBlankStr
+from tabbit.http.api.schemas.fields import Page
+from tabbit.http.api.schemas.fields import PositiveInt64
+from tabbit.http.api.schemas.fields import StrictPositiveInt64
+
 
 class TeamBase(BaseModel):
-    """Shared tournament properties."""
+    """Shared team properties."""
 
-    name: str = Field(
+    name: NonBlankStr = Field(
         description="The full name of the team.",
         examples=["Edinburgh University Debates Union A"],
     )
-    abbreviation: str | None = Field(
+    abbreviation: NonBlankStr | None = Field(
         default=None,
         description="The abbreviated name of the team.",
         examples=["EUDU A"],
     )
-    tournament_id: int = Field(
+    tournament_id: StrictPositiveInt64 = Field(
         description="The tournament ID.",
         examples=[42],
     )
@@ -29,41 +36,39 @@ class TeamID(BaseModel):
     )
 
 
+@final
 class TeamCreate(TeamBase):
-    pass
+    model_config = ConfigDict(extra="forbid")
 
 
+@final
 class Team(TeamBase, TeamID):
     model_config = ConfigDict(from_attributes=True)
 
 
+@final
 class TeamPatch(BaseModel):
-    name: str | MISSING = Field(
+    model_config = ConfigDict(extra="forbid")
+
+    name: NonBlankStr | MISSING = Field(
         default=MISSING,
         description="The updated full name of the team; not updated if unset.",
         examples=["Edinburgh University Debates Union A"],
     )
-    abbreviation: str | MISSING | None = Field(
+    abbreviation: NonBlankStr | MISSING | None = Field(
         default=MISSING,
         description="The abbreviated name of the team; not updated if unset.",
         examples=["EUDU A"],
     )
 
 
-class ListTeamsQuery(BaseModel):
-    offset: int = Field(
-        default=0,
-        description="The number of records by which to offset.",
-    )
-    limit: int = Field(
-        default=100,
-        description="The maximum number of records to return.",
-    )
+@final
+class ListTeamsQuery(Page):
     name: str | None = Field(
         default=None,
         description="Optional name filter to search for team.",
     )
-    tournament_id: int | None = Field(
+    tournament_id: PositiveInt64 | None = Field(
         default=None,
         description="Optional tournament ID filter to search for a team.",
     )

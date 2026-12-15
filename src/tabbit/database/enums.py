@@ -4,16 +4,15 @@ from typing import final
 
 @final
 class TableName(enum.StrEnum):
-    BALLOT = "ballot"
-    BALLOT_SPEAKER_POINTS = "ballot_speaker_points"
-    BALLOT_TEAM_SCORE = "ballot_team_score"
     DEBATE = "debate"
+    DEBATE_TEAM = "debate_team"
     JUDGE = "judge"
     JUDGE_TAG = "judge_tag"
     MOTION = "motion"
     ROUND = "round"
     SPEAKER = "speaker"
     SPEAKER_TAG = "speaker_tag"
+    SPEECH = "speech"
     TAG = "tag"
     TEAM = "team"
     TOURNAMENT = "tournament"

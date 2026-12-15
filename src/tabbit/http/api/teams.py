@@ -13,6 +13,7 @@ from tabbit.database.session import SessionDep
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
+from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.team import ListTeamsQuery
 from tabbit.http.api.schemas.team import Team
 from tabbit.http.api.schemas.team import TeamCreate
@@ -50,7 +51,7 @@ async def create_team(
     responses=not_found_response("team"),
 )
 async def get_team(
-    team_id: int,
+    team_id: PositiveInt64,
     session: SessionDep,
 ) -> Team:
     """Get a team using its ID."""
@@ -65,10 +66,10 @@ async def get_team(
 @teams_router.delete(
     "/{team_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("team"),
+    responses=not_found_response("team") | conflict_response("The team is in a draw"),
 )
 async def delete_team(
-    team_id: int,
+    team_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
     """Delete an existing team."""
@@ -85,7 +86,7 @@ async def delete_team(
     | conflict_response("A team with this name already exists in this tournament"),
 )
 async def patch_team(
-    team_id: int,
+    team_id: PositiveInt64,
     team_patch: TeamPatch,
     session: SessionDep,
 ) -> Team:

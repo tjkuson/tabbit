@@ -1,10 +1,12 @@
 """Team database schemas."""
 
 from dataclasses import dataclass
+from typing import final
 
 from tabbit.sentinel import Unset
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class TeamCreate:
     """Schema for creating a team."""
@@ -14,6 +16,7 @@ class TeamCreate:
     abbreviation: str | None = None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class Team:
     """Schema for a team with ID."""
@@ -24,6 +27,7 @@ class Team:
     abbreviation: str | None
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class TeamPatch:
     """Schema for partially updating a team."""
@@ -32,6 +36,7 @@ class TeamPatch:
     abbreviation: str | Unset | None = Unset
 
 
+@final
 @dataclass(frozen=True, slots=True)
 class ListTeamsQuery:
     """Schema for listing teams with filters."""

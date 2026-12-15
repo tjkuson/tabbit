@@ -52,12 +52,7 @@ async def get_team(
     if team_model is None:
         return None
     else:
-        return Team(
-            id=team_model.id,
-            tournament_id=team_model.tournament_id,
-            name=team_model.name,
-            abbreviation=team_model.abbreviation,
-        )
+        return team_model.to_schema()
 
 
 async def delete_team(
@@ -110,12 +105,7 @@ async def patch_team(
         team_model.abbreviation = team_patch.abbreviation
 
     await session.commit()
-    return Team(
-        id=team_model.id,
-        tournament_id=team_model.tournament_id,
-        name=team_model.name,
-        abbreviation=team_model.abbreviation,
-    )
+    return team_model.to_schema()
 
 
 async def list_teams(
@@ -133,11 +123,14 @@ async def list_teams(
     """
     query = (
         select(models.Team)
+        .order_by(models.Team.id)
         .offset(list_teams_query.offset)
         .limit(list_teams_query.limit)
     )
     if list_teams_query.name is not None:
-        query = query.filter(models.Team.name.ilike(f"%{list_teams_query.name}%"))
+        query = query.filter(
+            models.Team.name.icontains(list_teams_query.name, autoescape=True)
+        )
     if list_teams_query.tournament_id is not None:
         query = query.filter(
             models.Team.tournament_id == list_teams_query.tournament_id
@@ -145,12 +138,4 @@ async def list_teams(
 
     result = await session.execute(query)
     teams = result.scalars().all()
-    return [
-        Team(
-            id=team.id,
-            tournament_id=team.tournament_id,
-            name=team.name,
-            abbreviation=team.abbreviation,
-        )
-        for team in teams
-    ]
+    return [team.to_schema() for team in teams]

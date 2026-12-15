@@ -1,319 +1,67 @@
 import http
-from typing import Final
 
-import pytest
 from fastapi.testclient import TestClient
 
 from tabbit.testing import http_client
 
-TOURNAMENT_NAME: Final = "World Universities Debating Championships 2026"
-TOURNAMENT_ABBREVIATION: Final = "WUDC 2026"
-ROUND_NAME: Final = "Round 1"
-ROUND_ABBREVIATION: Final = "R1"
-ROUND_SEQUENCE: Final = 1
-ROUND_STATUS: Final = "draft"
 
-
-def _setup_data(client: TestClient) -> tuple[int, int, int]:
-    response = client.post(
+def _draw_two_rounds(client: TestClient) -> None:
+    """Draw rounds 1 and 2 of a tournament that has eight teams."""
+    client.post(
         "/api/v1/tournaments/create",
-        json={
-            "name": TOURNAMENT_NAME,
-            "abbreviation": TOURNAMENT_ABBREVIATION,
-        },
+        json={"name": "Manchester IV", "slug": "manchesteriv"},
     )
-    tournament_id = response.json()["id"]
-    assert isinstance(tournament_id, int)
-    response = client.post(
-        "/api/v1/round/create",
-        json={
-            "name": ROUND_NAME,
-            "abbreviation": ROUND_ABBREVIATION,
-            "tournament_id": tournament_id,
-            "sequence": ROUND_SEQUENCE,
-            "status": ROUND_STATUS,
-        },
-    )
-    round_id = response.json()["id"]
-    assert isinstance(round_id, int)
-    response = client.post(
-        "/api/v1/debate/create",
-        json={
-            "round_id": round_id,
-        },
-    )
-    debate_id = response.json()["id"]
-    assert isinstance(debate_id, int)
-    return tournament_id, round_id, debate_id
-
-
-def test_api_debate_create() -> None:
-    with http_client() as client:
-        response = client.post(
-            "/api/v1/tournaments/create",
-            json={
-                "name": TOURNAMENT_NAME,
-                "abbreviation": TOURNAMENT_ABBREVIATION,
-            },
-        )
-        tournament_id = response.json()["id"]
-        response = client.post(
-            "/api/v1/round/create",
-            json={
-                "name": ROUND_NAME,
-                "abbreviation": ROUND_ABBREVIATION,
-                "tournament_id": tournament_id,
-                "sequence": ROUND_SEQUENCE,
-                "status": ROUND_STATUS,
-            },
-        )
-        round_id = response.json()["id"]
-        response = client.post(
-            "/api/v1/debate/create",
-            json={
-                "round_id": round_id,
-            },
-        )
-    assert response.status_code == http.HTTPStatus.OK
-
-
-def test_api_debate_read() -> None:
-    with http_client() as client:
-        _tournament_id, round_id, debate_id = _setup_data(client)
-        response = client.get(f"/api/v1/debate/{debate_id}")
-    assert response.status_code == http.HTTPStatus.OK
-    assert response.json() == {
-        "id": debate_id,
-        "round_id": round_id,
-    }
-
-
-def test_api_debate_update() -> None:
-    with http_client() as client:
-        tournament_id, _round_id, debate_id = _setup_data(client)
-        # Create a second round
-        response = client.post(
-            "/api/v1/round/create",
-            json={
-                "name": "Round 2",
-                "abbreviation": "R2",
-                "tournament_id": tournament_id,
-                "sequence": 2,
-                "status": ROUND_STATUS,
-            },
-        )
-        second_round_id = response.json()["id"]
-        response = client.patch(
-            f"/api/v1/debate/{debate_id}",
-            json={"round_id": second_round_id},
-        )
-        assert response.status_code == http.HTTPStatus.OK
-        assert response.json() == {
-            "id": debate_id,
-            "round_id": second_round_id,
-        }
-
-        # Check the update persists.
-        response = client.get(f"/api/v1/debate/{debate_id}")
-    assert response.status_code == http.HTTPStatus.OK
-    assert response.json() == {
-        "id": debate_id,
-        "round_id": second_round_id,
-    }
-
-
-def test_api_debate_delete() -> None:
-    with http_client() as client:
-        _tournament_id, _round_id, debate_id = _setup_data(client)
-        response = client.delete(f"/api/v1/debate/{debate_id}")
-        assert response.status_code == http.HTTPStatus.NO_CONTENT
-
-        # Check the deleted debate cannot be found.
-        response = client.get(f"/api/v1/debate/{debate_id}")
-    assert response.status_code == http.HTTPStatus.NOT_FOUND
-
-
-def test_api_debate_list_empty() -> None:
-    with http_client() as client:
-        response = client.get("/api/v1/debate/")
-    assert response.status_code == http.HTTPStatus.OK
-    assert response.json() == []
-
-
-def test_api_debate_list() -> None:
-    with http_client() as client:
-        _tournament_id, round_id, debate_id = _setup_data(client)
-        response = client.get("/api/v1/debate/")
-    assert response.json() == [
-        {
-            "id": debate_id,
-            "round_id": round_id,
-        }
-    ]
-
-
-def test_api_debate_list_offset() -> None:
-    with http_client() as client:
-        response = client.post(
-            "/api/v1/tournaments/create",
-            json={"name": TOURNAMENT_NAME, "abbreviation": TOURNAMENT_ABBREVIATION},
-        )
-        tournament_id = response.json()["id"]
-        response = client.post(
-            "/api/v1/round/create",
-            json={
-                "name": "First Round",
-                "tournament_id": tournament_id,
-                "sequence": 1,
-                "status": "draft",
-            },
-        )
-        round_id = response.json()["id"]
+    for number in range(8):
         client.post(
-            "/api/v1/debate/create",
-            json={
-                "round_id": round_id,
-            },
+            "/api/v1/team/create",
+            json={"name": f"Team {number}", "tournament_id": 1},
         )
-        response = client.post(
-            "/api/v1/debate/create",
-            json={
-                "round_id": round_id,
-            },
-        )
-        last_id = response.json()["id"]
-        response = client.get("/api/v1/debate/", params={"offset": 1})
-    assert response.json() == [
-        {
-            "id": last_id,
-            "round_id": round_id,
-        }
-    ]
-
-
-@pytest.mark.parametrize(
-    ("insert_n", "limit", "expect_n"),
-    [
-        (0, 0, 0),
-        (0, 1, 0),
-        (1, 0, 0),
-        (1, 2, 1),
-        (2, 1, 1),
-        (1, 1, 1),
-    ],
-)
-def test_debate_list_limit(
-    insert_n: int,
-    limit: int,
-    expect_n: int,
-) -> None:
-    with http_client() as client:
-        response = client.post(
-            "/api/v1/tournaments/create",
-            json={"name": TOURNAMENT_NAME, "abbreviation": TOURNAMENT_ABBREVIATION},
-        )
-        tournament_id = response.json()["id"]
-        response = client.post(
+    for sequence in (1, 2):
+        client.post(
             "/api/v1/round/create",
             json={
-                "name": ROUND_NAME,
-                "tournament_id": tournament_id,
-                "sequence": 1,
+                "name": f"Round {sequence}",
+                "sequence": sequence,
                 "status": "draft",
+                "tournament_id": 1,
             },
         )
-        round_id = response.json()["id"]
-        for _ in range(insert_n):
-            client.post(
-                "/api/v1/debate/create",
-                json={
-                    "round_id": round_id,
-                },
-            )
-        response = client.get("/api/v1/debate/", params={"limit": limit})
-    assert len(response.json()) == expect_n
+        client.post(f"/api/v1/round/{sequence}/draw")
 
 
-def test_api_debate_patch_empty() -> None:
-    """Test patching a debate with no fields (should not change anything)."""
+def test_get_debate() -> None:
+    """Getting a debate returns the same data as listing it."""
     with http_client() as client:
-        _tournament_id, round_id, debate_id = _setup_data(client)
-        response = client.patch(
-            f"/api/v1/debate/{debate_id}",
-            json={},
-        )
+        _draw_two_rounds(client)
+        debates = client.get("/api/v1/debate/").json()
+        response = client.get("/api/v1/debate/2")
+
     assert response.status_code == http.HTTPStatus.OK
-    assert response.json() == {
-        "id": debate_id,
-        "round_id": round_id,
-    }
+    assert response.json() == debates[1]
 
 
-def test_debate_list_round_filter() -> None:
-    with http_client() as client:
-        # Create two rounds with debates
-        response = client.post(
-            "/api/v1/tournaments/create",
-            json={"name": TOURNAMENT_NAME, "abbreviation": TOURNAMENT_ABBREVIATION},
-        )
-        tournament_id = response.json()["id"]
-
-        response = client.post(
-            "/api/v1/round/create",
-            json={
-                "name": "Round 1",
-                "tournament_id": tournament_id,
-                "sequence": 1,
-                "status": "draft",
-            },
-        )
-        round1_id = response.json()["id"]
-        response = client.post(
-            "/api/v1/debate/create",
-            json={"round_id": round1_id},
-        )
-        debate1_id = response.json()["id"]
-
-        response = client.post(
-            "/api/v1/round/create",
-            json={
-                "name": "Round 2",
-                "tournament_id": tournament_id,
-                "sequence": 2,
-                "status": "draft",
-            },
-        )
-        round2_id = response.json()["id"]
-        response = client.post(
-            "/api/v1/debate/create",
-            json={"round_id": round2_id},
-        )
-        debate2_id = response.json()["id"]
-
-        # Filter by round 1
-        response = client.get("/api/v1/debate/", params={"round_id": round1_id})
-        assert len(response.json()) == 1
-        assert response.json()[0]["id"] == debate1_id
-
-        # Filter by round 2
-        response = client.get("/api/v1/debate/", params={"round_id": round2_id})
-    assert len(response.json()) == 1
-    assert response.json()[0]["id"] == debate2_id
-
-
-def test_api_debate_get_missing() -> None:
+def test_missing_debate_is_not_found() -> None:
+    """Getting a debate that does not exist returns 404."""
     with http_client() as client:
         response = client.get("/api/v1/debate/1")
+
     assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.json() == {"detail": "Debate not found."}
 
 
-def test_api_debate_delete_missing() -> None:
+def test_list_debates_by_page() -> None:
+    """The limit and offset choose which debates are listed."""
     with http_client() as client:
-        response = client.delete("/api/v1/debate/1")
-    assert response.status_code == http.HTTPStatus.NOT_FOUND
+        _draw_two_rounds(client)
+        response = client.get("/api/v1/debate/", params={"limit": 2, "offset": 1})
+
+    assert [debate["id"] for debate in response.json()] == [2, 3]
 
 
-def test_api_debate_patch_missing() -> None:
+def test_list_debates_in_a_round() -> None:
+    """Filtering by round leaves out the debates in other rounds."""
     with http_client() as client:
-        response = client.patch("/api/v1/debate/1", json={"round_id": 1})
-    assert response.status_code == http.HTTPStatus.NOT_FOUND
+        _draw_two_rounds(client)
+        response = client.get("/api/v1/debate/", params={"round_id": 2})
+
+    assert [debate["id"] for debate in response.json()] == [3, 4]

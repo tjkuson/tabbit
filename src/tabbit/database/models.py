@@ -4,14 +4,17 @@
 
 """Database models.
 
-This model contains the SQLAlchemy ORM models that represent the
+This module contains the SQLAlchemy ORM models that represent the
 database schema of Tabbit. Each model corresponds to a database table
 and defines its columns, relationships, and behaviour.
 """
 
 from typing import final
 
+from sqlalchemy import CheckConstraint
+from sqlalchemy import Enum
 from sqlalchemy import ForeignKey
+from sqlalchemy import ForeignKeyConstraint
 from sqlalchemy import UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.orm import Mapped
@@ -20,6 +23,16 @@ from sqlalchemy.orm import relationship
 
 from tabbit.database.enums import RoundStatus
 from tabbit.database.enums import TableName
+from tabbit.database.schemas.debate import Debate as DebateSchema
+from tabbit.database.schemas.judge import Judge as JudgeSchema
+from tabbit.database.schemas.motion import Motion as MotionSchema
+from tabbit.database.schemas.round import Round as RoundSchema
+from tabbit.database.schemas.speaker import Speaker as SpeakerSchema
+from tabbit.database.schemas.tag import Tag as TagSchema
+from tabbit.database.schemas.team import Team as TeamSchema
+from tabbit.database.schemas.tournament import Tournament as TournamentSchema
+from tabbit.debating import british_parliamentary
+from tabbit.debating.british_parliamentary import DebatePosition
 
 
 class Base(DeclarativeBase):
@@ -29,29 +42,27 @@ class Base(DeclarativeBase):
 @final
 class Tournament(Base):
     __tablename__ = TableName.TOURNAMENT
-    __table_args__ = (UniqueConstraint("slug", name="uq_tournament_slug"),)
+    __table_args__ = (
+        UniqueConstraint("slug", name="uq_tournament_slug"),
+        CheckConstraint(
+            "slug <> '' AND slug NOT GLOB '*[^a-z0-9]*'",
+            name="ck_tournament_slug",
+        ),
+        {"sqlite_autoincrement": True},
+    )
 
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str]
     abbreviation: Mapped[str | None]
     slug: Mapped[str]
 
-    judges: Mapped[list[Judge]] = relationship(
-        back_populates="tournament",
-        cascade="all, delete-orphan",
-    )
-    teams: Mapped[list[Team]] = relationship(
-        back_populates="tournament",
-        cascade="all, delete-orphan",
-    )
-    rounds: Mapped[list[Round]] = relationship(
-        back_populates="tournament",
-        cascade="all, delete-orphan",
-    )
-    tags: Mapped[list[Tag]] = relationship(
-        back_populates="tournament",
-        cascade="all, delete-orphan",
-    )
+    def to_schema(self) -> TournamentSchema:
+        return TournamentSchema(
+            id=self.id,
+            name=self.name,
+            abbreviation=self.abbreviation,
+            slug=self.slug,
+        )
 
 
 @final
@@ -59,56 +70,68 @@ class Team(Base):
     __tablename__ = TableName.TEAM
     __table_args__ = (
         UniqueConstraint("tournament_id", "name", name="uq_team_tournament_name"),
+        UniqueConstraint("tournament_id", "id", name="uq_team_tournament_id"),
+        {"sqlite_autoincrement": True},
     )
 
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    tournament_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.TOURNAMENT}.id"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tournament_id: Mapped[int] = mapped_column(
+        ForeignKey(f"{TableName.TOURNAMENT}.id", ondelete="CASCADE"),
+    )
     name: Mapped[str]
     abbreviation: Mapped[str | None]
 
-    tournament: Mapped[Tournament] = relationship(back_populates="teams")
-    speakers: Mapped[list[Speaker]] = relationship(
-        back_populates="team",
-        cascade="all, delete-orphan",
-    )
+    def to_schema(self) -> TeamSchema:
+        return TeamSchema(
+            id=self.id,
+            tournament_id=self.tournament_id,
+            name=self.name,
+            abbreviation=self.abbreviation,
+        )
 
 
 @final
 class Speaker(Base):
     __tablename__ = TableName.SPEAKER
+    __table_args__ = (
+        UniqueConstraint("team_id", "id", name="uq_speaker_team_id"),
+        {"sqlite_autoincrement": True},
+    )
 
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    team_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.TEAM}.id"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    team_id: Mapped[int] = mapped_column(
+        ForeignKey(f"{TableName.TEAM}.id", ondelete="CASCADE"),
+    )
     name: Mapped[str]
 
-    team: Mapped[Team] = relationship(back_populates="speakers")
-    ballot_speaker_points: Mapped[list[BallotSpeakerPoints]] = relationship(
-        back_populates="speaker",
-        cascade="all, delete-orphan",
-    )
-    tags: Mapped[list[Tag]] = relationship(
-        secondary=TableName.SPEAKER_TAG,
-        back_populates="speakers",
-    )
+    def to_schema(self) -> SpeakerSchema:
+        return SpeakerSchema(
+            id=self.id,
+            team_id=self.team_id,
+            name=self.name,
+        )
 
 
 @final
 class Judge(Base):
     __tablename__ = TableName.JUDGE
+    __table_args__ = (
+        UniqueConstraint("tournament_id", "id", name="uq_judge_tournament_id"),
+        {"sqlite_autoincrement": True},
+    )
 
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    tournament_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.TOURNAMENT}.id"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tournament_id: Mapped[int] = mapped_column(
+        ForeignKey(f"{TableName.TOURNAMENT}.id", ondelete="CASCADE"),
+    )
     name: Mapped[str]
 
-    tournament: Mapped[Tournament] = relationship(back_populates="judges")
-    ballots: Mapped[list[Ballot]] = relationship(
-        back_populates="judge",
-        cascade="all, delete-orphan",
-    )
-    tags: Mapped[list[Tag]] = relationship(
-        secondary=TableName.JUDGE_TAG,
-        back_populates="judges",
-    )
+    def to_schema(self) -> JudgeSchema:
+        return JudgeSchema(
+            id=self.id,
+            tournament_id=self.tournament_id,
+            name=self.name,
+        )
 
 
 @final
@@ -120,36 +143,49 @@ class Round(Base):
             "sequence",
             name="uq_round_tournament_sequence",
         ),
+        UniqueConstraint("tournament_id", "id", name="uq_round_tournament_id"),
+        {"sqlite_autoincrement": True},
     )
 
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    tournament_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.TOURNAMENT}.id"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tournament_id: Mapped[int] = mapped_column(
+        ForeignKey(f"{TableName.TOURNAMENT}.id", ondelete="CASCADE"),
+    )
     name: Mapped[str]
     abbreviation: Mapped[str | None]
     sequence: Mapped[int]
     status: Mapped[RoundStatus]
 
-    tournament: Mapped[Tournament] = relationship(back_populates="rounds")
-    debates: Mapped[list[Debate]] = relationship(
-        back_populates="round",
-        cascade="all, delete-orphan",
-    )
-    motions: Mapped[list[Motion]] = relationship(
-        back_populates="round",
-        cascade="all, delete-orphan",
-    )
+    def to_schema(self) -> RoundSchema:
+        return RoundSchema(
+            id=self.id,
+            tournament_id=self.tournament_id,
+            sequence=self.sequence,
+            status=self.status,
+            name=self.name,
+            abbreviation=self.abbreviation,
+        )
 
 
 @final
 class Motion(Base):
     __tablename__ = TableName.MOTION
+    __table_args__ = ({"sqlite_autoincrement": True},)
 
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    round_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.ROUND}.id"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    round_id: Mapped[int] = mapped_column(
+        ForeignKey(f"{TableName.ROUND}.id", ondelete="CASCADE"),
+    )
     text: Mapped[str]
     infoslide: Mapped[str | None]
 
-    round: Mapped[Round] = relationship(back_populates="motions")
+    def to_schema(self) -> MotionSchema:
+        return MotionSchema(
+            id=self.id,
+            round_id=self.round_id,
+            text=self.text,
+            infoslide=self.infoslide,
+        )
 
 
 @final
@@ -157,104 +193,186 @@ class Tag(Base):
     __tablename__ = TableName.TAG
     __table_args__ = (
         UniqueConstraint("tournament_id", "name", name="uq_tag_tournament_name"),
+        UniqueConstraint("tournament_id", "id", name="uq_tag_tournament_id"),
+        {"sqlite_autoincrement": True},
     )
 
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    tournament_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.TOURNAMENT}.id"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tournament_id: Mapped[int] = mapped_column(
+        ForeignKey(f"{TableName.TOURNAMENT}.id", ondelete="CASCADE"),
+    )
     name: Mapped[str]
 
-    tournament: Mapped[Tournament] = relationship(back_populates="tags")
-    speakers: Mapped[list[Speaker]] = relationship(
-        secondary=TableName.SPEAKER_TAG,
-        back_populates="tags",
-    )
-    judges: Mapped[list[Judge]] = relationship(
-        secondary=TableName.JUDGE_TAG,
-        back_populates="tags",
-    )
+    def to_schema(self) -> TagSchema:
+        return TagSchema(
+            id=self.id,
+            tournament_id=self.tournament_id,
+            name=self.name,
+        )
 
 
 @final
 class Debate(Base):
     __tablename__ = TableName.DEBATE
-
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    round_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.ROUND}.id"))
-
-    round: Mapped[Round] = relationship(back_populates="debates")
-    ballots: Mapped[list[Ballot]] = relationship(
-        back_populates="debate",
-        cascade="all, delete-orphan",
-    )
-
-
-@final
-class Ballot(Base):
-    __tablename__ = TableName.BALLOT
-
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    debate_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.DEBATE}.id"))
-    judge_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.JUDGE}.id"))
-    version: Mapped[int] = mapped_column(default=1)
-
-    debate: Mapped[Debate] = relationship(back_populates="ballots")
-    judge: Mapped[Judge] = relationship(back_populates="ballots")
-    ballot_speaker_points: Mapped[list[BallotSpeakerPoints]] = relationship(
-        back_populates="ballot",
-        cascade="all, delete-orphan",
-    )
-    ballot_team_scores: Mapped[list[BallotTeamScore]] = relationship(
-        back_populates="ballot",
-        cascade="all, delete-orphan",
-    )
-
-
-@final
-class BallotSpeakerPoints(Base):
-    __tablename__ = TableName.BALLOT_SPEAKER_POINTS
     __table_args__ = (
-        UniqueConstraint("ballot_id", "speaker_id", name="uq_ballot_speaker"),
+        UniqueConstraint("round_id", "id", name="uq_debate_round_id"),
+        {"sqlite_autoincrement": True},
     )
 
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    ballot_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.BALLOT}.id"))
-    speaker_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.SPEAKER}.id"))
-    speaker_position: Mapped[int]
-    score: Mapped[int]
+    id: Mapped[int] = mapped_column(primary_key=True)
+    round_id: Mapped[int] = mapped_column(
+        ForeignKey(f"{TableName.ROUND}.id", ondelete="CASCADE"),
+    )
 
-    ballot: Mapped[Ballot] = relationship(back_populates="ballot_speaker_points")
-    speaker: Mapped[Speaker] = relationship(back_populates="ballot_speaker_points")
+    teams: Mapped[list[DebateTeam]] = relationship(lazy="joined")
+
+    def to_schema(self) -> DebateSchema:
+        return DebateSchema(
+            id=self.id,
+            round_id=self.round_id,
+            team_ids={team.position: team.team_id for team in self.teams},
+        )
+
+    def to_domain(self) -> british_parliamentary.Debate:
+        speeches = {}
+        for team in self.teams:
+            if team.speeches != []:
+                first, second = team.speeches
+                speeches[team.position] = (first.to_domain(), second.to_domain())
+        ballot = None
+        if speeches != {}:
+            ballot = british_parliamentary.Ballot(speeches=frozendict(speeches))
+        return british_parliamentary.Debate(
+            team_ids=frozendict({team.position: team.team_id for team in self.teams}),
+            ballot=ballot,
+        )
 
 
 @final
-class BallotTeamScore(Base):
-    __tablename__ = TableName.BALLOT_TEAM_SCORE
-    __table_args__ = (UniqueConstraint("ballot_id", "team_id", name="uq_ballot_team"),)
+class DebateTeam(Base):
+    """A team's position in a debate.
 
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    ballot_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.BALLOT}.id"))
-    team_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.TEAM}.id"))
-    score: Mapped[int]
+    The round and tournament can also be found through the debate. They are
+    stored here too so that the database can ensure that the team and debate
+    are in the same tournament, and that the team is in only one debate per
+    round.
+    """
 
-    ballot: Mapped[Ballot] = relationship(back_populates="ballot_team_scores")
-    team: Mapped[Team] = relationship()
+    __tablename__ = TableName.DEBATE_TEAM
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "round_id"],
+            [f"{TableName.ROUND}.tournament_id", f"{TableName.ROUND}.id"],
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "team_id"],
+            [f"{TableName.TEAM}.tournament_id", f"{TableName.TEAM}.id"],
+        ),
+        ForeignKeyConstraint(
+            ["round_id", "debate_id"],
+            [f"{TableName.DEBATE}.round_id", f"{TableName.DEBATE}.id"],
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("debate_id", "position", name="uq_debate_team_position"),
+        UniqueConstraint("debate_id", "team_id", name="uq_debate_team_team_id"),
+    )
+
+    team_id: Mapped[int] = mapped_column(primary_key=True)
+    round_id: Mapped[int] = mapped_column(primary_key=True)
+    tournament_id: Mapped[int]
+    debate_id: Mapped[int]
+    position: Mapped[DebatePosition] = mapped_column(
+        Enum(DebatePosition, create_constraint=True),
+    )
+
+    speeches: Mapped[list[Speech]] = relationship(order_by="Speech.sequence")
+
+
+@final
+class Speech(Base):
+    __tablename__ = TableName.SPEECH
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["debate_id", "team_id"],
+            [f"{TableName.DEBATE_TEAM}.debate_id", f"{TableName.DEBATE_TEAM}.team_id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["team_id", "speaker_id"],
+            [f"{TableName.SPEAKER}.team_id", f"{TableName.SPEAKER}.id"],
+        ),
+    )
+
+    debate_id: Mapped[int] = mapped_column(primary_key=True)
+    team_id: Mapped[int] = mapped_column(primary_key=True)
+    sequence: Mapped[int] = mapped_column(primary_key=True)
+    speaker_id: Mapped[int]
+    points: Mapped[int]
+
+    def to_domain(self) -> british_parliamentary.Speech:
+        return british_parliamentary.Speech(
+            speaker_id=self.speaker_id,
+            points=self.points,
+        )
 
 
 @final
 class SpeakerTag(Base):
-    __tablename__ = TableName.SPEAKER_TAG
-    __table_args__ = (UniqueConstraint("speaker_id", "tag_id", name="uq_speaker_tag"),)
+    """A tag that a speaker has.
 
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    speaker_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.SPEAKER}.id"))
-    tag_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.TAG}.id"))
+    The team can also be found through the speaker, and the tournament through
+    the tag. They are stored here too so that the database can ensure that the
+    speaker and tag are in the same tournament.
+    """
+
+    __tablename__ = TableName.SPEAKER_TAG
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["team_id", "speaker_id"],
+            [f"{TableName.SPEAKER}.team_id", f"{TableName.SPEAKER}.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "team_id"],
+            [f"{TableName.TEAM}.tournament_id", f"{TableName.TEAM}.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "tag_id"],
+            [f"{TableName.TAG}.tournament_id", f"{TableName.TAG}.id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    speaker_id: Mapped[int] = mapped_column(primary_key=True)
+    tag_id: Mapped[int] = mapped_column(primary_key=True)
+    team_id: Mapped[int]
+    tournament_id: Mapped[int]
 
 
 @final
 class JudgeTag(Base):
-    __tablename__ = TableName.JUDGE_TAG
-    __table_args__ = (UniqueConstraint("judge_id", "tag_id", name="uq_judge_tag"),)
+    """A tag that a judge has.
 
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    judge_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.JUDGE}.id"))
-    tag_id: Mapped[int] = mapped_column(ForeignKey(f"{TableName.TAG}.id"))
+    The tournament can also be found through the judge or the tag. It is stored
+    here too so that the database can ensure that the judge and tag are in the
+    same tournament.
+    """
+
+    __tablename__ = TableName.JUDGE_TAG
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "judge_id"],
+            [f"{TableName.JUDGE}.tournament_id", f"{TableName.JUDGE}.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "tag_id"],
+            [f"{TableName.TAG}.tournament_id", f"{TableName.TAG}.id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    judge_id: Mapped[int] = mapped_column(primary_key=True)
+    tag_id: Mapped[int] = mapped_column(primary_key=True)
+    tournament_id: Mapped[int]
