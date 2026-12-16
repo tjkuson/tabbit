@@ -6,6 +6,10 @@ class TabbitLoggerError(TabbitError):
     pass
 
 
+class TabbitDatabaseVersionError(TabbitError):
+    pass
+
+
 class TabbitSlugTakenError(TabbitError):
     pass
 

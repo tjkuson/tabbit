@@ -9,6 +9,7 @@ from sqlalchemy import URL
 from sqlalchemy import event
 from sqlalchemy import text
 from sqlalchemy.engine.interfaces import DBAPIConnection
+from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -16,6 +17,7 @@ from sqlalchemy.pool import ConnectionPoolEntry
 
 from tabbit.config.settings import settings
 from tabbit.database.models import Base
+from tabbit.exceptions import TabbitDatabaseVersionError
 
 
 @contextlib.asynccontextmanager
@@ -39,13 +41,35 @@ async def open_engine(database_url: str | URL) -> AsyncGenerator[AsyncEngine]:
 
 
 async def create_schema(engine: AsyncEngine) -> None:
-    """Create any tables that do not exist yet.
+    """Create the tables in a new database, or check the ones in an existing one.
 
-    Existing tables are left as they are, even if their models have since
-    changed.
+    Raises:
+        TabbitDatabaseVersionError: If the database was made by a version of Tabbit
+            with different tables.
     """
     async with engine.begin() as conn:
+        await conn.execute(text("BEGIN IMMEDIATE"))
+        existing = await _read_schema(conn)
+        if existing == set():
+            await conn.run_sync(Base.metadata.create_all)
+            return
+
+    async with (
+        open_engine("sqlite+aiosqlite:///:memory:") as new_engine,
+        new_engine.begin() as conn,
+    ):
         await conn.run_sync(Base.metadata.create_all)
+        expected = await _read_schema(conn)
+    if existing != expected:
+        raise TabbitDatabaseVersionError
+
+
+async def _read_schema(conn: AsyncConnection) -> set[str]:
+    """Read the SQL statements that made the tables, apart from SQLite's own."""
+    statements = await conn.scalars(
+        text("SELECT sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'"),
+    )
+    return set(statements)
 
 
 async def get_engine() -> AsyncGenerator[AsyncEngine]:
