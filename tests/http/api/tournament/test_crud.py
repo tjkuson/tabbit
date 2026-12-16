@@ -13,7 +13,7 @@ SLUG: Final = "wudc2026"
 
 def _setup_data(client: TestClient) -> int:
     response = client.post(
-        "/api/v1/tournaments/create",
+        "/api/v1/tournaments",
         json={
             "name": NAME,
             "abbreviation": ABBREVIATION,
@@ -28,14 +28,14 @@ def _setup_data(client: TestClient) -> int:
 def test_api_tournament_create() -> None:
     with http_client() as client:
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": NAME,
                 "abbreviation": ABBREVIATION,
                 "slug": SLUG,
             },
         )
-    assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.CREATED
 
 
 def test_api_tournament_read() -> None:
@@ -99,7 +99,7 @@ def test_api_tournament_delete() -> None:
 
 def test_api_tournament_list_empty() -> None:
     with http_client() as client:
-        response = client.get("/api/v1/tournaments/")
+        response = client.get("/api/v1/tournaments")
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == []
 
@@ -107,7 +107,7 @@ def test_api_tournament_list_empty() -> None:
 def test_api_tournament_list() -> None:
     with http_client() as client:
         tournament_id = _setup_data(client)
-        response = client.get("/api/v1/tournaments/")
+        response = client.get("/api/v1/tournaments")
     assert response.json() == [
         {
             "id": tournament_id,
@@ -121,15 +121,15 @@ def test_api_tournament_list() -> None:
 def test_api_tournament_list_offset() -> None:
     with http_client() as client:
         client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={"name": "Manchester IV", "slug": "manchesteriv"},
         )
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={"name": "Oxford IV", "slug": "oxfordiv"},
         )
         last_id = response.json()["id"]
-        response = client.get("/api/v1/tournaments/", params={"offset": 1})
+        response = client.get("/api/v1/tournaments", params={"offset": 1})
     json_response = response.json()
     # Check that we have the correct tournament
     assert len(json_response) == 1
@@ -158,10 +158,10 @@ def test_tournament_list_limit(
     with http_client() as client:
         for year in range(2026, 2026 + insert_n):
             client.post(
-                "/api/v1/tournaments/create",
+                "/api/v1/tournaments",
                 json={"name": f"Manchester IV {year}", "slug": f"manchesteriv{year}"},
             )
-        response = client.get("/api/v1/tournaments/", params={"limit": limit})
+        response = client.get("/api/v1/tournaments", params={"limit": limit})
     assert len(response.json()) == expect_n
 
 
@@ -189,11 +189,11 @@ def test_tournament_list_name_filter(
     with http_client() as client:
         for number, name in enumerate(insert_names):
             client.post(
-                "/api/v1/tournaments/create",
+                "/api/v1/tournaments",
                 json={"name": name, "slug": f"tournament{number}"},
             )
         response = client.get(
-            "/api/v1/tournaments/",
+            "/api/v1/tournaments",
             params={"name": name_filter},
         )
     names = [tournament["name"] for tournament in response.json()]
@@ -238,17 +238,17 @@ def test_api_tournament_slug_unique_constraint() -> None:
     with http_client() as client:
         # Create first tournament
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": "Manchester IV 2026",
                 "slug": "manchesteriv",
             },
         )
-        assert response.status_code == http.HTTPStatus.OK
+        assert response.status_code == http.HTTPStatus.CREATED
 
         # Try to create second tournament with same slug
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": "Manchester IV 2027",
                 "slug": "manchesteriv",
@@ -278,7 +278,7 @@ def test_api_tournament_slug_validation(
     """Slug validation rejects invalid characters."""
     with http_client() as client:
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": "Zagreb Open",
                 "slug": invalid_slug,
@@ -348,23 +348,23 @@ def test_api_tournament_patch_slug_duplicate() -> None:
     with http_client() as client:
         # Create first tournament
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": "Manchester IV",
                 "slug": "manchesteriv",
             },
         )
-        assert response.status_code == http.HTTPStatus.OK
+        assert response.status_code == http.HTTPStatus.CREATED
 
         # Create second tournament
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": "Zagreb Open",
                 "slug": "zagrebopen",
             },
         )
-        assert response.status_code == http.HTTPStatus.OK
+        assert response.status_code == http.HTTPStatus.CREATED
         tournament_2_id = response.json()["id"]
 
         # Try to patch second tournament to have the same slug as the first

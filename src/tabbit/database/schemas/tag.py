@@ -38,8 +38,8 @@ class TagPatch:
 class ListTagsQuery:
     """Schema for listing tags with filters."""
 
-    offset: int = 0
-    limit: int = 100
+    offset: int
+    limit: int
     name: str | None = None
     tournament_id: int | None = None
     speaker_id: int | None = None

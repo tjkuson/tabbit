@@ -1,31 +1,31 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tournaments</title>
-</head>
-<body>
-    <h1>Tournaments</h1>
-    <table>
-        <thead>
-            <tr>
-                <th>ID</th>
-                <th>Name</th>
-                <th>Slug</th>
-                <th>Abbreviation</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for tournament in tournaments %}
-            <tr>
-                <td>{{ tournament.id }}</td>
-                <td>{{ tournament.name }}</td>
-                <td>{{ tournament.slug }}</td>
-                <td>{{ tournament.abbreviation if tournament.abbreviation is not none else '' }}</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-</body>
-</html>
+{% extends "base.html" %}
+{% block title %}Tournaments{% endblock %}
+{% block content %}
+<h1>Tournaments</h1>
+{% if tournaments %}
+<ul>
+    {% for tournament in tournaments %}
+    <li><a href="{{ url_for('tournament_page', slug=tournament.slug) }}">{{ tournament.name }}</a> ({{ tournament.slug }})</li>
+    {% endfor %}
+</ul>
+{% else %}
+<p>There are no tournaments yet. Add one to get started.</p>
+{% endif %}
+
+<h2>Add a tournament</h2>
+{% if refused is not none %}
+<p role="alert">Another tournament already has the slug "{{ refused.slug }}". Choose a different one.</p>
+{% endif %}
+<form method="post" action="{{ url_for('add_tournament') }}">
+    <p>
+        <label for="name">Name</label>
+        <input id="name" name="name" value="{{ refused.name if refused is not none else '' }}" autocomplete="off" required>
+    </p>
+    <p>
+        <label for="slug">Slug</label>
+        <input id="slug" name="slug" value="{{ refused.slug if refused is not none else '' }}" autocomplete="off" autocapitalize="none" spellcheck="false" pattern="[a-z0-9]+" title="Lowercase letters and numbers only" aria-describedby="slug-hint" required>
+        <small id="slug-hint">The end of the tournament's web address, such as manchesteriv2026. Use only lowercase letters and numbers.</small>
+    </p>
+    <button>Add tournament</button>
+</form>
+{% endblock %}

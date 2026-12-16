@@ -4,6 +4,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import final
 
+from tabbit.database.schemas.round import Round
+from tabbit.database.schemas.team import TeamDetails
+from tabbit.debating import british_parliamentary
 from tabbit.debating.british_parliamentary import DebatePosition
 
 
@@ -19,9 +22,24 @@ class Debate:
 
 @final
 @dataclass(frozen=True, slots=True)
+class DebateDetails:
+    """Schema for a debate with its round, teams, and ballot once it is decided.
+
+    `ballot_revision` counts how many times the ballot has been saved.
+    """
+
+    id: int
+    round: Round
+    teams: Mapping[DebatePosition, TeamDetails]
+    debate: british_parliamentary.Debate
+    ballot_revision: int
+
+
+@final
+@dataclass(frozen=True, slots=True)
 class ListDebatesQuery:
     """Schema for listing debates with filters."""
 
-    offset: int = 0
-    limit: int = 100
+    offset: int
+    limit: int
     round_id: int | None = None

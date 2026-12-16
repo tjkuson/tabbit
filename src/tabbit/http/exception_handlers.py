@@ -4,7 +4,8 @@ import sqlite3
 
 from fastapi import Request
 from fastapi.exception_handlers import http_exception_handler
-from fastapi.responses import JSONResponse
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException
@@ -14,22 +15,56 @@ from tabbit.http.views.templating import templates
 logger = logging.getLogger(__name__)
 
 
-async def not_found_handler(request: Request, exc: HTTPException) -> Response:
+async def http_error_handler(request: Request, exc: HTTPException) -> Response:
     """Respond with a page, or with JSON under the API."""
-    if request.url.path.startswith("/api/"):
+    if _is_for_api(request):
         return await http_exception_handler(request, exc)
 
+    match exc.status_code:
+        case http.HTTPStatus.NOT_FOUND:
+            heading = "Page not found"
+            message = "The page you're looking for doesn't exist."
+        case http.HTTPStatus.CONFLICT:
+            heading = "Nothing was changed"
+            message = (
+                "The tournament has changed since you opened the last page. "
+                "Go back, reload it, and try again."
+            )
+        case _:
+            heading = "Tabbit could not do that"
+            message = exc.detail
     return templates.TemplateResponse(
         request=request,
-        name="404.html",
+        name="error.html",
+        context={"heading": heading, "message": message},
         status_code=exc.status_code,
+        headers=exc.headers,
     )
 
 
-async def integrity_error_handler(
-    _request: Request,
-    exc: IntegrityError,
-) -> JSONResponse:
+async def validation_error_handler(
+    request: Request,
+    exc: RequestValidationError,
+) -> Response:
+    """Respond with a page, or with JSON under the API."""
+    if _is_for_api(request):
+        return await request_validation_exception_handler(request, exc)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="error.html",
+        context={
+            "heading": "Check the form",
+            "message": (
+                "Nothing was saved, because something was left out or is not allowed. "
+                "Go back to the form and try again."
+            ),
+        },
+        status_code=http.HTTPStatus.UNPROCESSABLE_CONTENT,
+    )
+
+
+async def integrity_error_handler(request: Request, exc: IntegrityError) -> Response:
     """Explain a constraint violation that the user can resolve.
 
     Raises:
@@ -50,7 +85,11 @@ async def integrity_error_handler(
             raise exc
 
     logger.info("Constraint violation.", extra={"violation": exc.orig})
-    return JSONResponse(
-        status_code=http.HTTPStatus.CONFLICT,
-        content={"detail": detail},
+    return await http_error_handler(
+        request,
+        HTTPException(http.HTTPStatus.CONFLICT, detail),
     )
+
+
+def _is_for_api(request: Request) -> bool:
+    return request.url.path.startswith(f"{request.base_url.path}api/")

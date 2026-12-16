@@ -6,7 +6,19 @@ class TabbitLoggerError(TabbitError):
     pass
 
 
+class TabbitDatabaseVersionError(TabbitError):
+    pass
+
+
 class TabbitSlugTakenError(TabbitError):
+    pass
+
+
+class TabbitTeamNameTakenError(TabbitError):
+    pass
+
+
+class TabbitRoundSequenceTakenError(TabbitError):
     pass
 
 
@@ -35,6 +47,10 @@ class TabbitDebateError(TabbitError):
 
 
 class TabbitBallotError(TabbitError, ValueError):
+    pass
+
+
+class TabbitBallotChangedError(TabbitError):
     pass
 
 

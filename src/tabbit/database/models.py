@@ -23,15 +23,16 @@ from sqlalchemy.orm import Mapped
 from sqlalchemy.orm import mapped_column
 from sqlalchemy.orm import relationship
 
-from tabbit.database.enums import RoundStatus
 from tabbit.database.enums import TableName
 from tabbit.database.schemas.debate import Debate as DebateSchema
+from tabbit.database.schemas.debate import DebateDetails
 from tabbit.database.schemas.judge import Judge as JudgeSchema
 from tabbit.database.schemas.motion import Motion as MotionSchema
 from tabbit.database.schemas.round import Round as RoundSchema
 from tabbit.database.schemas.speaker import Speaker as SpeakerSchema
 from tabbit.database.schemas.tag import Tag as TagSchema
 from tabbit.database.schemas.team import Team as TeamSchema
+from tabbit.database.schemas.team import TeamDetails
 from tabbit.database.schemas.tournament import Tournament as TournamentSchema
 from tabbit.debating import british_parliamentary
 from tabbit.debating.british_parliamentary import DebatePosition
@@ -83,12 +84,23 @@ class Team(Base):
     name: Mapped[str]
     abbreviation: Mapped[str | None]
 
+    speakers: Mapped[list[Speaker]] = relationship(order_by="Speaker.id", lazy="raise")
+
     def to_schema(self) -> TeamSchema:
         return TeamSchema(
             id=self.id,
             tournament_id=self.tournament_id,
             name=self.name,
             abbreviation=self.abbreviation,
+        )
+
+    def to_details(self) -> TeamDetails:
+        return TeamDetails(
+            id=self.id,
+            tournament_id=self.tournament_id,
+            name=self.name,
+            abbreviation=self.abbreviation,
+            speakers=[speaker.to_schema() for speaker in self.speakers],
         )
 
 
@@ -156,14 +168,12 @@ class Round(Base):
     name: Mapped[str]
     abbreviation: Mapped[str | None]
     sequence: Mapped[int]
-    status: Mapped[RoundStatus]
 
     def to_schema(self) -> RoundSchema:
         return RoundSchema(
             id=self.id,
             tournament_id=self.tournament_id,
             sequence=self.sequence,
-            status=self.status,
             name=self.name,
             abbreviation=self.abbreviation,
         )
@@ -218,6 +228,7 @@ class Debate(Base):
     __tablename__ = TableName.DEBATE
     __table_args__ = (
         UniqueConstraint("round_id", "id", name="uq_debate_round_id"),
+        CheckConstraint("ballot_revision >= 0", name="ck_debate_ballot_revision"),
         {"sqlite_autoincrement": True},
     )
 
@@ -226,7 +237,10 @@ class Debate(Base):
         ForeignKey(f"{TableName.ROUND}.id", ondelete="CASCADE"),
     )
 
-    teams: Mapped[list[DebateTeam]] = relationship(lazy="joined")
+    ballot_revision: Mapped[int]
+
+    round: Mapped[Round] = relationship(lazy="raise")
+    teams: Mapped[list[DebateTeam]] = relationship(lazy="raise")
 
     def to_schema(self) -> DebateSchema:
         return DebateSchema(
@@ -235,14 +249,25 @@ class Debate(Base):
             team_ids={team.position: team.team_id for team in self.teams},
         )
 
+    def to_details(self) -> DebateDetails:
+        teams = {team.position: team.team.to_details() for team in self.teams}
+        return DebateDetails(
+            id=self.id,
+            round=self.round.to_schema(),
+            teams={position: teams[position] for position in DebatePosition},
+            debate=self.to_domain(),
+            ballot_revision=self.ballot_revision,
+        )
+
     @classmethod
     def from_domain(
         cls,
         round_model: Round,
-        debate: british_parliamentary.Debate,
+        debate: british_parliamentary.UndecidedDebate,
     ) -> Debate:
         return cls(
             round_id=round_model.id,
+            ballot_revision=0,
             teams=[
                 DebateTeam(
                     tournament_id=round_model.tournament_id,
@@ -254,23 +279,22 @@ class Debate(Base):
             ],
         )
 
-    def to_domain(
-        self,
-    ) -> british_parliamentary.Debate | british_parliamentary.DecidedDebate:
-        debate = british_parliamentary.Debate(
-            team_ids=frozendict({team.position: team.team_id for team in self.teams}),
-            pulled_up=frozenset(team.team_id for team in self.teams if team.pulled_up),
-        )
+    def to_domain(self) -> british_parliamentary.Debate:
+        team_ids = frozendict({team.position: team.team_id for team in self.teams})
+        pulled_up = frozenset(team.team_id for team in self.teams if team.pulled_up)
+        if self.ballot_revision == 0:
+            return british_parliamentary.UndecidedDebate(
+                team_ids=team_ids,
+                pulled_up=pulled_up,
+            )
+
         speeches = {}
         for team in self.teams:
-            if team.speeches != []:
-                first, second = team.speeches
-                speeches[team.position] = (first.to_domain(), second.to_domain())
-        if speeches == {}:
-            return debate
-
+            first, second = team.speeches
+            speeches[team.position] = (first.to_domain(), second.to_domain())
         return british_parliamentary.DecidedDebate(
-            debate=debate,
+            team_ids=team_ids,
+            pulled_up=pulled_up,
             ballot=british_parliamentary.Ballot(speeches=frozendict(speeches)),
         )
 
@@ -314,7 +338,11 @@ class DebateTeam(Base):
     )
     pulled_up: Mapped[bool] = mapped_column(Boolean(create_constraint=True))
 
-    speeches: Mapped[list[Speech]] = relationship(order_by="Speech.sequence")
+    team: Mapped[Team] = relationship(lazy="raise")
+    speeches: Mapped[list[Speech]] = relationship(
+        order_by="Speech.sequence",
+        lazy="raise",
+    )
 
 
 @final

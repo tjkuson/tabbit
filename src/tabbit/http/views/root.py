@@ -1,34 +1,19 @@
 """Root views router for HTML interface."""
 
-import http
 from typing import Final
 
 from fastapi import APIRouter
-from fastapi import Request
-from starlette.responses import Response
 
-from tabbit.database.operations import tournament as crud
-from tabbit.database.schemas.tournament import ListTournamentsQuery
-from tabbit.database.session import SessionDep
-from tabbit.http.views.templating import templates
+from tabbit.http.views.ballots import ballots_router
+from tabbit.http.views.rounds import rounds_router
+from tabbit.http.views.standings import standings_router
+from tabbit.http.views.teams import teams_router
+from tabbit.http.views.tournaments import tournaments_router
 
-views_router: Final = APIRouter(prefix="")
+views_router: Final = APIRouter(include_in_schema=False)
 
-
-@views_router.get("/")
-async def tournaments_view(
-    request: Request,
-    session: SessionDep,
-) -> Response:
-    """Render the tournaments page.
-
-    Returns an HTML page displaying all tournaments in a table.
-    """
-    query = ListTournamentsQuery()
-    tournaments = await crud.list_tournaments(session, query)
-    return templates.TemplateResponse(
-        request=request,
-        name="tournaments.html",
-        context={"tournaments": tournaments},
-        status_code=http.HTTPStatus.OK,
-    )
+views_router.include_router(tournaments_router)
+views_router.include_router(teams_router)
+views_router.include_router(rounds_router)
+views_router.include_router(ballots_router)
+views_router.include_router(standings_router)

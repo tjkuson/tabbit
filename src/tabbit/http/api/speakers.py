@@ -1,11 +1,12 @@
 import http
-import logging
 from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
 from fastapi import HTTPException
 from fastapi import Query
+from fastapi import Request
+from fastapi import Response
 from pydantic import MISSING
 
 from tabbit.database.operations import speaker as crud
@@ -23,26 +24,29 @@ from tabbit.http.api.schemas.speaker import SpeakerID
 from tabbit.http.api.schemas.speaker import SpeakerPatch
 from tabbit.sentinel import Unset
 
-logger = logging.getLogger(__name__)
-
 speakers_router: Final = APIRouter(
-    prefix="/speaker",
+    prefix="/speakers",
     tags=[Tags.SPEAKER],
 )
 
 
 @speakers_router.post(
-    "/create",
+    "",
+    status_code=http.HTTPStatus.CREATED,
     responses=conflict_response("The team does not exist"),
 )
 async def create_speaker(
+    request: Request,
+    response: Response,
     speaker: SpeakerCreate,
     session: SessionDep,
 ) -> SpeakerID:
     """Create a speaker."""
     db_speaker = DBSpeakerCreate(**speaker.model_dump())
     speaker_id = await crud.create_speaker(session, db_speaker)
-    logger.info("Created speaker.", extra={"speaker_id": speaker_id})
+    response.headers["Location"] = str(
+        request.url_for("get_speaker", speaker_id=speaker_id)
+    )
     return SpeakerID(id=speaker_id)
 
 
@@ -59,7 +63,6 @@ async def get_speaker(
     if db_speaker is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Speaker not found.")
 
-    logger.info("Got speaker by ID.", extra={"speaker_id": speaker_id})
     return Speaker.model_validate(db_speaker)
 
 
@@ -78,8 +81,6 @@ async def delete_speaker(
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Speaker not found.")
 
-    logger.info("Deleted speaker by ID.", extra={"speaker_id": speaker_id})
-
 
 @speakers_router.patch(
     "/{speaker_id}",
@@ -96,14 +97,10 @@ async def patch_speaker(
     if db_speaker is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Speaker not found.")
 
-    logger.info(
-        "Patched speaker.",
-        extra={"speaker_patch": speaker_patch},
-    )
     return Speaker.model_validate(db_speaker)
 
 
-@speakers_router.get("/")
+@speakers_router.get("")
 async def list_speakers(
     query: Annotated[ListSpeakersQuery, Query()],
     session: SessionDep,
@@ -111,5 +108,4 @@ async def list_speakers(
     """List speakers with optional filtering and pagination."""
     db_query = DBListSpeakersQuery(**query.model_dump())
     db_speakers = await crud.list_speakers(session, db_query)
-    logger.info("Listed speakers.", extra={"query": query})
     return [Speaker.model_validate(db_speaker) for db_speaker in db_speakers]

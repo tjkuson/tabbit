@@ -3,6 +3,7 @@ import http
 import os
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 from collections.abc import Generator
@@ -37,7 +38,7 @@ def test_tournament_survives_restart(tmp_path: Path) -> None:
     data_dir = tmp_path / "new" / "directory"
     with _launch(data_dir, "--no-browser") as url:
         httpx2.post(
-            f"{url}/api/v1/tournaments/create",
+            f"{url}/api/v1/tournaments",
             json={"name": "Oxford IV", "slug": "oxfordiv"},
         )
     with _launch(data_dir, "--no-browser") as url:
@@ -86,6 +87,22 @@ def test_port_in_use(tmp_path: Path) -> None:
     assert result.returncode == 1
     assert "Could not start Tabbit" in result.stderr
     assert not data_dir.exists()
+
+
+def test_database_from_another_version_is_refused(tmp_path: Path) -> None:
+    """Data that this version cannot use stops the launch."""
+    with contextlib.closing(sqlite3.connect(tmp_path / "tabbit.db")) as database:
+        database.execute("CREATE TABLE tournament (id INTEGER PRIMARY KEY, name TEXT)")
+    result = subprocess.run(
+        [sys.executable, "-m", "tabbit", "--port", "0", "--no-browser"],
+        capture_output=True,
+        check=False,
+        env=os.environ | {"TABBIT_DATA_DIR": str(tmp_path)},
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 1
+    assert "saved by a different version" in result.stderr
 
 
 def test_impossible_port(capsys: pytest.CaptureFixture[str]) -> None:

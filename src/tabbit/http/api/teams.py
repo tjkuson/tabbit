@@ -1,15 +1,17 @@
 import http
-import logging
 from typing import Annotated
 from typing import Final
 
 from fastapi import APIRouter
 from fastapi import HTTPException
 from fastapi import Query
+from fastapi import Request
+from fastapi import Response
 
 from tabbit.database.operations import team as crud
 from tabbit.database.schemas import team as db_schemas
 from tabbit.database.session import SessionDep
+from tabbit.exceptions import TabbitTeamNameTakenError
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
@@ -20,29 +22,36 @@ from tabbit.http.api.schemas.team import TeamCreate
 from tabbit.http.api.schemas.team import TeamID
 from tabbit.http.api.schemas.team import TeamPatch
 
-logger = logging.getLogger(__name__)
-
 teams_router: Final = APIRouter(
-    prefix="/team",
+    prefix="/teams",
     tags=[Tags.TEAM],
 )
 
 
 @teams_router.post(
-    "/create",
+    "",
+    status_code=http.HTTPStatus.CREATED,
     responses=conflict_response(
         "A team with this name already exists in this tournament, "
         "or the tournament does not exist"
     ),
 )
 async def create_team(
+    request: Request,
+    response: Response,
     team: TeamCreate,
     session: SessionDep,
 ) -> TeamID:
     """Create a team."""
     db_team = db_schemas.TeamCreate(**team.model_dump())
-    team_id = await crud.create_team(session, db_team)
-    logger.info("Created team.", extra={"team_id": team_id})
+    try:
+        team_id = await crud.create_team(session, db_team)
+    except TabbitTeamNameTakenError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "A team with this name already exists in this tournament.",
+        ) from exc
+    response.headers["Location"] = str(request.url_for("get_team", team_id=team_id))
     return TeamID(id=team_id)
 
 
@@ -59,7 +68,6 @@ async def get_team(
     if db_team is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Team not found.")
 
-    logger.info("Got team by ID.", extra={"team_id": team_id})
     return Team.model_validate(db_team)
 
 
@@ -77,8 +85,6 @@ async def delete_team(
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Team not found.")
 
-    logger.info("Deleted team by ID.", extra={"team_id": team_id})
-
 
 @teams_router.patch(
     "/{team_id}",
@@ -93,18 +99,20 @@ async def patch_team(
     """Patch an existing team."""
     patch_data = team_patch.model_dump()
     db_patch = db_schemas.TeamPatch(**patch_data)
-    db_team = await crud.patch_team(session, team_id, db_patch)
+    try:
+        db_team = await crud.patch_team(session, team_id, db_patch)
+    except TabbitTeamNameTakenError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "A team with this name already exists in this tournament.",
+        ) from exc
     if db_team is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Team not found.")
 
-    logger.info(
-        "Patched team.",
-        extra={"team_patch": team_patch},
-    )
     return Team.model_validate(db_team)
 
 
-@teams_router.get("/")
+@teams_router.get("")
 async def list_teams(
     query: Annotated[ListTeamsQuery, Query()],
     session: SessionDep,
@@ -112,5 +120,4 @@ async def list_teams(
     """List teams with optional filtering and pagination."""
     db_query = db_schemas.ListTeamsQuery(**query.model_dump())
     db_teams = await crud.list_teams(session, db_query)
-    logger.info("Listed teams.", extra={"query": query})
     return [Team.model_validate(db_team) for db_team in db_teams]

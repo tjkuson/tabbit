@@ -35,7 +35,7 @@ async def create_tournament(
         slug=tournament_create.slug,
     )
     session.add(tournament_model)
-    await session.commit()
+    await session.flush()
     return tournament_model.id
 
 
@@ -78,7 +78,7 @@ async def delete_tournament(
         return None
 
     await session.delete(tournament_model)
-    await session.commit()
+    await session.flush()
     return tournament_id
 
 
@@ -115,7 +115,7 @@ async def patch_tournament(
     if tournament_patch.abbreviation is not Unset:
         tournament_model.abbreviation = tournament_patch.abbreviation
 
-    await session.commit()
+    await session.flush()
     return tournament_model.to_schema()
 
 
@@ -149,6 +149,14 @@ async def list_tournaments(
     result = await session.execute(query)
     tournaments = result.scalars().all()
     return [tournament.to_schema() for tournament in tournaments]
+
+
+async def list_all_tournaments(session: AsyncSession) -> list[Tournament]:
+    """List every tournament, in the order that they were added."""
+    tournament_models = await session.scalars(
+        select(models.Tournament).order_by(models.Tournament.id),
+    )
+    return [tournament_model.to_schema() for tournament_model in tournament_models]
 
 
 async def get_tournament_by_slug(

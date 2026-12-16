@@ -10,7 +10,6 @@ TOURNAMENT_NAME: Final = "European Universities Debating Championships 2025"
 TOURNAMENT_ABBREVIATION: Final = "EUDC 2025"
 ROUND_NAME: Final = "Round 1"
 ROUND_SEQUENCE: Final = 1
-ROUND_STATUS: Final = "draft"
 MOTION_TEXT: Final = "This House would ban zoos."
 MOTION_INFOSLIDE: Final = (
     "Zoos are facilities where animals are kept in captivity for public viewing."
@@ -19,7 +18,7 @@ MOTION_INFOSLIDE: Final = (
 
 def _setup_data(client: TestClient) -> tuple[int, int, int]:
     response = client.post(
-        "/api/v1/tournaments/create",
+        "/api/v1/tournaments",
         json={
             "name": TOURNAMENT_NAME,
             "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -29,18 +28,17 @@ def _setup_data(client: TestClient) -> tuple[int, int, int]:
     tournament_id = response.json()["id"]
     assert isinstance(tournament_id, int)
     response = client.post(
-        "/api/v1/round/create",
+        "/api/v1/rounds",
         json={
             "name": ROUND_NAME,
             "tournament_id": tournament_id,
             "sequence": ROUND_SEQUENCE,
-            "status": ROUND_STATUS,
         },
     )
     round_id = response.json()["id"]
     assert isinstance(round_id, int)
     response = client.post(
-        "/api/v1/motion/create",
+        "/api/v1/motions",
         json={
             "round_id": round_id,
             "text": MOTION_TEXT,
@@ -55,7 +53,7 @@ def _setup_data(client: TestClient) -> tuple[int, int, int]:
 def test_api_motion_create() -> None:
     with http_client() as client:
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -64,30 +62,29 @@ def test_api_motion_create() -> None:
         )
         tournament_id = response.json()["id"]
         response = client.post(
-            "/api/v1/round/create",
+            "/api/v1/rounds",
             json={
                 "name": ROUND_NAME,
                 "tournament_id": tournament_id,
                 "sequence": ROUND_SEQUENCE,
-                "status": ROUND_STATUS,
             },
         )
         round_id = response.json()["id"]
         response = client.post(
-            "/api/v1/motion/create",
+            "/api/v1/motions",
             json={
                 "round_id": round_id,
                 "text": MOTION_TEXT,
                 "infoslide": MOTION_INFOSLIDE,
             },
         )
-    assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.CREATED
 
 
 def test_api_motion_create_without_infoslide() -> None:
     with http_client() as client:
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -96,28 +93,27 @@ def test_api_motion_create_without_infoslide() -> None:
         )
         tournament_id = response.json()["id"]
         response = client.post(
-            "/api/v1/round/create",
+            "/api/v1/rounds",
             json={
                 "name": ROUND_NAME,
                 "tournament_id": tournament_id,
                 "sequence": ROUND_SEQUENCE,
-                "status": ROUND_STATUS,
             },
         )
         round_id = response.json()["id"]
         response = client.post(
-            "/api/v1/motion/create",
+            "/api/v1/motions",
             json={
                 "round_id": round_id,
                 "text": MOTION_TEXT,
                 "infoslide": None,
             },
         )
-        assert response.status_code == http.HTTPStatus.OK
+        assert response.status_code == http.HTTPStatus.CREATED
         motion_id = response.json()["id"]
 
         # Verify infoslide is None
-        response = client.get(f"/api/v1/motion/{motion_id}")
+        response = client.get(f"/api/v1/motions/{motion_id}")
     assert response.status_code == http.HTTPStatus.OK
     assert response.json()["infoslide"] is None
 
@@ -125,7 +121,7 @@ def test_api_motion_create_without_infoslide() -> None:
 def test_api_motion_read() -> None:
     with http_client() as client:
         _tournament_id, round_id, motion_id = _setup_data(client)
-        response = client.get(f"/api/v1/motion/{motion_id}")
+        response = client.get(f"/api/v1/motions/{motion_id}")
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == {
         "id": motion_id,
@@ -172,7 +168,7 @@ def test_api_motion_update(
         _tournament_id, round_id, motion_id = _setup_data(client)
 
         response = client.patch(
-            f"/api/v1/motion/{motion_id}",
+            f"/api/v1/motions/{motion_id}",
             json=patch_data,
         )
         assert response.status_code == http.HTTPStatus.OK
@@ -184,7 +180,7 @@ def test_api_motion_update(
         }
 
         # Read (to check the update persists)
-        response = client.get(f"/api/v1/motion/{motion_id}")
+        response = client.get(f"/api/v1/motions/{motion_id}")
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == {
         "id": motion_id,
@@ -198,28 +194,28 @@ def test_api_round_delete_cascades_to_motion() -> None:
     """Test that deleting a round cascades to delete its motions."""
     with http_client() as client:
         _tournament_id, round_id, motion_id = _setup_data(client)
-        response = client.delete(f"/api/v1/round/{round_id}")
+        response = client.delete(f"/api/v1/rounds/{round_id}")
         assert response.status_code == http.HTTPStatus.NO_CONTENT
 
         # Verify motion was cascade deleted
-        response = client.get(f"/api/v1/motion/{motion_id}")
+        response = client.get(f"/api/v1/motions/{motion_id}")
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_api_motion_delete() -> None:
     with http_client() as client:
         _tournament_id, _round_id, motion_id = _setup_data(client)
-        response = client.delete(f"/api/v1/motion/{motion_id}")
+        response = client.delete(f"/api/v1/motions/{motion_id}")
         assert response.status_code == http.HTTPStatus.NO_CONTENT
 
         # Check the deleted motion cannot be found.
-        response = client.get(f"/api/v1/motion/{motion_id}")
+        response = client.get(f"/api/v1/motions/{motion_id}")
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_api_motion_list_empty() -> None:
     with http_client() as client:
-        response = client.get("/api/v1/motion/")
+        response = client.get("/api/v1/motions")
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == []
 
@@ -227,7 +223,7 @@ def test_api_motion_list_empty() -> None:
 def test_api_motion_list() -> None:
     with http_client() as client:
         _tournament_id, round_id, motion_id = _setup_data(client)
-        response = client.get("/api/v1/motion/")
+        response = client.get("/api/v1/motions")
     assert response.json() == [
         {
             "id": motion_id,
@@ -241,7 +237,7 @@ def test_api_motion_list() -> None:
 def test_api_motion_list_round_filter() -> None:
     with http_client() as client:
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -252,17 +248,16 @@ def test_api_motion_list_round_filter() -> None:
 
         # Create two rounds with motions
         response = client.post(
-            "/api/v1/round/create",
+            "/api/v1/rounds",
             json={
                 "name": "Round 1",
                 "tournament_id": tournament_id,
                 "sequence": 1,
-                "status": ROUND_STATUS,
             },
         )
         first_round_id = response.json()["id"]
         response = client.post(
-            "/api/v1/motion/create",
+            "/api/v1/motions",
             json={
                 "round_id": first_round_id,
                 "text": "First motion",
@@ -272,17 +267,16 @@ def test_api_motion_list_round_filter() -> None:
         first_motion_id = response.json()["id"]
 
         response = client.post(
-            "/api/v1/round/create",
+            "/api/v1/rounds",
             json={
                 "name": "Round 2",
                 "tournament_id": tournament_id,
                 "sequence": 2,
-                "status": ROUND_STATUS,
             },
         )
         second_round_id = response.json()["id"]
         response = client.post(
-            "/api/v1/motion/create",
+            "/api/v1/motions",
             json={
                 "round_id": second_round_id,
                 "text": "Second motion",
@@ -293,7 +287,7 @@ def test_api_motion_list_round_filter() -> None:
 
         # Test filtering by first round
         response = client.get(
-            "/api/v1/motion/",
+            "/api/v1/motions",
             params={"round_id": first_round_id},
         )
         assert len(response.json()) == 1
@@ -302,7 +296,7 @@ def test_api_motion_list_round_filter() -> None:
 
         # Test filtering by second round
         response = client.get(
-            "/api/v1/motion/",
+            "/api/v1/motions",
             params={"round_id": second_round_id},
         )
     assert len(response.json()) == 1
@@ -313,7 +307,7 @@ def test_api_motion_list_round_filter() -> None:
 def test_api_motion_list_offset() -> None:
     with http_client() as client:
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -322,26 +316,25 @@ def test_api_motion_list_offset() -> None:
         )
         tournament_id = response.json()["id"]
         response = client.post(
-            "/api/v1/round/create",
+            "/api/v1/rounds",
             json={
                 "name": ROUND_NAME,
                 "tournament_id": tournament_id,
                 "sequence": ROUND_SEQUENCE,
-                "status": ROUND_STATUS,
             },
         )
         round_id = response.json()["id"]
         client.post(
-            "/api/v1/motion/create",
+            "/api/v1/motions",
             json={"round_id": round_id, "text": "First", "infoslide": None},
         )
         response = client.post(
-            "/api/v1/motion/create",
+            "/api/v1/motions",
             json={"round_id": round_id, "text": "Last", "infoslide": None},
         )
         last_motion_id = response.json()["id"]
 
-        response = client.get("/api/v1/motion/", params={"offset": 1})
+        response = client.get("/api/v1/motions", params={"offset": 1})
     assert len(response.json()) == 1
     assert response.json()[0]["id"] == last_motion_id
     assert response.json()[0]["text"] == "Last"
@@ -365,7 +358,7 @@ def test_motion_list_limit(
 ) -> None:
     with http_client() as client:
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -374,25 +367,24 @@ def test_motion_list_limit(
         )
         tournament_id = response.json()["id"]
         response = client.post(
-            "/api/v1/round/create",
+            "/api/v1/rounds",
             json={
                 "name": ROUND_NAME,
                 "tournament_id": tournament_id,
                 "sequence": ROUND_SEQUENCE,
-                "status": ROUND_STATUS,
             },
         )
         round_id = response.json()["id"]
         for idx in range(insert_n):
             client.post(
-                "/api/v1/motion/create",
+                "/api/v1/motions",
                 json={
                     "round_id": round_id,
                     "text": f"Motion {idx}",
                     "infoslide": None,
                 },
             )
-        response = client.get("/api/v1/motion/", params={"limit": limit})
+        response = client.get("/api/v1/motions", params={"limit": limit})
     assert len(response.json()) == expect_n
 
 
@@ -426,7 +418,7 @@ def test_motion_list_text_filter(
 ) -> None:
     with http_client() as client:
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -435,42 +427,41 @@ def test_motion_list_text_filter(
         )
         tournament_id = response.json()["id"]
         response = client.post(
-            "/api/v1/round/create",
+            "/api/v1/rounds",
             json={
                 "name": ROUND_NAME,
                 "tournament_id": tournament_id,
                 "sequence": ROUND_SEQUENCE,
-                "status": ROUND_STATUS,
             },
         )
         round_id = response.json()["id"]
         for text in insert_texts:
             client.post(
-                "/api/v1/motion/create",
+                "/api/v1/motions",
                 json={
                     "round_id": round_id,
                     "text": text,
                     "infoslide": None,
                 },
             )
-        response = client.get("/api/v1/motion/", params={"text": text_filter})
+        response = client.get("/api/v1/motions", params={"text": text_filter})
     texts = [motion["text"] for motion in response.json()]
     assert texts == expect_texts
 
 
 def test_api_motion_get_missing() -> None:
     with http_client() as client:
-        response = client.get("/api/v1/motion/1")
+        response = client.get("/api/v1/motions/1")
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_api_motion_delete_missing() -> None:
     with http_client() as client:
-        response = client.delete("/api/v1/motion/1")
+        response = client.delete("/api/v1/motions/1")
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_api_motion_patch_missing() -> None:
     with http_client() as client:
-        response = client.patch("/api/v1/motion/1", json={"text": "Missing"})
+        response = client.patch("/api/v1/motions/1", json={"text": "Missing"})
     assert response.status_code == http.HTTPStatus.NOT_FOUND

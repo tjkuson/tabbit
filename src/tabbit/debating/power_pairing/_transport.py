@@ -78,7 +78,7 @@ def send(source: Node, limit: int) -> int:
         demand, and the capacities on the path allow.
     """
     distances = {source: 0}
-    arrived_by: dict[Node, Arc] = {}
+    arrived_by = {}
     pushes = itertools.count()
     queue = [(0, next(pushes), source)]
     while True:

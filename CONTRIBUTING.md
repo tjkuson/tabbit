@@ -66,19 +66,6 @@ All code must be type-annotated and type-checked with `ty`. Avoid using `# ty: i
 `typing.Any`, or `typing.cast` unless due to a bug with the type-checker or an unavoidable
 limitation of Python's type system.
 
-## Project structure
-
-Application code is stored in the `src` directory. The following top-level overview may be helpful.
-
-- `tabbit.asgi`: manages the ASGI application.
-- `tabbit.cli`: launches the application on a local machine.
-- `tabbit.config`: manages configuration (such as application settings and logging).
-- `tabbit.database`: manages database operations (such as creating, reading, updating, and deleting
-  data), models for representing database objects, and session management.
-- `tabbit.debating`: the rules of debating, which do not depend on the database or the API.
-- `tabbit.exceptions`: Tabbit exception types.
-- `tabbit.http`: manages the user-facing API.
-
 [uv]: https://docs.astral.sh/uv/
 [pre-commit]: https://pre-commit.com/
 [coverage.py]: https://coverage.readthedocs.io/en/latest/

@@ -12,6 +12,8 @@ from tabbit.debating.british_parliamentary import DecidedDebate
 from tabbit.debating.british_parliamentary import Result
 from tabbit.debating.british_parliamentary import Score
 from tabbit.debating.british_parliamentary import Speech
+from tabbit.debating.british_parliamentary import TabbitTiedTeamsError
+from tabbit.debating.british_parliamentary import UndecidedDebate
 from tabbit.debating.british_parliamentary import draw
 from tabbit.debating.british_parliamentary import rank_teams
 from tabbit.debating.british_parliamentary import team_histories
@@ -52,7 +54,7 @@ def test_draw_has_every_team_once(
 def test_debate_needs_every_position() -> None:
     """A debate without a team in one of the positions is refused."""
     with pytest.raises(TabbitDebateError, match="every position"):
-        Debate(
+        UndecidedDebate(
             team_ids=frozendict(
                 {
                     DebatePosition.OPENING_GOVERNMENT: 1,
@@ -66,7 +68,7 @@ def test_debate_needs_every_position() -> None:
 def test_team_cannot_debate_itself() -> None:
     """A debate with the same team in two positions is refused."""
     with pytest.raises(TabbitDebateError, match="two positions"):
-        Debate(
+        UndecidedDebate(
             team_ids=frozendict(
                 {
                     DebatePosition.OPENING_GOVERNMENT: 1,
@@ -81,7 +83,7 @@ def test_team_cannot_debate_itself() -> None:
 def test_only_a_team_in_the_debate_can_be_pulled_up() -> None:
     """A debate that says a team outside it was pulled up is refused."""
     with pytest.raises(TabbitDebateError, match="pulled up"):
-        Debate(
+        UndecidedDebate(
             team_ids=frozendict(zip(DebatePosition, [1, 2, 3, 4], strict=True)),
             pulled_up=frozenset({5}),
         )
@@ -229,14 +231,12 @@ def test_history_adds_up_earlier_rounds() -> None:
         ),
     )
     first_round = DecidedDebate(
-        debate=Debate(team_ids=frozendict({og: 1, oo: 2, cg: 3, co: 4})),
+        team_ids=frozendict({og: 1, oo: 2, cg: 3, co: 4}),
         ballot=ballot,
     )
     second_round = DecidedDebate(
-        debate=Debate(
-            team_ids=frozendict({og: 4, oo: 3, cg: 2, co: 1}),
-            pulled_up=frozenset({4}),
-        ),
+        team_ids=frozendict({og: 4, oo: 3, cg: 2, co: 1}),
+        pulled_up=frozenset({4}),
         ballot=ballot,
     )
 
@@ -256,9 +256,7 @@ def test_history_adds_up_earlier_rounds() -> None:
         [],
         [
             DecidedDebate(
-                debate=Debate(
-                    team_ids=frozendict(zip(DebatePosition, [1, 2, 3, 4], strict=True)),
-                ),
+                team_ids=frozendict(zip(DebatePosition, [1, 2, 3, 4], strict=True)),
                 ballot=Ballot(
                     speeches=frozendict(
                         zip(
@@ -274,13 +272,15 @@ def test_history_adds_up_earlier_rounds() -> None:
                     ),
                 ),
             ),
-            Debate(team_ids=frozendict(zip(DebatePosition, [5, 6, 7, 8], strict=True))),
+            UndecidedDebate(
+                team_ids=frozendict(zip(DebatePosition, [5, 6, 7, 8], strict=True))
+            ),
         ],
     ],
     ids=["not drawn", "missing one of two ballots"],
 )
 def test_unfinished_round_has_no_history(
-    debates: list[Debate | DecidedDebate],
+    debates: list[Debate],
 ) -> None:
     """Histories are only worked out once every debate in each round is decided."""
     with pytest.raises(TabbitRoundUnfinishedError):
@@ -315,18 +315,23 @@ def test_ballot_needs_every_team() -> None:
 
 
 def test_teams_cannot_tie() -> None:
-    """Two teams with the same total could not be ranked."""
-    with pytest.raises(TabbitBallotError, match="same total points"):
+    """Teams with the same total could not be ranked, so every tie is reported."""
+    with pytest.raises(TabbitTiedTeamsError) as raised:
         Ballot(
             speeches=frozendict(
                 {
                     DebatePosition.OPENING_GOVERNMENT: (Speech(1, 75), Speech(2, 76)),
                     DebatePosition.OPENING_OPPOSITION: (Speech(3, 80), Speech(4, 71)),
                     DebatePosition.CLOSING_GOVERNMENT: (Speech(5, 71), Speech(6, 72)),
-                    DebatePosition.CLOSING_OPPOSITION: (Speech(7, 77), Speech(8, 77)),
+                    DebatePosition.CLOSING_OPPOSITION: (Speech(7, 70), Speech(8, 73)),
                 },
             ),
         )
+
+    assert raised.value.ties == [
+        [DebatePosition.OPENING_GOVERNMENT, DebatePosition.OPENING_OPPOSITION],
+        [DebatePosition.CLOSING_GOVERNMENT, DebatePosition.CLOSING_OPPOSITION],
+    ]
 
 
 def test_points_for_each_place() -> None:
@@ -404,28 +409,24 @@ def test_level_teams_share_a_rank() -> None:
         ),
     )
     first_debate = DecidedDebate(
-        debate=Debate(
-            team_ids=frozendict(
-                {
-                    DebatePosition.OPENING_GOVERNMENT: 1,
-                    DebatePosition.OPENING_OPPOSITION: 2,
-                    DebatePosition.CLOSING_GOVERNMENT: 3,
-                    DebatePosition.CLOSING_OPPOSITION: 4,
-                },
-            )
+        team_ids=frozendict(
+            {
+                DebatePosition.OPENING_GOVERNMENT: 1,
+                DebatePosition.OPENING_OPPOSITION: 2,
+                DebatePosition.CLOSING_GOVERNMENT: 3,
+                DebatePosition.CLOSING_OPPOSITION: 4,
+            },
         ),
         ballot=ballot,
     )
     second_debate = DecidedDebate(
-        debate=Debate(
-            team_ids=frozendict(
-                {
-                    DebatePosition.OPENING_GOVERNMENT: 5,
-                    DebatePosition.OPENING_OPPOSITION: 6,
-                    DebatePosition.CLOSING_GOVERNMENT: 7,
-                    DebatePosition.CLOSING_OPPOSITION: 8,
-                },
-            )
+        team_ids=frozendict(
+            {
+                DebatePosition.OPENING_GOVERNMENT: 5,
+                DebatePosition.OPENING_OPPOSITION: 6,
+                DebatePosition.CLOSING_GOVERNMENT: 7,
+                DebatePosition.CLOSING_OPPOSITION: 8,
+            },
         ),
         ballot=ballot,
     )

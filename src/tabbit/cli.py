@@ -2,7 +2,6 @@
 
 import argparse
 import asyncio
-import contextlib
 import socket
 import sys
 import webbrowser
@@ -18,6 +17,7 @@ from tabbit.config.logger import setup_logging
 from tabbit.config.settings import settings
 from tabbit.database.session import create_schema
 from tabbit.database.session import open_engine
+from tabbit.exceptions import TabbitDatabaseVersionError
 
 
 @final
@@ -101,9 +101,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         # Without authentication, DNS rebinding would let websites reach Tabbit.
         local_app = TrustedHostMiddleware(app, allowed_hosts=[host, "localhost"])
         config = uvicorn.Config(local_app, log_config=None)
-        with contextlib.suppress(KeyboardInterrupt):
+        try:
             asyncio.run(
                 _serve(config, listener, open_browser=arguments.browser),
                 loop_factory=config.get_loop_factory(),
             )
+        except KeyboardInterrupt:
+            print("Tabbit has stopped.")
+        except TabbitDatabaseVersionError:
+            print(
+                "Could not start Tabbit: its data was saved by a different version.",
+                "To start again with no data, move this directory somewhere else: "
+                f"{settings.data_dir.resolve()}",
+                sep="\n",
+                file=sys.stderr,
+            )
+            return 1
     return 0

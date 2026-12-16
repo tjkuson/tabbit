@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "macros.html" import count %}
+{% block title %}Teams - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Teams</h1>
+
+<h2>Add a team</h2>
+{% if refused is not none %}
+<p role="alert">There is already a team called "{{ refused.name }}". Choose a different name.</p>
+{% endif %}
+<form method="post" action="{{ url_for('add_team', slug=tournament.slug) }}">
+    <p>
+        <label for="name">Team name</label>
+        <input id="name" name="name" value="{{ refused.name if refused is not none else '' }}" autocomplete="off" autofocus required>
+    </p>
+    <p>
+        <label for="first-speaker">First speaker</label>
+        <input id="first-speaker" name="first_speaker" value="{{ refused.first_speaker if refused is not none else '' }}" autocomplete="off" required>
+    </p>
+    <p>
+        <label for="second-speaker">Second speaker</label>
+        <input id="second-speaker" name="second_speaker" value="{{ refused.second_speaker if refused is not none else '' }}" autocomplete="off" required>
+    </p>
+    <button>Add team</button>
+</form>
+
+<h2>{{ count(teams | length, "team") }}</h2>
+{% if teams %}
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Team</th>
+            <th scope="col">Speakers</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for team in teams %}
+        <tr>
+            <th scope="row"><a href="{{ url_for('team_page', slug=tournament.slug, team_id=team.id) }}">{{ team.name }}</a></th>
+            <td>{{ team.speakers | map(attribute="name") | join(", ") }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+{% endblock %}

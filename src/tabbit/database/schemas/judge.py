@@ -28,7 +28,7 @@ class Judge:
 class ListJudgesQuery:
     """Schema for listing judges with filters."""
 
-    offset: int = 0
-    limit: int = 100
+    offset: int
+    limit: int
     name: str | None = None
     tournament_id: int | None = None

@@ -10,6 +10,7 @@ from pydantic import model_validator
 
 from tabbit.debating import british_parliamentary
 from tabbit.debating.british_parliamentary import DebatePosition
+from tabbit.http.api.schemas.fields import StrictNonNegativeInt64
 from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
@@ -47,6 +48,14 @@ class Speech(BaseModel):
 class Ballot(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    revision: StrictNonNegativeInt64 = Field(
+        description=(
+            "How many times the debate's ballot has changed, counting the first one. "
+            "To correct a ballot, send the revision that you read. To save the first "
+            "one, send 0."
+        ),
+        examples=[0],
+    )
     speeches: Mapping[DebatePosition, tuple[Speech, Speech]] = Field(
         description=(
             "Two speeches from each of the four teams, in speaking order. "
@@ -61,8 +70,9 @@ class Ballot(BaseModel):
         return self
 
     @classmethod
-    def from_domain(cls, ballot: british_parliamentary.Ballot) -> Self:
+    def from_domain(cls, ballot: british_parliamentary.Ballot, revision: int) -> Self:
         return cls(
+            revision=revision,
             speeches={
                 position: (Speech.from_domain(first), Speech.from_domain(second))
                 for position, (first, second) in ballot.speeches.items()

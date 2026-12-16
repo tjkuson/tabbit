@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% from "macros.html" import count, delete_form, position_name, team_result %}
+{% block title %}{{ round.name }} - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>{{ round.name }}</h1>
+{% if not round.progress.is_drawn %}
+{% if turnout.teams == 0 %}
+<p>There are no teams to draw. <a href="{{ url_for('teams_page', slug=tournament.slug) }}">Add the teams</a>.</p>
+{% elif current != round %}
+<p>
+    {{ current.name }} has to be finished first.
+    <a href="{{ url_for('round_page', slug=tournament.slug, round_id=current.id) }}">
+        {%- if current.progress.is_drawn %}Enter its {{ count(current.progress.missing_ballots, "missing ballot") }}{% else %}Draw {{ current.name }}{% endif -%}
+    </a>.
+</p>
+{% elif not turnout.can_be_drawn %}
+<p>
+    There {{ "is" if turnout.teams == 1 else "are" }} {{ count(turnout.teams, "team") }}, but every debate needs {{ positions | length }}.
+    <a href="{{ url_for('teams_page', slug=tournament.slug) }}">Add {{ count(turnout.missing_teams, "team") }}{% if turnout.full_debates > 0 %} or remove {{ turnout.spare_teams }}{% endif %}</a> before drawing this round.
+</p>
+{% else %}
+<p>{{ count(turnout.teams, "team") }} will be drawn into {{ count(turnout.full_debates, "debate") }}.</p>
+<form method="post" action="{{ url_for('draw_round', slug=tournament.slug, round_id=round.id) }}">
+    <button>Draw {{ round.name }}</button>
+</form>
+{% endif %}
+{{ delete_form(
+    url_for("remove_round", slug=tournament.slug, round_id=round.id),
+    "Delete " ~ round.name,
+    "This also deletes " ~ count(motion_count, "motion") ~ ", and cannot be undone."
+        if motion_count > 0 else "You can add the round again later."
+) }}
+{% else %}
+{% if round.progress.is_finished %}
+<p>Every ballot has been entered. Go to <a href="{{ url_for('tournament_page', slug=tournament.slug) }}">{{ tournament.name }}</a> for the next step, or see the <a href="{{ url_for('standings_page', slug=tournament.slug) }}">standings</a>.</p>
+{% else %}
+<p>{{ round.progress.ballots }} of {{ count(round.progress.debates, "ballot") }} entered.</p>
+{% endif %}
+
+{% macro debate_header() %}
+<tr>
+    {% for position in positions %}
+    <th scope="col">{{ position_name(position) }}</th>
+    {% endfor %}
+    <th scope="col">Ballot</th>
+</tr>
+{% endmacro %}
+
+{% if missing %}
+<h2>Ballots to enter</h2>
+<table>
+    <thead>{{ debate_header() }}</thead>
+    <tbody>
+        {% for details in missing %}
+        <tr>
+            {% for position in positions %}
+            <td>{{ details.teams[position].name }}</td>
+            {% endfor %}
+            <td><a href="{{ url_for('ballot_page', slug=tournament.slug, debate_id=details.id) }}">Enter ballot</a></td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+
+{% if entered %}
+<h2>Results</h2>
+<table>
+    <thead>{{ debate_header() }}</thead>
+    <tbody>
+        {% for details in entered %}
+        {% set results = details.debate.ballot.results() %}
+        <tr>
+            {% for position in positions %}
+            <td>{{ team_result(details.teams[position], results[position]) }}</td>
+            {% endfor %}
+            <td><a href="{{ url_for('ballot_page', slug=tournament.slug, debate_id=details.id) }}">Correct ballot</a></td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<details>
+    <summary>Delete this draw</summary>
+    <p>You can then draw the round again, but you cannot get this draw back. Once a ballot has been entered, the draw cannot be deleted.</p>
+    <form method="post" action="{{ url_for('remove_draw', slug=tournament.slug, round_id=round.id) }}">
+        {% for details in missing %}
+        <input type="hidden" name="debate_ids" value="{{ details.id }}">
+        {% endfor %}
+        <button>Delete this draw</button>
+    </form>
+</details>
+{% endif %}
+{% endif %}
+{% endblock %}

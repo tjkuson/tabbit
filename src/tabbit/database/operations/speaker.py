@@ -26,7 +26,7 @@ async def create_speaker(
         team_id=speaker_create.team_id,
     )
     session.add(speaker_model)
-    await session.commit()
+    await session.flush()
     return speaker_model.id
 
 
@@ -68,7 +68,7 @@ async def delete_speaker(
         return None
 
     await session.delete(speaker_model)
-    await session.commit()
+    await session.flush()
     return speaker_id
 
 
@@ -93,7 +93,7 @@ async def patch_speaker(
 
     if name is not Unset:
         speaker_model.name = name
-    await session.commit()
+    await session.flush()
     return speaker_model.to_schema()
 
 

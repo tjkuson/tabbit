@@ -31,7 +31,7 @@ async def create_tag(
         tournament_id=tag_create.tournament_id,
     )
     session.add(tag_model)
-    await session.commit()
+    await session.flush()
     return tag_model.id
 
 
@@ -73,7 +73,7 @@ async def delete_tag(
         return None
 
     await session.delete(tag_model)
-    await session.commit()
+    await session.flush()
     return tag_id
 
 
@@ -99,7 +99,7 @@ async def patch_tag(
     if tag_patch.name is not Unset:
         tag_model.name = tag_patch.name
 
-    await session.commit()
+    await session.flush()
     return tag_model.to_schema()
 
 
@@ -186,7 +186,7 @@ async def add_speakers_to_tag(
         )
         for speaker in speakers
     )
-    await session.commit()
+    await session.flush()
     return tag_id
 
 
@@ -213,7 +213,6 @@ async def remove_speaker_from_tag(
         )
         .returning(models.SpeakerTag.tag_id),
     )
-    await session.commit()
     return removed_tag_id
 
 
@@ -268,7 +267,7 @@ async def add_judges_to_tag(
         )
         for judge_id in judge_ids
     )
-    await session.commit()
+    await session.flush()
     return tag_id
 
 
@@ -292,7 +291,6 @@ async def remove_judge_from_tag(
         .where(models.JudgeTag.tag_id == tag_id, models.JudgeTag.judge_id == judge_id)
         .returning(models.JudgeTag.tag_id),
     )
-    await session.commit()
     return removed_tag_id
 
 
