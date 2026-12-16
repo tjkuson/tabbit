@@ -1,7 +1,6 @@
 """HTTP API endpoints for motions."""
 
 import http
-import logging
 from typing import Annotated
 from typing import Final
 
@@ -22,8 +21,6 @@ from tabbit.http.api.schemas.motion import MotionCreate
 from tabbit.http.api.schemas.motion import MotionID
 from tabbit.http.api.schemas.motion import MotionPatch
 
-logger = logging.getLogger(__name__)
-
 motions_router: Final = APIRouter(
     prefix="/motion",
     tags=[Tags.MOTION],
@@ -41,7 +38,6 @@ async def create_motion(
     """Create a motion."""
     db_motion = db_schemas.MotionCreate(**motion.model_dump())
     motion_id = await crud.create_motion(session, db_motion)
-    logger.info("Created motion.", extra={"motion_id": motion_id})
     return MotionID(id=motion_id)
 
 
@@ -58,7 +54,6 @@ async def get_motion(
     if db_motion is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Motion not found.")
 
-    logger.info("Got motion by ID.", extra={"motion_id": motion_id})
     return Motion.model_validate(db_motion)
 
 
@@ -75,8 +70,6 @@ async def delete_motion(
     deleted_id = await crud.delete_motion(session, motion_id)
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Motion not found.")
-
-    logger.info("Deleted motion by ID.", extra={"motion_id": motion_id})
 
 
 @motions_router.patch(
@@ -95,10 +88,6 @@ async def patch_motion(
     if db_motion is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Motion not found.")
 
-    logger.info(
-        "Patched motion.",
-        extra={"motion_patch": motion_patch},
-    )
     return Motion.model_validate(db_motion)
 
 
@@ -110,5 +99,4 @@ async def list_motions(
     """List motions with optional filtering and pagination."""
     db_query = db_schemas.ListMotionsQuery(**query.model_dump())
     db_motions = await crud.list_motions(session, db_query)
-    logger.info("Listed motions.", extra={"query": query})
     return [Motion.model_validate(db_motion) for db_motion in db_motions]

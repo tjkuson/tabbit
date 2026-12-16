@@ -1,7 +1,6 @@
 """HTTP API endpoints for ballots."""
 
 import http
-import logging
 from typing import Final
 
 from fastapi import APIRouter
@@ -15,8 +14,6 @@ from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
 from tabbit.http.api.schemas.ballot import Ballot
 from tabbit.http.api.schemas.fields import PositiveInt64
-
-logger = logging.getLogger(__name__)
 
 ballots_router: Final = APIRouter(
     prefix="/debate/{debate_id}/ballot",
@@ -41,7 +38,6 @@ async def put_ballot(
     if replaced is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Debate not found.")
 
-    logger.info("Saved ballot.", extra={"debate_id": debate_id})
     return Response(
         status_code=http.HTTPStatus.NO_CONTENT if replaced else http.HTTPStatus.CREATED,
     )
@@ -60,5 +56,4 @@ async def get_ballot(
     if ballot is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Ballot not found.")
 
-    logger.info("Got ballot.", extra={"debate_id": debate_id})
     return Ballot.from_domain(ballot)

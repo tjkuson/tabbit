@@ -26,7 +26,7 @@ async def create_judge(
         tournament_id=judge_create.tournament_id,
     )
     session.add(judge_model)
-    await session.commit()
+    await session.flush()
     return judge_model.id
 
 
@@ -68,7 +68,7 @@ async def delete_judge(
         return None
 
     await session.delete(judge_model)
-    await session.commit()
+    await session.flush()
     return judge_id
 
 
@@ -93,7 +93,7 @@ async def patch_judge(
 
     if name is not Unset:
         judge_model.name = name
-    await session.commit()
+    await session.flush()
     return judge_model.to_schema()
 
 

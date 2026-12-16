@@ -1,5 +1,6 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from tabbit.database import models
 from tabbit.database.schemas.debate import Debate
@@ -19,7 +20,11 @@ async def get_debate(
     Returns:
         The debate if found, None otherwise.
     """
-    debate_model = await session.get(models.Debate, debate_id)
+    debate_model = await session.get(
+        models.Debate,
+        debate_id,
+        options=[selectinload(models.Debate.teams)],
+    )
     if debate_model is None:
         return None
     else:
@@ -44,10 +49,11 @@ async def list_debates(
         .order_by(models.Debate.id)
         .offset(list_debates_query.offset)
         .limit(list_debates_query.limit)
+        .options(selectinload(models.Debate.teams))
     )
     if list_debates_query.round_id is not None:
         query = query.filter(models.Debate.round_id == list_debates_query.round_id)
 
     result = await session.execute(query)
-    debates = result.unique().scalars().all()
+    debates = result.scalars().all()
     return [debate_model.to_schema() for debate_model in debates]

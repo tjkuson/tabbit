@@ -1,5 +1,4 @@
 import http
-import logging
 from typing import Annotated
 from typing import Final
 
@@ -19,8 +18,6 @@ from tabbit.http.api.schemas.team import Team
 from tabbit.http.api.schemas.team import TeamCreate
 from tabbit.http.api.schemas.team import TeamID
 from tabbit.http.api.schemas.team import TeamPatch
-
-logger = logging.getLogger(__name__)
 
 teams_router: Final = APIRouter(
     prefix="/team",
@@ -42,7 +39,6 @@ async def create_team(
     """Create a team."""
     db_team = db_schemas.TeamCreate(**team.model_dump())
     team_id = await crud.create_team(session, db_team)
-    logger.info("Created team.", extra={"team_id": team_id})
     return TeamID(id=team_id)
 
 
@@ -59,7 +55,6 @@ async def get_team(
     if db_team is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Team not found.")
 
-    logger.info("Got team by ID.", extra={"team_id": team_id})
     return Team.model_validate(db_team)
 
 
@@ -76,8 +71,6 @@ async def delete_team(
     deleted_id = await crud.delete_team(session, team_id)
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Team not found.")
-
-    logger.info("Deleted team by ID.", extra={"team_id": team_id})
 
 
 @teams_router.patch(
@@ -97,10 +90,6 @@ async def patch_team(
     if db_team is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Team not found.")
 
-    logger.info(
-        "Patched team.",
-        extra={"team_patch": team_patch},
-    )
     return Team.model_validate(db_team)
 
 
@@ -112,5 +101,4 @@ async def list_teams(
     """List teams with optional filtering and pagination."""
     db_query = db_schemas.ListTeamsQuery(**query.model_dump())
     db_teams = await crud.list_teams(session, db_query)
-    logger.info("Listed teams.", extra={"query": query})
     return [Team.model_validate(db_team) for db_team in db_teams]

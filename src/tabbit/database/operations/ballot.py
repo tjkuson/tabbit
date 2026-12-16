@@ -2,7 +2,7 @@ from typing import assert_never
 
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import selectinload
 
 from tabbit.database import models
 from tabbit.debating.british_parliamentary import Ballot
@@ -25,7 +25,11 @@ async def save_ballot(
     Returns:
         Whether there was an earlier ballot, None if the debate was not found.
     """
-    debate_model = await session.get(models.Debate, debate_id)
+    debate_model = await session.get(
+        models.Debate,
+        debate_id,
+        options=[selectinload(models.Debate.teams)],
+    )
     if debate_model is None:
         return None
 
@@ -47,7 +51,7 @@ async def save_ballot(
         for team in debate_model.teams
         for sequence, speech in enumerate(ballot.speeches[team.position], start=1)
     )
-    await session.commit()
+    await session.flush()
     return replaced
 
 
@@ -68,7 +72,7 @@ async def get_ballot(
         models.Debate,
         debate_id,
         options=[
-            joinedload(models.Debate.teams).joinedload(models.DebateTeam.speeches),
+            selectinload(models.Debate.teams).selectinload(models.DebateTeam.speeches),
         ],
     )
     if debate_model is None:

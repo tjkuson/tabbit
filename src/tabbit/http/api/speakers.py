@@ -1,5 +1,4 @@
 import http
-import logging
 from typing import Annotated
 from typing import Final
 
@@ -23,8 +22,6 @@ from tabbit.http.api.schemas.speaker import SpeakerID
 from tabbit.http.api.schemas.speaker import SpeakerPatch
 from tabbit.sentinel import Unset
 
-logger = logging.getLogger(__name__)
-
 speakers_router: Final = APIRouter(
     prefix="/speaker",
     tags=[Tags.SPEAKER],
@@ -42,7 +39,6 @@ async def create_speaker(
     """Create a speaker."""
     db_speaker = DBSpeakerCreate(**speaker.model_dump())
     speaker_id = await crud.create_speaker(session, db_speaker)
-    logger.info("Created speaker.", extra={"speaker_id": speaker_id})
     return SpeakerID(id=speaker_id)
 
 
@@ -59,7 +55,6 @@ async def get_speaker(
     if db_speaker is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Speaker not found.")
 
-    logger.info("Got speaker by ID.", extra={"speaker_id": speaker_id})
     return Speaker.model_validate(db_speaker)
 
 
@@ -78,8 +73,6 @@ async def delete_speaker(
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Speaker not found.")
 
-    logger.info("Deleted speaker by ID.", extra={"speaker_id": speaker_id})
-
 
 @speakers_router.patch(
     "/{speaker_id}",
@@ -96,10 +89,6 @@ async def patch_speaker(
     if db_speaker is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Speaker not found.")
 
-    logger.info(
-        "Patched speaker.",
-        extra={"speaker_patch": speaker_patch},
-    )
     return Speaker.model_validate(db_speaker)
 
 
@@ -111,5 +100,4 @@ async def list_speakers(
     """List speakers with optional filtering and pagination."""
     db_query = DBListSpeakersQuery(**query.model_dump())
     db_speakers = await crud.list_speakers(session, db_query)
-    logger.info("Listed speakers.", extra={"query": query})
     return [Speaker.model_validate(db_speaker) for db_speaker in db_speakers]

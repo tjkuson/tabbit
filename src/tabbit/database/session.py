@@ -1,8 +1,10 @@
 import contextlib
+import http
 from collections.abc import AsyncGenerator
 from typing import Annotated
 
 from fastapi import Depends
+from fastapi import Request
 from sqlalchemy import URL
 from sqlalchemy import event
 from sqlalchemy import text
@@ -46,44 +48,27 @@ async def create_schema(engine: AsyncEngine) -> None:
         await conn.run_sync(Base.metadata.create_all)
 
 
-@contextlib.asynccontextmanager
-async def read_transaction(session: AsyncSession) -> AsyncGenerator[None]:
-    """Open a transaction in which every query sees the same data.
-
-    The transaction is begun by hand because the `sqlite3` driver, in its default
-    mode, only begins one before a write. The session must not be in a transaction
-    already.
-    """
-    async with session.begin():
-        await session.execute(text("BEGIN"))
-        yield
-
-
-@contextlib.asynccontextmanager
-async def write_transaction(session: AsyncSession) -> AsyncGenerator[None]:
-    """Open a transaction that takes the write lock before it reads.
-
-    Nothing can then change between what it reads and what it writes. The changes
-    are committed when the block ends, and rolled back if it raises. The session
-    must not be in a transaction already.
-    """
-    async with session.begin():
-        await session.execute(text("BEGIN IMMEDIATE"))
-        yield
-
-
 async def get_engine() -> AsyncGenerator[AsyncEngine]:
     """Yield an engine for the configured database."""
     async with open_engine(settings.database_url) as engine:
         yield engine
 
 
+@contextlib.asynccontextmanager
 async def get_session(
+    request: Request,
     engine: Annotated[AsyncEngine, Depends(get_engine, scope="lifespan")],
 ) -> AsyncGenerator[AsyncSession]:
-    """Yield an async database session."""
-    async with AsyncSession(engine, expire_on_commit=False) as session:
+    """Run a request in one transaction, undoing its changes if it raises.
+
+    A request that can make changes takes the write lock before it reads anything,
+    so that whatever it checks is still true when it saves. It waits if another
+    request has the lock, and fails if the wait is too long.
+    """
+    begin = "BEGIN" if request.method == http.HTTPMethod.GET else "BEGIN IMMEDIATE"
+    async with AsyncSession(engine) as session, session.begin():
+        await session.execute(text(begin))
         yield session
 
 
-type SessionDep = Annotated[AsyncSession, Depends(get_session)]
+type SessionDep = Annotated[AsyncSession, Depends(get_session, scope="function")]

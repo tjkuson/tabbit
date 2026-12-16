@@ -223,7 +223,7 @@ class Debate(Base):
         ForeignKey(f"{TableName.ROUND}.id", ondelete="CASCADE"),
     )
 
-    teams: Mapped[list[DebateTeam]] = relationship(lazy="joined")
+    teams: Mapped[list[DebateTeam]] = relationship(lazy="raise")
 
     def to_schema(self) -> DebateSchema:
         return DebateSchema(
@@ -311,7 +311,10 @@ class DebateTeam(Base):
     )
     pulled_up: Mapped[bool] = mapped_column(Boolean(create_constraint=True))
 
-    speeches: Mapped[list[Speech]] = relationship(order_by="Speech.sequence")
+    speeches: Mapped[list[Speech]] = relationship(
+        order_by="Speech.sequence",
+        lazy="raise",
+    )
 
 
 @final

@@ -35,7 +35,7 @@ async def create_tournament(
         slug=tournament_create.slug,
     )
     session.add(tournament_model)
-    await session.commit()
+    await session.flush()
     return tournament_model.id
 
 
@@ -78,7 +78,7 @@ async def delete_tournament(
         return None
 
     await session.delete(tournament_model)
-    await session.commit()
+    await session.flush()
     return tournament_id
 
 
@@ -115,7 +115,7 @@ async def patch_tournament(
     if tournament_patch.abbreviation is not Unset:
         tournament_model.abbreviation = tournament_patch.abbreviation
 
-    await session.commit()
+    await session.flush()
     return tournament_model.to_schema()
 
 

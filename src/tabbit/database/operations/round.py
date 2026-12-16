@@ -8,7 +8,6 @@ from tabbit.database.schemas.round import ListRoundsQuery
 from tabbit.database.schemas.round import Round
 from tabbit.database.schemas.round import RoundCreate
 from tabbit.database.schemas.round import RoundPatch
-from tabbit.database.session import write_transaction
 from tabbit.exceptions import TabbitLaterRoundDrawnError
 from tabbit.exceptions import TabbitRoundDrawnError
 from tabbit.exceptions import TabbitRoundHasBallotsError
@@ -32,23 +31,22 @@ async def create_round(
         sqlalchemy.exc.IntegrityError: When unique constraints are violated.
         TabbitLaterRoundDrawnError: If a later round has debates.
     """
-    async with write_transaction(session):
-        if await _is_later_round_drawn(
-            session,
-            round_create.tournament_id,
-            round_create.sequence,
-        ):
-            raise TabbitLaterRoundDrawnError
+    if await _is_later_round_drawn(
+        session,
+        round_create.tournament_id,
+        round_create.sequence,
+    ):
+        raise TabbitLaterRoundDrawnError
 
-        round_model = models.Round(
-            name=round_create.name,
-            abbreviation=round_create.abbreviation,
-            tournament_id=round_create.tournament_id,
-            sequence=round_create.sequence,
-        )
-        session.add(round_model)
-        await session.flush()
-        return round_model.id
+    round_model = models.Round(
+        name=round_create.name,
+        abbreviation=round_create.abbreviation,
+        tournament_id=round_create.tournament_id,
+        sequence=round_create.sequence,
+    )
+    session.add(round_model)
+    await session.flush()
+    return round_model.id
 
 
 async def get_round(
@@ -87,24 +85,14 @@ async def delete_round(
     Raises:
         TabbitRoundHasBallotsError: If any of the round's debates has a ballot.
     """
-    has_ballots = (
-        select(models.Speech)
-        .join(models.DebateTeam)
-        .where(models.DebateTeam.round_id == round_id)
-        .exists()
-    )
-    # If this were a separate check, a ballot could be saved just after it and then
-    # be deleted too.
-    deleted_id = await session.scalar(
-        delete(models.Round)
-        .where(models.Round.id == round_id, ~has_ballots)
-        .returning(models.Round.id),
-    )
-    if deleted_id is None and await session.get(models.Round, round_id) is not None:
+    if await has_ballots(session, round_id):
         raise TabbitRoundHasBallotsError(f"Round {round_id} has ballots.")
 
-    await session.commit()
-    return deleted_id
+    return await session.scalar(
+        delete(models.Round)
+        .where(models.Round.id == round_id)
+        .returning(models.Round.id),
+    )
 
 
 async def patch_round(
@@ -128,30 +116,31 @@ async def patch_round(
         TabbitLaterRoundDrawnError: If the round would move before a round that
             has debates.
     """
-    async with write_transaction(session):
-        round_model = await session.get(models.Round, round_id)
-        if round_model is None:
-            return None
+    round_model = await session.get(models.Round, round_id)
+    if round_model is None:
+        return None
 
-        if (
-            round_patch.sequence is not Unset
-            and round_patch.sequence != round_model.sequence
+    if (
+        round_patch.sequence is not Unset
+        and round_patch.sequence != round_model.sequence
+    ):
+        if await is_round_drawn(session, round_id):
+            raise TabbitRoundDrawnError(f"Round {round_id} has debates.")
+        if await _is_later_round_drawn(
+            session,
+            round_model.tournament_id,
+            round_patch.sequence,
         ):
-            if await is_round_drawn(session, round_id):
-                raise TabbitRoundDrawnError(f"Round {round_id} has debates.")
-            if await _is_later_round_drawn(
-                session,
-                round_model.tournament_id,
-                round_patch.sequence,
-            ):
-                raise TabbitLaterRoundDrawnError
-            round_model.sequence = round_patch.sequence
+            raise TabbitLaterRoundDrawnError
+        round_model.sequence = round_patch.sequence
 
-        if round_patch.name is not Unset:
-            round_model.name = round_patch.name
-        if round_patch.abbreviation is not Unset:
-            round_model.abbreviation = round_patch.abbreviation
-        return round_model.to_schema()
+    if round_patch.name is not Unset:
+        round_model.name = round_patch.name
+    if round_patch.abbreviation is not Unset:
+        round_model.abbreviation = round_patch.abbreviation
+
+    await session.flush()
+    return round_model.to_schema()
 
 
 async def list_rounds(
@@ -193,6 +182,17 @@ async def is_round_drawn(session: AsyncSession, round_id: int) -> bool:
         select(exists().where(models.Debate.round_id == round_id)),
     )
     return is_drawn.one()
+
+
+async def has_ballots(session: AsyncSession, round_id: int) -> bool:
+    """Say whether any of a round's debates has a ballot."""
+    speeches = (
+        select(models.Speech)
+        .join(models.DebateTeam)
+        .where(models.DebateTeam.round_id == round_id)
+    )
+    has_speeches = await session.scalars(select(speeches.exists()))
+    return has_speeches.one()
 
 
 async def _is_later_round_drawn(

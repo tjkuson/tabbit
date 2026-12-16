@@ -2,10 +2,9 @@ from typing import assert_never
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import selectinload
 
 from tabbit.database import models
-from tabbit.database.session import read_transaction
 from tabbit.debating.british_parliamentary import DecidedDebate
 from tabbit.debating.british_parliamentary import Standing
 from tabbit.debating.british_parliamentary import UndecidedDebate
@@ -15,7 +14,7 @@ from tabbit.debating.british_parliamentary import rank_teams
 async def get_standings(
     session: AsyncSession,
     tournament_id: int,
-) -> list[Standing] | None:
+) -> list[Standing]:
     """Work out the standings of a tournament from its ballots.
 
     Args:
@@ -23,25 +22,20 @@ async def get_standings(
         tournament_id: The ID of the tournament.
 
     Returns:
-        The standings, None if the tournament was not found.
+        The teams from best to worst.
     """
-    async with read_transaction(session):
-        tournament_model = await session.get(models.Tournament, tournament_id)
-        if tournament_model is None:
-            return None
-
-        debate_models = await session.scalars(
-            select(models.Debate)
-            .join(models.Round)
-            .where(models.Round.tournament_id == tournament_id)
-            .options(
-                joinedload(models.Debate.teams).joinedload(models.DebateTeam.speeches),
-            ),
-        )
-        team_ids = await session.scalars(
-            select(models.Team.id).where(models.Team.tournament_id == tournament_id),
-        )
-        debates = [debate_model.to_domain() for debate_model in debate_models.unique()]
+    debate_models = await session.scalars(
+        select(models.Debate)
+        .join(models.Round)
+        .where(models.Round.tournament_id == tournament_id)
+        .options(
+            selectinload(models.Debate.teams).selectinload(models.DebateTeam.speeches),
+        ),
+    )
+    team_ids = await session.scalars(
+        select(models.Team.id).where(models.Team.tournament_id == tournament_id),
+    )
+    debates = [debate_model.to_domain() for debate_model in debate_models]
 
     decided = []
     for debate in debates:

@@ -1,5 +1,4 @@
 import http
-import logging
 from typing import Annotated
 from typing import Final
 
@@ -23,8 +22,6 @@ from tabbit.http.api.schemas.judge import JudgePatch
 from tabbit.http.api.schemas.judge import ListJudgesQuery
 from tabbit.sentinel import Unset
 
-logger = logging.getLogger(__name__)
-
 judges_router: Final = APIRouter(
     prefix="/judge",
     tags=[Tags.JUDGE],
@@ -42,7 +39,6 @@ async def create_judge(
     """Create a judge."""
     db_judge = DBJudgeCreate(**judge.model_dump())
     judge_id = await crud.create_judge(session, db_judge)
-    logger.info("Created judge.", extra={"judge_id": judge_id})
     return JudgeID(id=judge_id)
 
 
@@ -59,7 +55,6 @@ async def get_judge(
     if db_judge is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Judge not found.")
 
-    logger.info("Got judge by ID.", extra={"judge_id": judge_id})
     return Judge.model_validate(db_judge)
 
 
@@ -77,8 +72,6 @@ async def delete_judge(
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Judge not found.")
 
-    logger.info("Deleted judge by ID.", extra={"judge_id": judge_id})
-
 
 @judges_router.patch(
     "/{judge_id}",
@@ -95,10 +88,6 @@ async def patch_judge(
     if db_judge is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Judge not found.")
 
-    logger.info(
-        "Patched judge.",
-        extra={"judge_patch": judge_patch},
-    )
     return Judge.model_validate(db_judge)
 
 
@@ -110,5 +99,4 @@ async def list_judges(
     """List judges with optional filtering and pagination."""
     db_query = DBListJudgesQuery(**query.model_dump())
     db_judges = await crud.list_judges(session, db_query)
-    logger.info("Listed judges.", extra={"query": query})
     return [Judge.model_validate(db_judge) for db_judge in db_judges]
