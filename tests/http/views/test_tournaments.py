@@ -31,12 +31,15 @@ def test_next_step_follows_the_tournament() -> None:
                 },
             )
         with_teams = client.get("/tournaments/iv")
+        client.post("/tournaments/iv/rooms", data={"names": "Simon 3.40"})
+        with_rooms = client.get("/tournaments/iv")
         with_round = client.post("/tournaments/iv/rounds", data={"sequence": 1})
         client.post("/tournaments/iv/rounds/1/draw")
         with_draw = client.get("/tournaments/iv")
 
     assert "Add the teams" in new.text
-    assert "Add the first round" in with_teams.text
+    assert "Add the rooms" in with_teams.text
+    assert "Add the first round" in with_rooms.text
     assert "Draw Round 1" in with_round.text
     assert "Enter the ballots for Round 1" in with_draw.text
 
@@ -46,6 +49,7 @@ def test_next_step_follows_the_tournament() -> None:
     [
         "/tournaments/zagrebopen",
         "/tournaments/iv/teams/1",
+        "/tournaments/iv/rooms/1",
         "/tournaments/iv/rounds/1",
         "/tournaments/iv/debates/1/ballot",
     ],

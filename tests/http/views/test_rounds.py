@@ -7,8 +7,9 @@ from tabbit.testing import http_client
 
 
 def _add_teams(client: TestClient, count: int) -> None:
-    """Add a tournament with this many teams."""
+    """Add a tournament with this many teams, and two rooms."""
     client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+    client.post("/tournaments/iv/rooms", data={"names": "Simon 3.40\nSimon 3.41"})
     for number in range(count):
         client.post(
             "/tournaments/iv/teams",
@@ -81,7 +82,10 @@ def test_old_page_cannot_delete_a_newer_draw() -> None:
         _add_teams(client, 4)
         client.post("/tournaments/iv/rounds", data={"sequence": 1})
         client.post("/tournaments/iv/rounds/1/draw")
-        client.post("/tournaments/iv/rounds/1/draw/delete", data={"debate_ids": [1]})
+        client.post(
+            "/tournaments/iv/rounds/1/draw/delete",
+            data={"debate_ids": [1]},
+        )
         client.post("/tournaments/iv/rounds/1/draw")
         refused = client.post(
             "/tournaments/iv/rounds/1/draw/delete",

@@ -6,6 +6,7 @@ from tabbit.http.api.ballots import ballots_router
 from tabbit.http.api.debates import debates_router
 from tabbit.http.api.judges import judges_router
 from tabbit.http.api.motions import motions_router
+from tabbit.http.api.rooms import rooms_router
 from tabbit.http.api.rounds import rounds_router
 from tabbit.http.api.speakers import speakers_router
 from tabbit.http.api.tags import tags_router
@@ -17,6 +18,7 @@ api_router.include_router(ballots_router)
 api_router.include_router(debates_router)
 api_router.include_router(judges_router)
 api_router.include_router(motions_router)
+api_router.include_router(rooms_router)
 api_router.include_router(rounds_router)
 api_router.include_router(speakers_router)
 api_router.include_router(tags_router)

@@ -20,6 +20,11 @@ def _draw_two_rounds(client: TestClient) -> None:
                 "/api/v1/teams",
                 json={"name": f"Team {number}", "tournament_id": tournament_id},
             )
+        for room in ("Simon 3.40", "Simon 3.41"):
+            client.post(
+                "/api/v1/rooms",
+                json={"name": room, "tournament_id": tournament_id},
+            )
         client.post(
             "/api/v1/rounds",
             json={

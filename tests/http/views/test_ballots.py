@@ -7,7 +7,7 @@ from tabbit.testing import http_client
 
 
 def _draw_debates(client: TestClient, *extra_teams: str) -> None:
-    """Draw a round with four teams and any extra ones.
+    """Draw a round in two rooms, with four teams and any extra ones.
 
     Team 1 has speakers 1 and 2, and so on.
     """
@@ -21,6 +21,7 @@ def _draw_debates(client: TestClient, *extra_teams: str) -> None:
                 "second_speaker": "Emmeline Pankhurst",
             },
         )
+    client.post("/tournaments/iv/rooms", data={"names": "Simon 3.40\nSimon 3.41"})
     client.post("/tournaments/iv/rounds", data={"sequence": 1})
     client.post("/tournaments/iv/rounds/1/draw")
 

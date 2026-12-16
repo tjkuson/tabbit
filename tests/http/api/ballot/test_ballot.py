@@ -27,6 +27,7 @@ def _prepare_speeches(
                 "/api/v1/speakers",
                 json={"name": name, "team_id": team_id},
             )
+    client.post("/api/v1/rooms", json={"name": "Simon 3.40", "tournament_id": 1})
     client.post(
         "/api/v1/rounds",
         json={"name": "Round 1", "sequence": 1, "tournament_id": 1},

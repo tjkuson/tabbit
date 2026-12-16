@@ -22,6 +22,17 @@ class Debate(BaseModel):
         description="The round ID.",
         examples=[42],
     )
+    room_id: int = Field(
+        description="The ID of the room that the debate is in.",
+        examples=[42],
+    )
+    expected_room_name: str = Field(
+        description=(
+            "The name of the room that the teams expect: the one the debate was drawn "
+            "in, or the one they have been told since."
+        ),
+        examples=["Room 3.204"],
+    )
     team_ids: Mapping[DebatePosition, int] = Field(
         description="The ID of the team in each position.",
         examples=[

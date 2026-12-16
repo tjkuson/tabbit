@@ -6,7 +6,7 @@ from tabbit.testing import http_client
 
 
 def _create_round(client: TestClient, *, teams: int) -> int:
-    """Create a round in a new tournament with the given number of teams."""
+    """Create a round in a new tournament with these teams and two rooms."""
     response = client.post(
         "/api/v1/tournaments",
         json={"name": "Manchester IV", "slug": "manchesteriv"},
@@ -16,6 +16,11 @@ def _create_round(client: TestClient, *, teams: int) -> int:
         client.post(
             "/api/v1/teams",
             json={"name": f"Team {number}", "tournament_id": tournament_id},
+        )
+    for room in ("Simon 3.40", "Simon 3.41"):
+        client.post(
+            "/api/v1/rooms",
+            json={"name": room, "tournament_id": tournament_id},
         )
     response = client.post(
         "/api/v1/rounds",
@@ -148,6 +153,8 @@ def test_next_round_is_drawn_from_the_results() -> None:
                     json={"name": speaker_name, "team_id": team["id"]},
                 ).json()
                 speaker_ids[team["id"]].append(speaker["id"])
+        for room in ("Simon 3.40", "Simon 3.41"):
+            client.post("/api/v1/rooms", json={"name": room, "tournament_id": 1})
         for sequence in (1, 2):
             client.post(
                 "/api/v1/rounds",
@@ -311,6 +318,7 @@ def test_deleting_draw_keeps_other_rounds() -> None:
         )
         for name in ("Zagreb A", "Zagreb B", "Zagreb C", "Zagreb D"):
             client.post("/api/v1/teams", json={"name": name, "tournament_id": 2})
+        client.post("/api/v1/rooms", json={"name": "Simon 3.40", "tournament_id": 2})
         client.post(
             "/api/v1/rounds",
             json={

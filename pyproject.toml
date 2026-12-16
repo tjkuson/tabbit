@@ -126,7 +126,9 @@ extend-select = [
     "E",
     "F",
     "PGH",
-    "PL",
+    "PLC",
+    "PLE",
+    "PLW",
     "UP",
     "FURB",
     "RUF",
@@ -135,7 +137,6 @@ extend-select = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = [
     "INP001",  # Test directories are not packages under pytest importlib mode.
-    "PLR2004",  # Magic values in tests are fine.
 ]
 
 [tool.ruff.lint.flake8-tidy-imports]

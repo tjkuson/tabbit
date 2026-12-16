@@ -10,6 +10,7 @@ from tabbit.testing import http_client
         ("teams", {"name": "Team 2", "tournament_id": 1}),
         ("speakers", {"name": "Emmeline", "team_id": 1}),
         ("judges", {"name": "Emmeline", "tournament_id": 1}),
+        ("rooms", {"name": "Simon 3.40", "tournament_id": 1}),
         (
             "rounds",
             {"name": "Round 2", "sequence": 2, "tournament_id": 1},

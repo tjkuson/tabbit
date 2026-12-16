@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "macros.html" import count %}
+{% block title %}Rooms for {{ round.name }} - {{ tournament.name }}{% endblock %}
+{% block content %}
+{% set page = url_for("room_availability_page", slug=tournament.slug, round_id=round.id) %}
+<h1>Rooms for {{ round.name }}</h1>
+{% if missing_rooms > 0 %}
+<p role="alert">Nothing was changed, because {{ count(missing_rooms, "debate") }} would be left without a room. <a href="{{ url_for('rooms_page', slug=tournament.slug) }}">Add {{ count(missing_rooms, "room") }}</a>, or tick more of these.</p>
+{% endif %}
+{% if rooms %}
+<p>Tick the rooms that {{ round.name }} can use.</p>
+<ul>
+    <li><a href="{{ page.include_query_params(tick='all') }}">Tick all</a></li>
+    <li><a href="{{ page.include_query_params(tick='none') }}">Tick none</a></li>
+</ul>
+<form method="post" action="{{ page }}">
+    <ul>
+        {% for entry in rooms %}
+        <li>
+            {% if entry.is_available %}
+            <input type="hidden" name="available_before" value="{{ entry.room.id }}">
+            {% endif %}
+            <label>
+                <input type="checkbox" name="available" value="{{ entry.room.id }}"{% if entry.room.id in ticked %} checked{% endif %}>
+                {{ entry.room.name }}
+            </label>
+        </li>
+        {% endfor %}
+    </ul>
+    <p>Saving changes only the rooms whose ticks you change here, in this round or in every later one too.</p>
+    <button name="rounds" value="this_and_later">Save for {{ round.name }} and later rounds</button>
+    <button name="rounds" value="this">Save for {{ round.name }} only</button>
+</form>
+{% else %}
+<p>There are no rooms yet. <a href="{{ url_for('rooms_page', slug=tournament.slug) }}">Add the rooms</a>.</p>
+{% endif %}
+{% endblock %}

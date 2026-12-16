@@ -8,15 +8,18 @@ from fastapi import Query
 from fastapi import Request
 from fastapi import Response
 
+from tabbit.database.operations import room as room_crud
 from tabbit.database.operations import standings as standings_crud
 from tabbit.database.operations import tournament as crud
 from tabbit.database.schemas import tournament as db_schemas
 from tabbit.database.session import SessionDep
+from tabbit.exceptions import TabbitRoomOrderError
 from tabbit.exceptions import TabbitSlugTakenError
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
 from tabbit.http.api.schemas.fields import PositiveInt64
+from tabbit.http.api.schemas.room import RoomOrder
 from tabbit.http.api.schemas.standings import Standing
 from tabbit.http.api.schemas.tournament import ListTournamentsQuery
 from tabbit.http.api.schemas.tournament import Slug
@@ -148,6 +151,46 @@ async def get_standings(
 
     standings = await standings_crud.get_standings(session, tournament_id)
     return [Standing.from_domain(entry.standing) for entry in standings]
+
+
+@tournaments_router.get(
+    "/{tournament_id}/room-order",
+    responses=not_found_response("tournament"),
+)
+async def get_room_order(
+    tournament_id: PositiveInt64,
+    session: SessionDep,
+) -> RoomOrder:
+    """Get the order in which rounds use the tournament's rooms."""
+    if await crud.get_tournament(session, tournament_id) is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
+
+    rooms = await room_crud.list_rooms_in_tournament(session, tournament_id)
+    return RoomOrder(room_ids=[room.id for room in rooms])
+
+
+@tournaments_router.put(
+    "/{tournament_id}/room-order",
+    status_code=http.HTTPStatus.NO_CONTENT,
+    responses=not_found_response("tournament")
+    | conflict_response("The order does not have all of the tournament's rooms"),
+)
+async def put_room_order(
+    tournament_id: PositiveInt64,
+    order: RoomOrder,
+    session: SessionDep,
+) -> None:
+    """Change the order in which rounds use the tournament's rooms."""
+    if await crud.get_tournament(session, tournament_id) is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
+
+    try:
+        await room_crud.order_rooms(session, tournament_id, order.room_ids)
+    except TabbitRoomOrderError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "The order must have all of the tournament's rooms, and no others.",
+        ) from exc
 
 
 @tournaments_router.get("")

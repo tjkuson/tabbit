@@ -1,6 +1,8 @@
 from sqlalchemy import delete
 from sqlalchemy import exists
 from sqlalchemy import func
+from sqlalchemy import insert
+from sqlalchemy import literal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,7 +23,7 @@ async def create_round(
     session: AsyncSession,
     round_create: RoundCreate,
 ) -> int:
-    """Create a round in the database.
+    """Create a round, which can use the same rooms as the round before it.
 
     Args:
         session: The database session to use for the operation.
@@ -57,6 +59,31 @@ async def create_round(
     )
     session.add(round_model)
     await session.flush()
+
+    previous_round_id = (
+        select(models.Round.id)
+        .where(
+            models.Round.tournament_id == round_create.tournament_id,
+            models.Round.sequence < round_create.sequence,
+        )
+        .order_by(models.Round.sequence.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    await session.execute(
+        insert(models.UnavailableRoom).from_select(
+            [
+                models.UnavailableRoom.round_id,
+                models.UnavailableRoom.room_id,
+                models.UnavailableRoom.tournament_id,
+            ],
+            select(
+                literal(round_model.id),
+                models.UnavailableRoom.room_id,
+                models.UnavailableRoom.tournament_id,
+            ).where(models.UnavailableRoom.round_id == previous_round_id),
+        ),
+    )
     return round_model.id
 
 

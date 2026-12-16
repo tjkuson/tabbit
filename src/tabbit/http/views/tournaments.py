@@ -12,6 +12,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from pydantic import ConfigDict
 
+from tabbit.database.operations import room as room_crud
 from tabbit.database.operations import team as team_crud
 from tabbit.database.operations import tournament as crud
 from tabbit.database.schemas.round import RoundDetails
@@ -82,12 +83,14 @@ async def tournament_page(
 ) -> Response:
     """Show how far a tournament has got, and what to do next."""
     team_count = await team_crud.count_teams(session, tournament.id)
+    rooms = await room_crud.list_rooms_in_tournament(session, tournament.id)
     return templates.TemplateResponse(
         request=request,
         name="tournament.html",
         context={
             "tournament": tournament,
             "team_count": team_count,
+            "room_count": len(rooms),
             "rounds": rounds,
             "current": current,
             "next_sequence": _next_sequence(rounds),

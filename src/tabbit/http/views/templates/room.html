@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "macros.html" import delete_form %}
+{% block title %}{{ room.name }} - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>{{ room.name }}</h1>
+
+{% if refused is not none %}
+<p role="alert">There is already a room called "{{ refused.name }}". Choose a different name.</p>
+{% endif %}
+<form method="post" action="{{ url_for('rename_room', slug=tournament.slug, room_id=room.id) }}">
+    <label for="name">Room name</label>
+    <input id="name" name="name" value="{{ refused.name if refused is not none else room.name }}" autocomplete="off" required>
+    <button>Rename room</button>
+</form>
+
+{% if not is_used %}
+{{ delete_form(
+    url_for("remove_room", slug=tournament.slug, room_id=room.id),
+    "Delete " ~ room.name,
+    "You can add the room again later."
+) }}
+{% endif %}
+{% endblock %}

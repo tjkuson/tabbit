@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Move a debate - {{ debate.round.name }} - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Move the debate in {{ debate.room.name }}</h1>
+<p>{{ debate.teams.values() | map(attribute="name") | join(", ") }}</p>
+{% if debate.has_ballot %}
+<p>This debate has a ballot, so it keeps its room.</p>
+{% elif not spare_rooms and not swaps %}
+<p>There is no other room for {{ debate.round.name }}. <a href="{{ url_for('rooms_page', slug=tournament.slug) }}">Add a room</a>, or <a href="{{ url_for('room_availability_page', slug=tournament.slug, round_id=debate.round.id) }}">make one available</a>.</p>
+{% else %}
+<p>If {{ debate.room.name }} can no longer be used, <a href="{{ url_for('room_availability_page', slug=tournament.slug, round_id=debate.round.id) }}">make it unavailable</a> instead, and the debate moves by itself.</p>
+{% macro move_form(room_ids, label) %}
+<form method="post" action="{{ url_for('move_debates', slug=tournament.slug, round_id=debate.round.id) }}">
+    <input type="hidden" name="room_ids" value='{{ room_ids | tojson }}'>
+    <button>{{ label }}</button>
+</form>
+{% endmacro %}
+{% if spare_rooms %}
+<h2>Move to a spare room</h2>
+<ul>
+    {% for room in spare_rooms %}
+    <li>{{ move_form({debate.id: room.id}, room.name) }}</li>
+    {% endfor %}
+</ul>
+{% endif %}
+{% if swaps %}
+<h2>Swap rooms with another debate</h2>
+<ul>
+    {% for other in swaps %}
+    <li>
+        {{ move_form({debate.id: other.room.id, other.id: debate.room.id}, other.room.name) }}
+        {{ other.teams.values() | map(attribute="name") | join(", ") }}
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+{% endif %}
+{% endblock %}

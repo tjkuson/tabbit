@@ -2,7 +2,11 @@
 {% from "macros.html" import count, delete_form, position_name, team_result %}
 {% block title %}{{ round.name }} - {{ tournament.name }}{% endblock %}
 {% block content %}
+{% set rooms_url = url_for("room_availability_page", slug=tournament.slug, round_id=round.id) %}
 <h1>{{ round.name }}</h1>
+{% if not round.progress.is_finished %}
+<p>{{ count(available_room_count, "room") }} available. <a href="{{ rooms_url }}">Change the rooms for {{ round.name }}</a>.</p>
+{% endif %}
 {% if not round.progress.is_drawn %}
 {% if turnout.teams == 0 %}
 <p>There are no teams to draw. <a href="{{ url_for('teams_page', slug=tournament.slug) }}">Add the teams</a>.</p>
@@ -17,6 +21,11 @@
 <p>
     There {{ "is" if turnout.teams == 1 else "are" }} {{ count(turnout.teams, "team") }}, but every debate needs {{ positions | length }}.
     <a href="{{ url_for('teams_page', slug=tournament.slug) }}">Add {{ count(turnout.missing_teams, "team") }}{% if turnout.full_debates > 0 %} or remove {{ turnout.spare_teams }}{% endif %}</a> before drawing this round.
+</p>
+{% elif available_room_count < turnout.full_debates %}
+<p>
+    {{ count(turnout.teams, "team") }} need {{ count(turnout.full_debates, "room") }}.
+    <a href="{{ url_for('rooms_page', slug=tournament.slug) }}">Add {{ count(turnout.full_debates - available_room_count, "room") }}</a> or <a href="{{ rooms_url }}">make more available</a> before drawing this round.
 </p>
 {% else %}
 <p>{{ count(turnout.teams, "team") }} will be drawn into {{ count(turnout.full_debates, "debate") }}.</p>
@@ -37,8 +46,37 @@
 <p>{{ round.progress.ballots }} of {{ count(round.progress.debates, "ballot") }} entered.</p>
 {% endif %}
 
+<p><a href="{{ url_for('draw_page', slug=tournament.slug, round_id=round.id) }}">See the draw</a>.</p>
+{% if moved %}
+<h2>Debates that have moved</h2>
+<p>These teams may still expect to be in a different room.</p>
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Expected in</th>
+            <th scope="col">Now in</th>
+            <th scope="col">Teams to tell</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for details in moved %}
+        <tr>
+            <td>{{ details.expected_room_name }}</td>
+            <td>{{ details.room.name }}</td>
+            <td>{{ details.teams.values() | map(attribute="name") | join(", ") }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+<form method="post" action="{{ url_for('set_expected_rooms', slug=tournament.slug, round_id=round.id) }}">
+    <input type="hidden" name="room_names" value='{{ room_names | tojson }}'>
+    <button>These teams have been told</button>
+</form>
+{% endif %}
+
 {% macro debate_header() %}
 <tr>
+    <th scope="col">Room</th>
     {% for position in positions %}
     <th scope="col">{{ position_name(position) }}</th>
     {% endfor %}
@@ -53,6 +91,7 @@
     <tbody>
         {% for details in missing %}
         <tr>
+            <th scope="row">{{ details.room.name }} (<a href="{{ url_for('move_debate_page', slug=tournament.slug, debate_id=details.id) }}">move</a>)</th>
             {% for position in positions %}
             <td>{{ details.teams[position].name }}</td>
             {% endfor %}
@@ -71,6 +110,7 @@
         {% for details in entered %}
         {% set results = details.debate.ballot.results() %}
         <tr>
+            <th scope="row">{{ details.room.name }}</th>
             {% for position in positions %}
             <td>{{ team_result(details.teams[position], results[position]) }}</td>
             {% endfor %}
@@ -82,7 +122,7 @@
 {% else %}
 <details>
     <summary>Delete this draw</summary>
-    <p>You can then draw the round again, but you cannot get this draw back. Once a ballot has been entered, the draw cannot be deleted.</p>
+    <p>Teams may already be in their rooms. You can then draw the round again, but you cannot get this draw back. Once a ballot has been entered, the draw cannot be deleted.</p>
     <form method="post" action="{{ url_for('remove_draw', slug=tournament.slug, round_id=round.id) }}">
         {% for details in missing %}
         <input type="hidden" name="debate_ids" value="{{ details.id }}">
