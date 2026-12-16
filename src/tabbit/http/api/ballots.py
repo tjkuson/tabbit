@@ -19,7 +19,7 @@ from tabbit.http.api.schemas.ballot import Ballot
 from tabbit.http.api.schemas.fields import PositiveInt64
 
 ballots_router: Final = APIRouter(
-    prefix="/debate/{debate_id}/ballot",
+    prefix="/debates/{debate_id}/ballot",
     tags=[Tags.BALLOT],
 )
 

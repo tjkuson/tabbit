@@ -16,7 +16,7 @@ JUDGE_NAME: Final = "John Smith"
 
 def _setup_tournament(client: TestClient) -> int:
     response = client.post(
-        "/api/v1/tournaments/create",
+        "/api/v1/tournaments",
         json={
             "name": TOURNAMENT_NAME,
             "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -31,7 +31,7 @@ def _setup_tournament(client: TestClient) -> int:
 def _setup_tag(client: TestClient) -> tuple[int, int]:
     tournament_id = _setup_tournament(client)
     response = client.post(
-        "/api/v1/tag/create",
+        "/api/v1/tags",
         json={
             "name": TAG_NAME,
             "tournament_id": tournament_id,
@@ -44,7 +44,7 @@ def _setup_tag(client: TestClient) -> tuple[int, int]:
 
 def _setup_speaker(client: TestClient, tournament_id: int) -> int:
     response = client.post(
-        "/api/v1/team/create",
+        "/api/v1/teams",
         json={
             "name": TEAM_NAME,
             "tournament_id": tournament_id,
@@ -52,7 +52,7 @@ def _setup_speaker(client: TestClient, tournament_id: int) -> int:
     )
     team_id = response.json()["id"]
     response = client.post(
-        "/api/v1/speaker/create",
+        "/api/v1/speakers",
         json={
             "name": SPEAKER_NAME,
             "team_id": team_id,
@@ -65,7 +65,7 @@ def _setup_speaker(client: TestClient, tournament_id: int) -> int:
 
 def _setup_judge(client: TestClient, tournament_id: int) -> int:
     response = client.post(
-        "/api/v1/judge/create",
+        "/api/v1/judges",
         json={
             "name": JUDGE_NAME,
             "tournament_id": tournament_id,
@@ -81,13 +81,13 @@ def test_api_tag_create() -> None:
     with http_client() as client:
         tournament_id = _setup_tournament(client)
         response = client.post(
-            "/api/v1/tag/create",
+            "/api/v1/tags",
             json={
                 "name": TAG_NAME,
                 "tournament_id": tournament_id,
             },
         )
-    assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.CREATED
 
 
 def test_api_tag_create_duplicate_name_same_tournament() -> None:
@@ -95,17 +95,17 @@ def test_api_tag_create_duplicate_name_same_tournament() -> None:
     with http_client() as client:
         tournament_id = _setup_tournament(client)
         response = client.post(
-            "/api/v1/tag/create",
+            "/api/v1/tags",
             json={
                 "name": TAG_NAME,
                 "tournament_id": tournament_id,
             },
         )
-        assert response.status_code == http.HTTPStatus.OK
+        assert response.status_code == http.HTTPStatus.CREATED
 
         # Try to create another tag with same name in same tournament
         response = client.post(
-            "/api/v1/tag/create",
+            "/api/v1/tags",
             json={
                 "name": TAG_NAME,
                 "tournament_id": tournament_id,
@@ -120,17 +120,17 @@ def test_api_tag_create_duplicate_name_different_tournament() -> None:
     with http_client() as client:
         tournament1_id = _setup_tournament(client)
         response = client.post(
-            "/api/v1/tag/create",
+            "/api/v1/tags",
             json={
                 "name": TAG_NAME,
                 "tournament_id": tournament1_id,
             },
         )
-        assert response.status_code == http.HTTPStatus.OK
+        assert response.status_code == http.HTTPStatus.CREATED
 
         # Create another tournament
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": "Zagreb Open",
                 "slug": "zagrebopen",
@@ -140,20 +140,20 @@ def test_api_tag_create_duplicate_name_different_tournament() -> None:
 
         # Create tag with same name in different tournament
         response = client.post(
-            "/api/v1/tag/create",
+            "/api/v1/tags",
             json={
                 "name": TAG_NAME,
                 "tournament_id": tournament2_id,
             },
         )
-    assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.CREATED
 
 
 def test_api_tag_read() -> None:
     """Gets a tag by ID."""
     with http_client() as client:
         tournament_id, tag_id = _setup_tag(client)
-        response = client.get(f"/api/v1/tag/{tag_id}")
+        response = client.get(f"/api/v1/tags/{tag_id}")
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == {
         "id": tag_id,
@@ -168,7 +168,7 @@ def test_api_tag_update() -> None:
         tournament_id, tag_id = _setup_tag(client)
         new_name = "Expert"
         response = client.patch(
-            f"/api/v1/tag/{tag_id}",
+            f"/api/v1/tags/{tag_id}",
             json={"name": new_name},
         )
         assert response.status_code == http.HTTPStatus.OK
@@ -179,7 +179,7 @@ def test_api_tag_update() -> None:
         }
 
         # Check the update persists
-        response = client.get(f"/api/v1/tag/{tag_id}")
+        response = client.get(f"/api/v1/tags/{tag_id}")
     assert response.status_code == http.HTTPStatus.OK
     assert response.json()["name"] == new_name
 
@@ -190,11 +190,11 @@ def test_api_tag_patch_duplicate_name() -> None:
         tournament_id = _setup_tournament(client)
         for name in ("Novice", "Open"):
             response = client.post(
-                "/api/v1/tag/create",
+                "/api/v1/tags",
                 json={"name": name, "tournament_id": tournament_id},
             )
         tag_id = response.json()["id"]
-        response = client.patch(f"/api/v1/tag/{tag_id}", json={"name": "Novice"})
+        response = client.patch(f"/api/v1/tags/{tag_id}", json={"name": "Novice"})
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json() == {"detail": "Resource already exists"}
@@ -205,7 +205,7 @@ def test_api_tag_patch_empty() -> None:
     with http_client() as client:
         tournament_id, tag_id = _setup_tag(client)
         response = client.patch(
-            f"/api/v1/tag/{tag_id}",
+            f"/api/v1/tags/{tag_id}",
             json={},
         )
     assert response.status_code == http.HTTPStatus.OK
@@ -220,18 +220,18 @@ def test_api_tag_delete() -> None:
     """Deleting a tag works."""
     with http_client() as client:
         _tournament_id, tag_id = _setup_tag(client)
-        response = client.delete(f"/api/v1/tag/{tag_id}")
+        response = client.delete(f"/api/v1/tags/{tag_id}")
         assert response.status_code == http.HTTPStatus.NO_CONTENT
 
         # Check the deleted tag cannot be found
-        response = client.get(f"/api/v1/tag/{tag_id}")
+        response = client.get(f"/api/v1/tags/{tag_id}")
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_api_tag_list_empty() -> None:
     """Lists tags when none exist."""
     with http_client() as client:
-        response = client.get("/api/v1/tag/")
+        response = client.get("/api/v1/tags")
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == []
 
@@ -240,7 +240,7 @@ def test_api_tag_list() -> None:
     """Lists tags."""
     with http_client() as client:
         tournament_id, tag_id = _setup_tag(client)
-        response = client.get("/api/v1/tag/")
+        response = client.get("/api/v1/tags")
     assert response.json() == [
         {
             "id": tag_id,
@@ -255,15 +255,15 @@ def test_api_tag_list_offset() -> None:
     with http_client() as client:
         tournament_id = _setup_tournament(client)
         client.post(
-            "/api/v1/tag/create",
+            "/api/v1/tags",
             json={"name": "First Tag", "tournament_id": tournament_id},
         )
         response = client.post(
-            "/api/v1/tag/create",
+            "/api/v1/tags",
             json={"name": "Last Tag", "tournament_id": tournament_id},
         )
         last_id = response.json()["id"]
-        response = client.get("/api/v1/tag/", params={"offset": 1})
+        response = client.get("/api/v1/tags", params={"offset": 1})
     assert response.json() == [
         {
             "id": last_id,
@@ -294,10 +294,10 @@ def test_tag_list_limit(
         tournament_id = _setup_tournament(client)
         for idx in range(insert_n):
             client.post(
-                "/api/v1/tag/create",
+                "/api/v1/tags",
                 json={"name": f"Tag {idx}", "tournament_id": tournament_id},
             )
-        response = client.get("/api/v1/tag/", params={"limit": limit})
+        response = client.get("/api/v1/tags", params={"limit": limit})
     assert len(response.json()) == expect_n
 
 
@@ -331,10 +331,10 @@ def test_tag_list_name_filter(
         tournament_id = _setup_tournament(client)
         for name in insert_names:
             client.post(
-                "/api/v1/tag/create",
+                "/api/v1/tags",
                 json={"name": name, "tournament_id": tournament_id},
             )
-        response = client.get("/api/v1/tag/", params={"name": name_filter})
+        response = client.get("/api/v1/tags", params={"name": name_filter})
     names = [tag["name"] for tag in response.json()]
     assert names == expect_names
 
@@ -345,25 +345,25 @@ def test_tag_list_tournament_filter() -> None:
         # Create two tournaments with tags
         tournament1_id = _setup_tournament(client)
         response = client.post(
-            "/api/v1/tag/create",
+            "/api/v1/tags",
             json={"name": "Tag 1", "tournament_id": tournament1_id},
         )
         tag1_id = response.json()["id"]
 
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={"name": "Zagreb Open", "slug": "zagrebopen"},
         )
         tournament2_id = response.json()["id"]
         response = client.post(
-            "/api/v1/tag/create",
+            "/api/v1/tags",
             json={"name": "Tag 2", "tournament_id": tournament2_id},
         )
         tag2_id = response.json()["id"]
 
         # Filter by tournament 1
         response = client.get(
-            "/api/v1/tag/",
+            "/api/v1/tags",
             params={"tournament_id": tournament1_id},
         )
         assert len(response.json()) == 1
@@ -371,7 +371,7 @@ def test_tag_list_tournament_filter() -> None:
 
         # Filter by tournament 2
         response = client.get(
-            "/api/v1/tag/",
+            "/api/v1/tags",
             params={"tournament_id": tournament2_id},
         )
     assert len(response.json()) == 1
@@ -381,21 +381,21 @@ def test_tag_list_tournament_filter() -> None:
 def test_api_tag_get_missing() -> None:
     """Getting a non-existent tag returns 404."""
     with http_client() as client:
-        response = client.get("/api/v1/tag/1")
+        response = client.get("/api/v1/tags/1")
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_api_tag_delete_missing() -> None:
     """Deleting a non-existent tag returns 404."""
     with http_client() as client:
-        response = client.delete("/api/v1/tag/1")
+        response = client.delete("/api/v1/tags/1")
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_api_tag_patch_missing() -> None:
     """Patching a non-existent tag returns 404."""
     with http_client() as client:
-        response = client.patch("/api/v1/tag/1", json={"name": "Missing"})
+        response = client.patch("/api/v1/tags/1", json={"name": "Missing"})
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
@@ -406,11 +406,10 @@ def test_api_tag_add_speakers() -> None:
         speaker_id = _setup_speaker(client, tournament_id)
 
         response = client.post(
-            f"/api/v1/tag/{tag_id}/speakers",
+            f"/api/v1/tags/{tag_id}/speakers",
             json={"speaker_ids": [speaker_id]},
         )
-    assert response.status_code == http.HTTPStatus.OK
-    assert response.json() == {"id": tag_id}
+    assert response.status_code == http.HTTPStatus.NO_CONTENT
 
 
 def test_api_tag_add_speakers_duplicate() -> None:
@@ -420,14 +419,14 @@ def test_api_tag_add_speakers_duplicate() -> None:
         speaker_id = _setup_speaker(client, tournament_id)
 
         response = client.post(
-            f"/api/v1/tag/{tag_id}/speakers",
+            f"/api/v1/tags/{tag_id}/speakers",
             json={"speaker_ids": [speaker_id]},
         )
-        assert response.status_code == http.HTTPStatus.OK
+        assert response.status_code == http.HTTPStatus.NO_CONTENT
 
         # Try to add same speaker again
         response = client.post(
-            f"/api/v1/tag/{tag_id}/speakers",
+            f"/api/v1/tags/{tag_id}/speakers",
             json={"speaker_ids": [speaker_id]},
         )
     assert response.status_code == http.HTTPStatus.CONFLICT
@@ -438,7 +437,7 @@ def test_api_tag_add_speakers_missing_tag() -> None:
     """Adding speakers to a non-existent tag returns 404."""
     with http_client() as client:
         response = client.post(
-            "/api/v1/tag/999/speakers",
+            "/api/v1/tags/999/speakers",
             json={"speaker_ids": [1]},
         )
     assert response.status_code == http.HTTPStatus.NOT_FOUND
@@ -452,12 +451,12 @@ def test_api_tag_list_speakers() -> None:
 
         # Add speaker to tag
         client.post(
-            f"/api/v1/tag/{tag_id}/speakers",
+            f"/api/v1/tags/{tag_id}/speakers",
             json={"speaker_ids": [speaker_id]},
         )
 
         # List speakers for tag
-        response = client.get(f"/api/v1/tag/{tag_id}/speakers")
+        response = client.get(f"/api/v1/tags/{tag_id}/speakers")
     assert response.status_code == http.HTTPStatus.OK
     assert len(response.json()) == 1
     assert response.json()[0]["id"] == speaker_id
@@ -468,7 +467,7 @@ def test_api_tag_list_speakers_empty() -> None:
     """Lists speakers for a tag with no speakers."""
     with http_client() as client:
         _tournament_id, tag_id = _setup_tag(client)
-        response = client.get(f"/api/v1/tag/{tag_id}/speakers")
+        response = client.get(f"/api/v1/tags/{tag_id}/speakers")
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == []
 
@@ -481,16 +480,16 @@ def test_api_tag_remove_speaker() -> None:
 
         # Add speaker to tag
         client.post(
-            f"/api/v1/tag/{tag_id}/speakers",
+            f"/api/v1/tags/{tag_id}/speakers",
             json={"speaker_ids": [speaker_id]},
         )
 
         # Remove speaker from tag
-        response = client.delete(f"/api/v1/tag/{tag_id}/speakers/{speaker_id}")
+        response = client.delete(f"/api/v1/tags/{tag_id}/speakers/{speaker_id}")
         assert response.status_code == http.HTTPStatus.NO_CONTENT
 
         # Verify speaker is removed
-        response = client.get(f"/api/v1/tag/{tag_id}/speakers")
+        response = client.get(f"/api/v1/tags/{tag_id}/speakers")
     assert response.json() == []
 
 
@@ -501,7 +500,7 @@ def test_api_tag_remove_speaker_not_associated() -> None:
         speaker_id = _setup_speaker(client, tournament_id)
 
         # Try to remove speaker without adding it first
-        response = client.delete(f"/api/v1/tag/{tag_id}/speakers/{speaker_id}")
+        response = client.delete(f"/api/v1/tags/{tag_id}/speakers/{speaker_id}")
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
@@ -513,35 +512,35 @@ def test_tag_list_speaker_filter() -> None:
 
         # Create two tags
         response = client.post(
-            "/api/v1/tag/create",
+            "/api/v1/tags",
             json={"name": "Tag 1", "tournament_id": tournament_id},
         )
         tag1_id = response.json()["id"]
         response = client.post(
-            "/api/v1/tag/create",
+            "/api/v1/tags",
             json={"name": "Tag 2", "tournament_id": tournament_id},
         )
         tag2_id = response.json()["id"]
 
         # Add speaker to only tag1
         client.post(
-            f"/api/v1/tag/{tag1_id}/speakers",
+            f"/api/v1/tags/{tag1_id}/speakers",
             json={"speaker_ids": [speaker_id]},
         )
 
         # Filter tags by speaker
-        response = client.get("/api/v1/tag/", params={"speaker_id": speaker_id})
+        response = client.get("/api/v1/tags", params={"speaker_id": speaker_id})
         assert len(response.json()) == 1
         assert response.json()[0]["id"] == tag1_id
 
         # Add speaker to tag2
         client.post(
-            f"/api/v1/tag/{tag2_id}/speakers",
+            f"/api/v1/tags/{tag2_id}/speakers",
             json={"speaker_ids": [speaker_id]},
         )
 
         # Filter tags by speaker should now return both
-        response = client.get("/api/v1/tag/", params={"speaker_id": speaker_id})
+        response = client.get("/api/v1/tags", params={"speaker_id": speaker_id})
     tag_ids = {tag["id"] for tag in response.json()}
     assert tag_ids == {tag1_id, tag2_id}
 
@@ -553,11 +552,10 @@ def test_api_tag_add_judges() -> None:
         judge_id = _setup_judge(client, tournament_id)
 
         response = client.post(
-            f"/api/v1/tag/{tag_id}/judges",
+            f"/api/v1/tags/{tag_id}/judges",
             json={"judge_ids": [judge_id]},
         )
-    assert response.status_code == http.HTTPStatus.OK
-    assert response.json() == {"id": tag_id}
+    assert response.status_code == http.HTTPStatus.NO_CONTENT
 
 
 def test_api_tag_add_judges_duplicate() -> None:
@@ -567,14 +565,14 @@ def test_api_tag_add_judges_duplicate() -> None:
         judge_id = _setup_judge(client, tournament_id)
 
         response = client.post(
-            f"/api/v1/tag/{tag_id}/judges",
+            f"/api/v1/tags/{tag_id}/judges",
             json={"judge_ids": [judge_id]},
         )
-        assert response.status_code == http.HTTPStatus.OK
+        assert response.status_code == http.HTTPStatus.NO_CONTENT
 
         # Try to add same judge again
         response = client.post(
-            f"/api/v1/tag/{tag_id}/judges",
+            f"/api/v1/tags/{tag_id}/judges",
             json={"judge_ids": [judge_id]},
         )
     assert response.status_code == http.HTTPStatus.CONFLICT
@@ -585,7 +583,7 @@ def test_api_tag_add_judges_missing_tag() -> None:
     """Adding judges to a non-existent tag returns 404."""
     with http_client() as client:
         response = client.post(
-            "/api/v1/tag/999/judges",
+            "/api/v1/tags/999/judges",
             json={"judge_ids": [1]},
         )
     assert response.status_code == http.HTTPStatus.NOT_FOUND
@@ -599,12 +597,12 @@ def test_api_tag_list_judges() -> None:
 
         # Add judge to tag
         client.post(
-            f"/api/v1/tag/{tag_id}/judges",
+            f"/api/v1/tags/{tag_id}/judges",
             json={"judge_ids": [judge_id]},
         )
 
         # List judges for tag
-        response = client.get(f"/api/v1/tag/{tag_id}/judges")
+        response = client.get(f"/api/v1/tags/{tag_id}/judges")
     assert response.status_code == http.HTTPStatus.OK
     assert len(response.json()) == 1
     assert response.json()[0]["id"] == judge_id
@@ -615,7 +613,7 @@ def test_api_tag_list_judges_empty() -> None:
     """Lists judges for a tag with no judges."""
     with http_client() as client:
         _tournament_id, tag_id = _setup_tag(client)
-        response = client.get(f"/api/v1/tag/{tag_id}/judges")
+        response = client.get(f"/api/v1/tags/{tag_id}/judges")
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == []
 
@@ -628,16 +626,16 @@ def test_api_tag_remove_judge() -> None:
 
         # Add judge to tag
         client.post(
-            f"/api/v1/tag/{tag_id}/judges",
+            f"/api/v1/tags/{tag_id}/judges",
             json={"judge_ids": [judge_id]},
         )
 
         # Remove judge from tag
-        response = client.delete(f"/api/v1/tag/{tag_id}/judges/{judge_id}")
+        response = client.delete(f"/api/v1/tags/{tag_id}/judges/{judge_id}")
         assert response.status_code == http.HTTPStatus.NO_CONTENT
 
         # Verify judge is removed
-        response = client.get(f"/api/v1/tag/{tag_id}/judges")
+        response = client.get(f"/api/v1/tags/{tag_id}/judges")
     assert response.json() == []
 
 
@@ -648,7 +646,7 @@ def test_api_tag_remove_judge_not_associated() -> None:
         judge_id = _setup_judge(client, tournament_id)
 
         # Try to remove judge without adding it first
-        response = client.delete(f"/api/v1/tag/{tag_id}/judges/{judge_id}")
+        response = client.delete(f"/api/v1/tags/{tag_id}/judges/{judge_id}")
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
@@ -660,35 +658,35 @@ def test_tag_list_judge_filter() -> None:
 
         # Create two tags
         response = client.post(
-            "/api/v1/tag/create",
+            "/api/v1/tags",
             json={"name": "Tag 1", "tournament_id": tournament_id},
         )
         tag1_id = response.json()["id"]
         response = client.post(
-            "/api/v1/tag/create",
+            "/api/v1/tags",
             json={"name": "Tag 2", "tournament_id": tournament_id},
         )
         tag2_id = response.json()["id"]
 
         # Add judge to only tag1
         client.post(
-            f"/api/v1/tag/{tag1_id}/judges",
+            f"/api/v1/tags/{tag1_id}/judges",
             json={"judge_ids": [judge_id]},
         )
 
         # Filter tags by judge
-        response = client.get("/api/v1/tag/", params={"judge_id": judge_id})
+        response = client.get("/api/v1/tags", params={"judge_id": judge_id})
         assert len(response.json()) == 1
         assert response.json()[0]["id"] == tag1_id
 
         # Add judge to tag2
         client.post(
-            f"/api/v1/tag/{tag2_id}/judges",
+            f"/api/v1/tags/{tag2_id}/judges",
             json={"judge_ids": [judge_id]},
         )
 
         # Filter tags by judge should now return both
-        response = client.get("/api/v1/tag/", params={"judge_id": judge_id})
+        response = client.get("/api/v1/tags", params={"judge_id": judge_id})
     tag_ids = {tag["id"] for tag in response.json()}
     assert tag_ids == {tag1_id, tag2_id}
 
@@ -702,20 +700,20 @@ def test_api_tag_delete_removes_associations() -> None:
 
         # Add speaker and judge to tag
         client.post(
-            f"/api/v1/tag/{tag_id}/speakers",
+            f"/api/v1/tags/{tag_id}/speakers",
             json={"speaker_ids": [speaker_id]},
         )
         client.post(
-            f"/api/v1/tag/{tag_id}/judges",
+            f"/api/v1/tags/{tag_id}/judges",
             json={"judge_ids": [judge_id]},
         )
 
         # Delete the tag
-        response = client.delete(f"/api/v1/tag/{tag_id}")
+        response = client.delete(f"/api/v1/tags/{tag_id}")
         assert response.status_code == http.HTTPStatus.NO_CONTENT
 
         # Verify speaker and judge still exist
-        response = client.get(f"/api/v1/speaker/{speaker_id}")
+        response = client.get(f"/api/v1/speakers/{speaker_id}")
         assert response.status_code == http.HTTPStatus.OK
-        response = client.get(f"/api/v1/judge/{judge_id}")
+        response = client.get(f"/api/v1/judges/{judge_id}")
     assert response.status_code == http.HTTPStatus.OK

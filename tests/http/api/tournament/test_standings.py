@@ -11,16 +11,16 @@ def _create_teams(client: TestClient) -> None:
     Each team has one speaker, whose ID is the same as the team's.
     """
     client.post(
-        "/api/v1/tournaments/create",
+        "/api/v1/tournaments",
         json={"name": "Manchester IV", "slug": "manchesteriv"},
     )
     for team_id in range(1, 5):
         client.post(
-            "/api/v1/team/create",
+            "/api/v1/teams",
             json={"name": f"Team {team_id}", "tournament_id": 1},
         )
         client.post(
-            "/api/v1/speaker/create",
+            "/api/v1/speakers",
             json={"name": "Emmeline", "team_id": team_id},
         )
 
@@ -31,14 +31,14 @@ def _draw_round(client: TestClient, sequence: int) -> None:
     The IDs of the round and debate are both the sequence.
     """
     client.post(
-        "/api/v1/round/create",
+        "/api/v1/rounds",
         json={
             "name": f"Round {sequence}",
             "sequence": sequence,
             "tournament_id": 1,
         },
     )
-    client.post(f"/api/v1/round/{sequence}/draw")
+    client.post(f"/api/v1/rounds/{sequence}/draw")
 
 
 def _save_ballot(
@@ -48,7 +48,7 @@ def _save_ballot(
     revision: int = 0,
 ) -> None:
     """Save a ballot using the points for each team's two speeches."""
-    debate = client.get(f"/api/v1/debate/{debate_id}").json()
+    debate = client.get(f"/api/v1/debates/{debate_id}").json()
     speeches = {
         position: [
             {"speaker_id": team_id, "points": speech_points}
@@ -57,7 +57,7 @@ def _save_ballot(
         for position, team_id in debate["team_ids"].items()
     }
     response = client.put(
-        f"/api/v1/debate/{debate_id}/ballot",
+        f"/api/v1/debates/{debate_id}/ballot",
         json={"revision": revision, "speeches": speeches},
     )
     response.raise_for_status()
@@ -128,7 +128,7 @@ def test_correction_changes_standings() -> None:
             debate_id=1,
             points={1: (80, 80), 2: (75, 75), 3: (70, 70), 4: (65, 65)},
         )
-        saved = client.get("/api/v1/debate/1/ballot").json()
+        saved = client.get("/api/v1/debates/1/ballot").json()
         _save_ballot(
             client,
             debate_id=1,
@@ -172,10 +172,10 @@ def test_standings_leave_out_other_tournaments() -> None:
             points={1: (80, 80), 2: (75, 75), 3: (70, 70), 4: (65, 65)},
         )
         client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={"name": "Zagreb Open", "slug": "zagrebopen"},
         )
-        client.post("/api/v1/team/create", json={"name": "Team 5", "tournament_id": 2})
+        client.post("/api/v1/teams", json={"name": "Team 5", "tournament_id": 2})
         standings = client.get("/api/v1/tournaments/2/standings").json()
 
     assert [(team["team_id"], team["team_points"]) for team in standings] == [(5, 0)]

@@ -113,7 +113,7 @@ def test_deleting_a_round_warns_about_its_motions() -> None:
         client.post("/tournaments/iv/rounds", data={"sequence": 1})
         client.post("/tournaments/iv/rounds", data={"sequence": 2})
         client.post(
-            "/api/v1/motion/create",
+            "/api/v1/motions",
             json={"round_id": 1, "text": "This house would abolish the monarchy"},
         )
         with_motion = client.get("/tournaments/iv/rounds/1")

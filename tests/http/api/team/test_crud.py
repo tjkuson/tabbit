@@ -14,7 +14,7 @@ TEAM_ABBREVIATION: Final = "Manchester A"
 
 def _setup_data(client: TestClient) -> tuple[int, int]:
     response = client.post(
-        "/api/v1/tournaments/create",
+        "/api/v1/tournaments",
         json={
             "name": TOURNAMENT_NAME,
             "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -24,7 +24,7 @@ def _setup_data(client: TestClient) -> tuple[int, int]:
     tournament_id = response.json()["id"]
     assert isinstance(tournament_id, int)
     response = client.post(
-        "/api/v1/team/create",
+        "/api/v1/teams",
         json={
             "name": TOURNAMENT_NAME,
             "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -39,7 +39,7 @@ def _setup_data(client: TestClient) -> tuple[int, int]:
 def test_api_team_create() -> None:
     with http_client() as client:
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -48,20 +48,20 @@ def test_api_team_create() -> None:
         )
         tournament_id = response.json()["id"]
         response = client.post(
-            "/api/v1/team/create",
+            "/api/v1/teams",
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
                 "tournament_id": tournament_id,
             },
         )
-    assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.CREATED
 
 
 def test_api_team_read() -> None:
     with http_client() as client:
         tournament_id, team_id = _setup_data(client)
-        response = client.get(f"/api/v1/team/{team_id}")
+        response = client.get(f"/api/v1/teams/{team_id}")
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == {
         "id": team_id,
@@ -84,7 +84,7 @@ def test_api_team_update(
     with http_client() as client:
         tournament_id, team_id = _setup_data(client)
         response = client.patch(
-            f"/api/v1/team/{team_id}",
+            f"/api/v1/teams/{team_id}",
             json={"abbreviation": abbreviation},
         )
         assert response.status_code == http.HTTPStatus.OK
@@ -96,7 +96,7 @@ def test_api_team_update(
         }
 
         # Check the update persists.
-        response = client.get(f"/api/v1/team/{team_id}")
+        response = client.get(f"/api/v1/teams/{team_id}")
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == {
         "id": team_id,
@@ -109,17 +109,17 @@ def test_api_team_update(
 def test_api_team_delete() -> None:
     with http_client() as client:
         _tournament_id, team_id = _setup_data(client)
-        response = client.delete(f"/api/v1/team/{team_id}")
+        response = client.delete(f"/api/v1/teams/{team_id}")
         assert response.status_code == http.HTTPStatus.NO_CONTENT
 
         # Check the deleted team cannot be found.
-        response = client.get(f"/api/v1/team/{team_id}")
+        response = client.get(f"/api/v1/teams/{team_id}")
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_api_team_list_empty() -> None:
     with http_client() as client:
-        response = client.get("/api/v1/team/")
+        response = client.get("/api/v1/teams")
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == []
 
@@ -127,7 +127,7 @@ def test_api_team_list_empty() -> None:
 def test_api_team_list() -> None:
     with http_client() as client:
         tournament_id, team_id = _setup_data(client)
-        response = client.get("/api/v1/team/")
+        response = client.get("/api/v1/teams")
     assert response.json() == [
         {
             "id": team_id,
@@ -141,7 +141,7 @@ def test_api_team_list() -> None:
 def test_api_team_list_offset() -> None:
     with http_client() as client:
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -150,15 +150,15 @@ def test_api_team_list_offset() -> None:
         )
         tournament_id = response.json()["id"]
         client.post(
-            "/api/v1/team/create",
+            "/api/v1/teams",
             json={"name": "First Team", "tournament_id": tournament_id},
         )
         response = client.post(
-            "/api/v1/team/create",
+            "/api/v1/teams",
             json={"name": "Last Team", "tournament_id": tournament_id},
         )
         last_id = response.json()["id"]
-        response = client.get("/api/v1/team/", params={"offset": 1})
+        response = client.get("/api/v1/teams", params={"offset": 1})
     assert response.json() == [
         {
             "id": last_id,
@@ -187,7 +187,7 @@ def test_team_list_limit(
 ) -> None:
     with http_client() as client:
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -197,10 +197,10 @@ def test_team_list_limit(
         tournament_id = response.json()["id"]
         for idx in range(insert_n):
             client.post(
-                "/api/v1/team/create",
+                "/api/v1/teams",
                 json={"name": f"Team {idx}", "tournament_id": tournament_id},
             )
-        response = client.get("/api/v1/team/", params={"limit": limit})
+        response = client.get("/api/v1/teams", params={"limit": limit})
     assert len(response.json()) == expect_n
 
 
@@ -223,7 +223,7 @@ def test_team_list_name_filter(
 ) -> None:
     with http_client() as client:
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -233,10 +233,10 @@ def test_team_list_name_filter(
         tournament_id = response.json()["id"]
         for name in insert_names:
             client.post(
-                "/api/v1/team/create",
+                "/api/v1/teams",
                 json={"name": name, "tournament_id": tournament_id},
             )
-        response = client.get("/api/v1/team/", params={"name": name_filter})
+        response = client.get("/api/v1/teams", params={"name": name_filter})
     names = [team["name"] for team in response.json()]
     assert names == expect_names
 
@@ -245,15 +245,15 @@ def test_team_search_treats_symbols_as_text() -> None:
     """A percent sign is not a wildcard."""
     with http_client() as client:
         client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={"name": "Manchester IV", "slug": "manchesteriv"},
         )
         for name in ("100% Zagreb", "Zagreb A"):
             client.post(
-                "/api/v1/team/create",
+                "/api/v1/teams",
                 json={"name": name, "tournament_id": 1},
             )
-        teams = client.get("/api/v1/team/", params={"name": "%"}).json()
+        teams = client.get("/api/v1/teams", params={"name": "%"}).json()
 
     assert [team["name"] for team in teams] == ["100% Zagreb"]
 
@@ -262,30 +262,30 @@ def test_team_list_tournament_filter() -> None:
     with http_client() as client:
         # Create two tournaments with teams
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={"name": "Manchester IV", "slug": "manchesteriv"},
         )
         tournament1_id = response.json()["id"]
         response = client.post(
-            "/api/v1/team/create",
+            "/api/v1/teams",
             json={"name": "Team 1", "tournament_id": tournament1_id},
         )
         team1_id = response.json()["id"]
 
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={"name": "Zagreb Open", "slug": "zagrebopen"},
         )
         tournament2_id = response.json()["id"]
         response = client.post(
-            "/api/v1/team/create",
+            "/api/v1/teams",
             json={"name": "Team 2", "tournament_id": tournament2_id},
         )
         team2_id = response.json()["id"]
 
         # Filter by tournament 1
         response = client.get(
-            "/api/v1/team/",
+            "/api/v1/teams",
             params={"tournament_id": tournament1_id},
         )
         assert len(response.json()) == 1
@@ -293,7 +293,7 @@ def test_team_list_tournament_filter() -> None:
 
         # Filter by tournament 2
         response = client.get(
-            "/api/v1/team/",
+            "/api/v1/teams",
             params={"tournament_id": tournament2_id},
         )
     assert len(response.json()) == 1
@@ -302,26 +302,26 @@ def test_team_list_tournament_filter() -> None:
 
 def test_api_team_get_missing() -> None:
     with http_client() as client:
-        response = client.get("/api/v1/team/1")
+        response = client.get("/api/v1/teams/1")
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_api_team_delete_missing() -> None:
     with http_client() as client:
-        response = client.delete("/api/v1/team/1")
+        response = client.delete("/api/v1/teams/1")
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_api_team_patch_missing() -> None:
     with http_client() as client:
-        response = client.patch("/api/v1/team/1", json={"abbreviation": None})
+        response = client.patch("/api/v1/teams/1", json={"abbreviation": None})
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_api_team_create_duplicate_name_in_tournament() -> None:
     with http_client() as client:
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -332,18 +332,18 @@ def test_api_team_create_duplicate_name_in_tournament() -> None:
 
         # Create first team
         response = client.post(
-            "/api/v1/team/create",
+            "/api/v1/teams",
             json={
                 "name": TEAM_NAME,
                 "abbreviation": TEAM_ABBREVIATION,
                 "tournament_id": tournament_id,
             },
         )
-        assert response.status_code == http.HTTPStatus.OK
+        assert response.status_code == http.HTTPStatus.CREATED
 
         # Attempt to create duplicate team with same name in same tournament
         response = client.post(
-            "/api/v1/team/create",
+            "/api/v1/teams",
             json={
                 "name": TEAM_NAME,
                 "abbreviation": "Different Abbreviation",
@@ -359,7 +359,7 @@ def test_api_team_create_duplicate_name_in_tournament() -> None:
 def test_api_team_patch_duplicate_name_in_tournament() -> None:
     with http_client() as client:
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -370,30 +370,30 @@ def test_api_team_patch_duplicate_name_in_tournament() -> None:
 
         # Create first team
         response = client.post(
-            "/api/v1/team/create",
+            "/api/v1/teams",
             json={
                 "name": TEAM_NAME,
                 "abbreviation": TEAM_ABBREVIATION,
                 "tournament_id": tournament_id,
             },
         )
-        assert response.status_code == http.HTTPStatus.OK
+        assert response.status_code == http.HTTPStatus.CREATED
 
         # Create second team with different name
         response = client.post(
-            "/api/v1/team/create",
+            "/api/v1/teams",
             json={
                 "name": "Oxford Union A",
                 "abbreviation": "Oxford A",
                 "tournament_id": tournament_id,
             },
         )
-        assert response.status_code == http.HTTPStatus.OK
+        assert response.status_code == http.HTTPStatus.CREATED
         team_id = response.json()["id"]
 
         # Attempt to patch second team to have same name as first team
         response = client.patch(
-            f"/api/v1/team/{team_id}",
+            f"/api/v1/teams/{team_id}",
             json={"name": TEAM_NAME},
         )
     assert response.status_code == http.HTTPStatus.CONFLICT

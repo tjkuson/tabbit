@@ -5,6 +5,8 @@ from typing import Final
 from fastapi import APIRouter
 from fastapi import HTTPException
 from fastapi import Query
+from fastapi import Request
+from fastapi import Response
 
 from tabbit.database.operations import draw
 from tabbit.database.operations import round as crud
@@ -28,19 +30,22 @@ from tabbit.http.api.schemas.round import RoundID
 from tabbit.http.api.schemas.round import RoundPatch
 
 rounds_router: Final = APIRouter(
-    prefix="/round",
+    prefix="/rounds",
     tags=[Tags.ROUND],
 )
 
 
 @rounds_router.post(
-    "/create",
+    "",
+    status_code=http.HTTPStatus.CREATED,
     responses=conflict_response(
         "A round with this sequence already exists in this tournament, a later "
         "round has debates, or the tournament does not exist"
     ),
 )
 async def create_round(
+    request: Request,
+    response: Response,
     round_: RoundCreate,
     session: SessionDep,
 ) -> RoundID:
@@ -58,6 +63,7 @@ async def create_round(
             http.HTTPStatus.CONFLICT,
             "A later round already has debates.",
         ) from exc
+    response.headers["Location"] = str(request.url_for("get_round", round_id=round_id))
     return RoundID(id=round_id)
 
 
@@ -137,7 +143,7 @@ async def patch_round(
     return Round.model_validate(db_round)
 
 
-@rounds_router.get("/")
+@rounds_router.get("")
 async def list_rounds(
     query: Annotated[ListRoundsQuery, Query()],
     session: SessionDep,

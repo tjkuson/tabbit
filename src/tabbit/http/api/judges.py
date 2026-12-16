@@ -5,6 +5,8 @@ from typing import Final
 from fastapi import APIRouter
 from fastapi import HTTPException
 from fastapi import Query
+from fastapi import Request
+from fastapi import Response
 from pydantic import MISSING
 
 from tabbit.database.operations import judge as crud
@@ -23,22 +25,26 @@ from tabbit.http.api.schemas.judge import ListJudgesQuery
 from tabbit.sentinel import Unset
 
 judges_router: Final = APIRouter(
-    prefix="/judge",
+    prefix="/judges",
     tags=[Tags.JUDGE],
 )
 
 
 @judges_router.post(
-    "/create",
+    "",
+    status_code=http.HTTPStatus.CREATED,
     responses=conflict_response("The tournament does not exist"),
 )
 async def create_judge(
+    request: Request,
+    response: Response,
     judge: JudgeCreate,
     session: SessionDep,
 ) -> JudgeID:
     """Create a judge."""
     db_judge = DBJudgeCreate(**judge.model_dump())
     judge_id = await crud.create_judge(session, db_judge)
+    response.headers["Location"] = str(request.url_for("get_judge", judge_id=judge_id))
     return JudgeID(id=judge_id)
 
 
@@ -91,7 +97,7 @@ async def patch_judge(
     return Judge.model_validate(db_judge)
 
 
-@judges_router.get("/")
+@judges_router.get("")
 async def list_judges(
     query: Annotated[ListJudgesQuery, Query()],
     session: SessionDep,

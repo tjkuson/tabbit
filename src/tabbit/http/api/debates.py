@@ -16,7 +16,7 @@ from tabbit.http.api.schemas.debate import ListDebatesQuery
 from tabbit.http.api.schemas.fields import PositiveInt64
 
 debates_router: Final = APIRouter(
-    prefix="/debate",
+    prefix="/debates",
     tags=[Tags.DEBATE],
 )
 
@@ -37,7 +37,7 @@ async def get_debate(
     return Debate.model_validate(db_debate)
 
 
-@debates_router.get("/")
+@debates_router.get("")
 async def list_debates(
     query: Annotated[ListDebatesQuery, Query()],
     session: SessionDep,

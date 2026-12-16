@@ -55,7 +55,7 @@ def _fill_in_ballot(
         8: ("67", "67"),
     }
     ballot: dict[str, str | tuple[str, str]] = {"revision": str(revision)}
-    team_ids = client.get(f"/api/v1/debate/{debate_id}").json()["team_ids"]
+    team_ids = client.get(f"/api/v1/debates/{debate_id}").json()["team_ids"]
     for position, team_id in team_ids.items():
         ballot[f"{position}_speakers"] = speakers[team_id]
         ballot[f"{position}_points"] = points[team_id]
@@ -148,7 +148,7 @@ def test_sending_a_ballot_twice_saves_it_once() -> None:
         ballot = _fill_in_ballot(client)
         client.post("/tournaments/iv/debates/1/ballot", data=ballot)
         response = client.post("/tournaments/iv/debates/1/ballot", data=ballot)
-        saved = client.get("/api/v1/debate/1/ballot")
+        saved = client.get("/api/v1/debates/1/ballot")
 
     assert response.url.path == "/tournaments/iv/rounds/1"
     assert saved.json()["revision"] == 1
@@ -205,7 +205,7 @@ def test_unusable_points_are_refused(points: str, advice: str) -> None:
         _draw_debates(client)
         ballot = _fill_in_ballot(client, zagreb_points=(points, "72"))
         response = client.post("/tournaments/iv/debates/1/ballot", data=ballot)
-        saved = client.get("/api/v1/debate/1/ballot")
+        saved = client.get("/api/v1/debates/1/ballot")
 
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
     assert "This ballot has not been saved" in response.text

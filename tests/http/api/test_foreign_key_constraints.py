@@ -9,7 +9,7 @@ def test_api_team_create_invalid_tournament_id() -> None:
     """Creating a team with non-existent tournament_id returns 409 Conflict."""
     with http_client() as client:
         response = client.post(
-            "/api/v1/team/create",
+            "/api/v1/teams",
             json={
                 "name": "Test Team",
                 "abbreviation": "TT",
@@ -24,7 +24,7 @@ def test_api_speaker_create_invalid_team_id() -> None:
     """Creating a speaker with non-existent team_id returns 409 Conflict."""
     with http_client() as client:
         response = client.post(
-            "/api/v1/speaker/create",
+            "/api/v1/speakers",
             json={
                 "name": "Test Speaker",
                 "team_id": NONEXISTENT_ID,
@@ -38,7 +38,7 @@ def test_api_judge_create_invalid_tournament_id() -> None:
     """Creating a judge with non-existent tournament_id returns 409 Conflict."""
     with http_client() as client:
         response = client.post(
-            "/api/v1/judge/create",
+            "/api/v1/judges",
             json={
                 "name": "Test Judge",
                 "tournament_id": NONEXISTENT_ID,
@@ -52,7 +52,7 @@ def test_api_round_create_invalid_tournament_id() -> None:
     """Creating a round with non-existent tournament_id returns 409 Conflict."""
     with http_client() as client:
         response = client.post(
-            "/api/v1/round/create",
+            "/api/v1/rounds",
             json={
                 "name": "Round 1",
                 "abbreviation": "R1",
@@ -68,7 +68,7 @@ def test_api_motion_create_invalid_round_id() -> None:
     """Creating a motion with non-existent round_id returns 409 Conflict."""
     with http_client() as client:
         response = client.post(
-            "/api/v1/motion/create",
+            "/api/v1/motions",
             json={
                 "text": "This house would test its software",
                 "infoslide": None,
@@ -84,7 +84,7 @@ def test_api_tag_create_invalid_tournament_id() -> None:
     """Creating a tag with non-existent tournament_id returns 409 Conflict."""
     with http_client() as client:
         response = client.post(
-            "/api/v1/tag/create",
+            "/api/v1/tags",
             json={
                 "name": "Test Tag",
                 "tournament_id": NONEXISTENT_ID,

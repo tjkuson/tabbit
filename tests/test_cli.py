@@ -38,7 +38,7 @@ def test_tournament_survives_restart(tmp_path: Path) -> None:
     data_dir = tmp_path / "new" / "directory"
     with _launch(data_dir, "--no-browser") as url:
         httpx2.post(
-            f"{url}/api/v1/tournaments/create",
+            f"{url}/api/v1/tournaments",
             json={"name": "Oxford IV", "slug": "oxfordiv"},
         )
     with _launch(data_dir, "--no-browser") as url:

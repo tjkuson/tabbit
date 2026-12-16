@@ -7,6 +7,8 @@ from typing import Final
 from fastapi import APIRouter
 from fastapi import HTTPException
 from fastapi import Query
+from fastapi import Request
+from fastapi import Response
 
 from tabbit.database.operations import motion as crud
 from tabbit.database.schemas import motion as db_schemas
@@ -22,22 +24,28 @@ from tabbit.http.api.schemas.motion import MotionID
 from tabbit.http.api.schemas.motion import MotionPatch
 
 motions_router: Final = APIRouter(
-    prefix="/motion",
+    prefix="/motions",
     tags=[Tags.MOTION],
 )
 
 
 @motions_router.post(
-    "/create",
+    "",
+    status_code=http.HTTPStatus.CREATED,
     responses=conflict_response("The round does not exist"),
 )
 async def create_motion(
+    request: Request,
+    response: Response,
     motion: MotionCreate,
     session: SessionDep,
 ) -> MotionID:
     """Create a motion."""
     db_motion = db_schemas.MotionCreate(**motion.model_dump())
     motion_id = await crud.create_motion(session, db_motion)
+    response.headers["Location"] = str(
+        request.url_for("get_motion", motion_id=motion_id)
+    )
     return MotionID(id=motion_id)
 
 
@@ -91,7 +99,7 @@ async def patch_motion(
     return Motion.model_validate(db_motion)
 
 
-@motions_router.get("/")
+@motions_router.get("")
 async def list_motions(
     query: Annotated[ListMotionsQuery, Query()],
     session: SessionDep,

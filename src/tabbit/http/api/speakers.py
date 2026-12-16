@@ -5,6 +5,8 @@ from typing import Final
 from fastapi import APIRouter
 from fastapi import HTTPException
 from fastapi import Query
+from fastapi import Request
+from fastapi import Response
 from pydantic import MISSING
 
 from tabbit.database.operations import speaker as crud
@@ -23,22 +25,28 @@ from tabbit.http.api.schemas.speaker import SpeakerPatch
 from tabbit.sentinel import Unset
 
 speakers_router: Final = APIRouter(
-    prefix="/speaker",
+    prefix="/speakers",
     tags=[Tags.SPEAKER],
 )
 
 
 @speakers_router.post(
-    "/create",
+    "",
+    status_code=http.HTTPStatus.CREATED,
     responses=conflict_response("The team does not exist"),
 )
 async def create_speaker(
+    request: Request,
+    response: Response,
     speaker: SpeakerCreate,
     session: SessionDep,
 ) -> SpeakerID:
     """Create a speaker."""
     db_speaker = DBSpeakerCreate(**speaker.model_dump())
     speaker_id = await crud.create_speaker(session, db_speaker)
+    response.headers["Location"] = str(
+        request.url_for("get_speaker", speaker_id=speaker_id)
+    )
     return SpeakerID(id=speaker_id)
 
 
@@ -92,7 +100,7 @@ async def patch_speaker(
     return Speaker.model_validate(db_speaker)
 
 
-@speakers_router.get("/")
+@speakers_router.get("")
 async def list_speakers(
     query: Annotated[ListSpeakersQuery, Query()],
     session: SessionDep,

@@ -5,6 +5,8 @@ from typing import Final
 from fastapi import APIRouter
 from fastapi import HTTPException
 from fastapi import Query
+from fastapi import Request
+from fastapi import Response
 
 from tabbit.database.operations import standings as standings_crud
 from tabbit.database.operations import tournament as crud
@@ -30,10 +32,13 @@ tournaments_router: Final = APIRouter(
 
 
 @tournaments_router.post(
-    "/create",
+    "",
+    status_code=http.HTTPStatus.CREATED,
     responses=conflict_response("A tournament with this slug already exists"),
 )
 async def create_tournament(
+    request: Request,
+    response: Response,
     tournament: TournamentCreate,
     session: SessionDep,
 ) -> TournamentID:
@@ -47,6 +52,9 @@ async def create_tournament(
             "A tournament with this slug already exists.",
         ) from exc
 
+    response.headers["Location"] = str(
+        request.url_for("get_tournament", tournament_id=tournament_id)
+    )
     return TournamentID(id=tournament_id)
 
 
@@ -142,7 +150,7 @@ async def get_standings(
     return [Standing.from_domain(entry.standing) for entry in standings]
 
 
-@tournaments_router.get("/")
+@tournaments_router.get("")
 async def list_tournaments(
     query: Annotated[ListTournamentsQuery, Query()],
     session: SessionDep,

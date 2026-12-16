@@ -14,29 +14,29 @@ def _draw_two_rounds(client: TestClient) -> None:
         [("Manchester IV", "manchesteriv"), ("Zagreb Open", "zagrebopen")],
         start=1,
     ):
-        client.post("/api/v1/tournaments/create", json={"name": name, "slug": slug})
+        client.post("/api/v1/tournaments", json={"name": name, "slug": slug})
         for number in range(8):
             client.post(
-                "/api/v1/team/create",
+                "/api/v1/teams",
                 json={"name": f"Team {number}", "tournament_id": tournament_id},
             )
         client.post(
-            "/api/v1/round/create",
+            "/api/v1/rounds",
             json={
                 "name": "Round 1",
                 "sequence": 1,
                 "tournament_id": tournament_id,
             },
         )
-        client.post(f"/api/v1/round/{tournament_id}/draw")
+        client.post(f"/api/v1/rounds/{tournament_id}/draw")
 
 
 def test_get_debate() -> None:
     """Getting a debate returns the same data as listing it."""
     with http_client() as client:
         _draw_two_rounds(client)
-        debates = client.get("/api/v1/debate/").json()
-        response = client.get("/api/v1/debate/2")
+        debates = client.get("/api/v1/debates").json()
+        response = client.get("/api/v1/debates/2")
 
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == debates[1]
@@ -45,7 +45,7 @@ def test_get_debate() -> None:
 def test_missing_debate_is_not_found() -> None:
     """Getting a debate that does not exist returns 404."""
     with http_client() as client:
-        response = client.get("/api/v1/debate/1")
+        response = client.get("/api/v1/debates/1")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
     assert response.json() == {"detail": "Debate not found."}
@@ -55,7 +55,7 @@ def test_list_debates_by_page() -> None:
     """The limit and offset choose which debates are listed."""
     with http_client() as client:
         _draw_two_rounds(client)
-        response = client.get("/api/v1/debate/", params={"limit": 2, "offset": 1})
+        response = client.get("/api/v1/debates", params={"limit": 2, "offset": 1})
 
     assert [debate["id"] for debate in response.json()] == [2, 3]
 
@@ -64,6 +64,6 @@ def test_list_debates_in_a_round() -> None:
     """Filtering by round leaves out the debates in other rounds."""
     with http_client() as client:
         _draw_two_rounds(client)
-        response = client.get("/api/v1/debate/", params={"round_id": 2})
+        response = client.get("/api/v1/debates", params={"round_id": 2})
 
     assert [debate["id"] for debate in response.json()] == [3, 4]

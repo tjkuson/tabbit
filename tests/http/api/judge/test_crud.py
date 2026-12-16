@@ -13,7 +13,7 @@ JUDGE_NAME: Final = "Jane Smith"
 
 def _setup_data(client: TestClient) -> tuple[int, int]:
     response = client.post(
-        "/api/v1/tournaments/create",
+        "/api/v1/tournaments",
         json={
             "name": TOURNAMENT_NAME,
             "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -23,7 +23,7 @@ def _setup_data(client: TestClient) -> tuple[int, int]:
     tournament_id = response.json()["id"]
     assert isinstance(tournament_id, int)
     response = client.post(
-        "/api/v1/judge/create",
+        "/api/v1/judges",
         json={
             "name": JUDGE_NAME,
             "tournament_id": tournament_id,
@@ -37,7 +37,7 @@ def _setup_data(client: TestClient) -> tuple[int, int]:
 def test_api_judge_create() -> None:
     with http_client() as client:
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -46,19 +46,19 @@ def test_api_judge_create() -> None:
         )
         tournament_id = response.json()["id"]
         response = client.post(
-            "/api/v1/judge/create",
+            "/api/v1/judges",
             json={
                 "name": JUDGE_NAME,
                 "tournament_id": tournament_id,
             },
         )
-    assert response.status_code == http.HTTPStatus.OK
+    assert response.status_code == http.HTTPStatus.CREATED
 
 
 def test_api_judge_read() -> None:
     with http_client() as client:
         tournament_id, judge_id = _setup_data(client)
-        response = client.get(f"/api/v1/judge/{judge_id}")
+        response = client.get(f"/api/v1/judges/{judge_id}")
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == {
         "id": judge_id,
@@ -72,7 +72,7 @@ def test_api_judge_update() -> None:
         tournament_id, judge_id = _setup_data(client)
         new_name = "John Doe"
         response = client.patch(
-            f"/api/v1/judge/{judge_id}",
+            f"/api/v1/judges/{judge_id}",
             json={"name": new_name},
         )
         assert response.status_code == http.HTTPStatus.OK
@@ -83,7 +83,7 @@ def test_api_judge_update() -> None:
         }
 
         # Check the update persists.
-        response = client.get(f"/api/v1/judge/{judge_id}")
+        response = client.get(f"/api/v1/judges/{judge_id}")
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == {
         "id": judge_id,
@@ -95,17 +95,17 @@ def test_api_judge_update() -> None:
 def test_api_judge_delete() -> None:
     with http_client() as client:
         _tournament_id, judge_id = _setup_data(client)
-        response = client.delete(f"/api/v1/judge/{judge_id}")
+        response = client.delete(f"/api/v1/judges/{judge_id}")
         assert response.status_code == http.HTTPStatus.NO_CONTENT
 
         # Check the deleted judge cannot be found.
-        response = client.get(f"/api/v1/judge/{judge_id}")
+        response = client.get(f"/api/v1/judges/{judge_id}")
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_api_judge_list_empty() -> None:
     with http_client() as client:
-        response = client.get("/api/v1/judge/")
+        response = client.get("/api/v1/judges")
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == []
 
@@ -113,7 +113,7 @@ def test_api_judge_list_empty() -> None:
 def test_api_judge_list() -> None:
     with http_client() as client:
         tournament_id, judge_id = _setup_data(client)
-        response = client.get("/api/v1/judge/")
+        response = client.get("/api/v1/judges")
     assert response.json() == [
         {
             "id": judge_id,
@@ -126,7 +126,7 @@ def test_api_judge_list() -> None:
 def test_api_judge_list_offset() -> None:
     with http_client() as client:
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -135,15 +135,15 @@ def test_api_judge_list_offset() -> None:
         )
         tournament_id = response.json()["id"]
         client.post(
-            "/api/v1/judge/create",
+            "/api/v1/judges",
             json={"name": "First Judge", "tournament_id": tournament_id},
         )
         response = client.post(
-            "/api/v1/judge/create",
+            "/api/v1/judges",
             json={"name": "Last Judge", "tournament_id": tournament_id},
         )
         last_id = response.json()["id"]
-        response = client.get("/api/v1/judge/", params={"offset": 1})
+        response = client.get("/api/v1/judges", params={"offset": 1})
     assert response.json() == [
         {
             "id": last_id,
@@ -171,7 +171,7 @@ def test_judge_list_limit(
 ) -> None:
     with http_client() as client:
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -181,10 +181,10 @@ def test_judge_list_limit(
         tournament_id = response.json()["id"]
         for idx in range(insert_n):
             client.post(
-                "/api/v1/judge/create",
+                "/api/v1/judges",
                 json={"name": f"Judge {idx}", "tournament_id": tournament_id},
             )
-        response = client.get("/api/v1/judge/", params={"limit": limit})
+        response = client.get("/api/v1/judges", params={"limit": limit})
     assert len(response.json()) == expect_n
 
 
@@ -211,7 +211,7 @@ def test_judge_list_name_filter(
 ) -> None:
     with http_client() as client:
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={
                 "name": TOURNAMENT_NAME,
                 "abbreviation": TOURNAMENT_ABBREVIATION,
@@ -221,10 +221,10 @@ def test_judge_list_name_filter(
         tournament_id = response.json()["id"]
         for name in insert_names:
             client.post(
-                "/api/v1/judge/create",
+                "/api/v1/judges",
                 json={"name": name, "tournament_id": tournament_id},
             )
-        response = client.get("/api/v1/judge/", params={"name": name_filter})
+        response = client.get("/api/v1/judges", params={"name": name_filter})
     names = [judge["name"] for judge in response.json()]
     assert names == expect_names
 
@@ -234,7 +234,7 @@ def test_api_judge_patch_empty() -> None:
     with http_client() as client:
         tournament_id, judge_id = _setup_data(client)
         response = client.patch(
-            f"/api/v1/judge/{judge_id}",
+            f"/api/v1/judges/{judge_id}",
             json={},
         )
     assert response.status_code == http.HTTPStatus.OK
@@ -249,30 +249,30 @@ def test_judge_list_tournament_filter() -> None:
     with http_client() as client:
         # Create two tournaments with judges
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={"name": "Manchester IV", "slug": "manchesteriv"},
         )
         tournament1_id = response.json()["id"]
         response = client.post(
-            "/api/v1/judge/create",
+            "/api/v1/judges",
             json={"name": "Judge 1", "tournament_id": tournament1_id},
         )
         judge1_id = response.json()["id"]
 
         response = client.post(
-            "/api/v1/tournaments/create",
+            "/api/v1/tournaments",
             json={"name": "Zagreb Open", "slug": "zagrebopen"},
         )
         tournament2_id = response.json()["id"]
         response = client.post(
-            "/api/v1/judge/create",
+            "/api/v1/judges",
             json={"name": "Judge 2", "tournament_id": tournament2_id},
         )
         judge2_id = response.json()["id"]
 
         # Filter by tournament 1
         response = client.get(
-            "/api/v1/judge/",
+            "/api/v1/judges",
             params={"tournament_id": tournament1_id},
         )
         assert len(response.json()) == 1
@@ -280,7 +280,7 @@ def test_judge_list_tournament_filter() -> None:
 
         # Filter by tournament 2
         response = client.get(
-            "/api/v1/judge/",
+            "/api/v1/judges",
             params={"tournament_id": tournament2_id},
         )
     assert len(response.json()) == 1
@@ -289,17 +289,17 @@ def test_judge_list_tournament_filter() -> None:
 
 def test_api_judge_get_missing() -> None:
     with http_client() as client:
-        response = client.get("/api/v1/judge/1")
+        response = client.get("/api/v1/judges/1")
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_api_judge_delete_missing() -> None:
     with http_client() as client:
-        response = client.delete("/api/v1/judge/1")
+        response = client.delete("/api/v1/judges/1")
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_api_judge_patch_missing() -> None:
     with http_client() as client:
-        response = client.patch("/api/v1/judge/1", json={"name": "Missing"})
+        response = client.patch("/api/v1/judges/1", json={"name": "Missing"})
     assert response.status_code == http.HTTPStatus.NOT_FOUND

@@ -5,6 +5,8 @@ from typing import Final
 from fastapi import APIRouter
 from fastapi import HTTPException
 from fastapi import Query
+from fastapi import Request
+from fastapi import Response
 
 from tabbit.database.operations import team as crud
 from tabbit.database.schemas import team as db_schemas
@@ -21,19 +23,22 @@ from tabbit.http.api.schemas.team import TeamID
 from tabbit.http.api.schemas.team import TeamPatch
 
 teams_router: Final = APIRouter(
-    prefix="/team",
+    prefix="/teams",
     tags=[Tags.TEAM],
 )
 
 
 @teams_router.post(
-    "/create",
+    "",
+    status_code=http.HTTPStatus.CREATED,
     responses=conflict_response(
         "A team with this name already exists in this tournament, "
         "or the tournament does not exist"
     ),
 )
 async def create_team(
+    request: Request,
+    response: Response,
     team: TeamCreate,
     session: SessionDep,
 ) -> TeamID:
@@ -46,6 +51,7 @@ async def create_team(
             http.HTTPStatus.CONFLICT,
             "A team with this name already exists in this tournament.",
         ) from exc
+    response.headers["Location"] = str(request.url_for("get_team", team_id=team_id))
     return TeamID(id=team_id)
 
 
@@ -106,7 +112,7 @@ async def patch_team(
     return Team.model_validate(db_team)
 
 
-@teams_router.get("/")
+@teams_router.get("")
 async def list_teams(
     query: Annotated[ListTeamsQuery, Query()],
     session: SessionDep,

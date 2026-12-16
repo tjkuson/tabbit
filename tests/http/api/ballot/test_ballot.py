@@ -14,24 +14,24 @@ def _prepare_speeches(
     The IDs of the tournament, round and debate are all 1.
     """
     client.post(
-        "/api/v1/tournaments/create",
+        "/api/v1/tournaments",
         json={"name": "Manchester IV", "slug": "manchesteriv"},
     )
     for team_id in range(1, 5):
         client.post(
-            "/api/v1/team/create",
+            "/api/v1/teams",
             json={"name": f"Team {team_id}", "tournament_id": 1},
         )
         for name in ("Alan", "Emmeline"):
             client.post(
-                "/api/v1/speaker/create",
+                "/api/v1/speakers",
                 json={"name": name, "team_id": team_id},
             )
     client.post(
-        "/api/v1/round/create",
+        "/api/v1/rounds",
         json={"name": "Round 1", "sequence": 1, "tournament_id": 1},
     )
-    team_ids = client.post("/api/v1/round/1/draw").json()[0]["team_ids"]
+    team_ids = client.post("/api/v1/rounds/1/draw").json()[0]["team_ids"]
     speaker_ids = {1: (1, 2), 2: (3, 4), 3: (5, 6), 4: (7, 8)}
     speakers = {
         position: speaker_ids[team_id] for position, team_id in team_ids.items()
@@ -62,9 +62,9 @@ def test_ballot_is_saved() -> None:
         speeches = _prepare_speeches(client)
         speeches["opening_government"].reverse()
         response = client.put(
-            "/api/v1/debate/1/ballot", json={"revision": 0, "speeches": speeches}
+            "/api/v1/debates/1/ballot", json={"revision": 0, "speeches": speeches}
         )
-        saved = client.get("/api/v1/debate/1/ballot").json()
+        saved = client.get("/api/v1/debates/1/ballot").json()
 
     assert response.status_code == http.HTTPStatus.CREATED
     assert saved["speeches"] == speeches
@@ -75,11 +75,11 @@ def test_correction_replaces_ballot() -> None:
     with http_client() as client:
         speeches = _prepare_speeches(client)
         first = {"revision": 0, "speeches": speeches}
-        client.put("/api/v1/debate/1/ballot", json=first)
-        correction = client.get("/api/v1/debate/1/ballot").json()
+        client.put("/api/v1/debates/1/ballot", json=first)
+        correction = client.get("/api/v1/debates/1/ballot").json()
         correction["speeches"]["opening_government"][0]["points"] = 85
-        response = client.put("/api/v1/debate/1/ballot", json=correction)
-        saved = client.get("/api/v1/debate/1/ballot").json()
+        response = client.put("/api/v1/debates/1/ballot", json=correction)
+        saved = client.get("/api/v1/debates/1/ballot").json()
 
     assert response.status_code == http.HTTPStatus.NO_CONTENT
     assert saved["speeches"] == correction["speeches"]
@@ -90,14 +90,14 @@ def test_correction_is_not_undone_by_an_older_one() -> None:
     with http_client() as client:
         speeches = _prepare_speeches(client)
         first = {"revision": 0, "speeches": speeches}
-        client.put("/api/v1/debate/1/ballot", json=first)
-        correction = client.get("/api/v1/debate/1/ballot").json()
+        client.put("/api/v1/debates/1/ballot", json=first)
+        correction = client.get("/api/v1/debates/1/ballot").json()
         correction["speeches"]["opening_government"][0]["points"] = 85
-        client.put("/api/v1/debate/1/ballot", json=correction)
-        before = client.get("/api/v1/debate/1/ballot").json()
+        client.put("/api/v1/debates/1/ballot", json=correction)
+        before = client.get("/api/v1/debates/1/ballot").json()
         correction["speeches"]["opening_government"][0]["points"] = 90
-        response = client.put("/api/v1/debate/1/ballot", json=correction)
-        after = client.get("/api/v1/debate/1/ballot").json()
+        response = client.put("/api/v1/debates/1/ballot", json=correction)
+        after = client.get("/api/v1/debates/1/ballot").json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert after == before
@@ -108,15 +108,15 @@ def test_rejected_correction_keeps_ballot() -> None:
     with http_client() as client:
         speeches = _prepare_speeches(client)
         first = {"revision": 0, "speeches": speeches}
-        client.put("/api/v1/debate/1/ballot", json=first)
-        before = client.get("/api/v1/debate/1/ballot").json()
+        client.put("/api/v1/debates/1/ballot", json=first)
+        before = client.get("/api/v1/debates/1/ballot").json()
         other_speaker = speeches["closing_opposition"][1]["speaker_id"]
         speeches["opening_government"][0]["speaker_id"] = other_speaker
         response = client.put(
-            "/api/v1/debate/1/ballot",
+            "/api/v1/debates/1/ballot",
             json={"revision": before["revision"], "speeches": speeches},
         )
-        after = client.get("/api/v1/debate/1/ballot").json()
+        after = client.get("/api/v1/debates/1/ballot").json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert after == before
@@ -129,9 +129,9 @@ def test_speaker_can_give_both_speeches() -> None:
         first, second = speeches["opening_government"]
         second["speaker_id"] = first["speaker_id"]
         response = client.put(
-            "/api/v1/debate/1/ballot", json={"revision": 0, "speeches": speeches}
+            "/api/v1/debates/1/ballot", json={"revision": 0, "speeches": speeches}
         )
-        saved = client.get("/api/v1/debate/1/ballot").json()
+        saved = client.get("/api/v1/debates/1/ballot").json()
 
     assert response.status_code == http.HTTPStatus.CREATED
     assert saved["speeches"] == speeches
@@ -143,9 +143,9 @@ def test_invalid_speech_is_rejected() -> None:
         speeches = _prepare_speeches(client)
         speeches["closing_government"][1]["points"] = 101
         response = client.put(
-            "/api/v1/debate/1/ballot", json={"revision": 0, "speeches": speeches}
+            "/api/v1/debates/1/ballot", json={"revision": 0, "speeches": speeches}
         )
-        missing = client.get("/api/v1/debate/1/ballot")
+        missing = client.get("/api/v1/debates/1/ballot")
 
     [error] = response.json()["detail"]
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
@@ -160,7 +160,7 @@ def test_tied_ballot_is_rejected() -> None:
         speeches = _prepare_speeches(client)
         speeches["opening_government"][0]["points"] = 78
         response = client.put(
-            "/api/v1/debate/1/ballot", json={"revision": 0, "speeches": speeches}
+            "/api/v1/debates/1/ballot", json={"revision": 0, "speeches": speeches}
         )
 
     [error] = response.json()["detail"]
@@ -173,7 +173,7 @@ def test_missing_debate_cannot_have_a_ballot() -> None:
     with http_client() as client:
         speeches = _prepare_speeches(client)
         response = client.put(
-            "/api/v1/debate/2/ballot", json={"revision": 0, "speeches": speeches}
+            "/api/v1/debates/2/ballot", json={"revision": 0, "speeches": speeches}
         )
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
@@ -185,7 +185,7 @@ def test_missing_ballot_is_not_found(debate_id: int) -> None:
     """Getting a ballot returns 404 if the debate has none or does not exist."""
     with http_client() as client:
         _prepare_speeches(client)
-        response = client.get(f"/api/v1/debate/{debate_id}/ballot")
+        response = client.get(f"/api/v1/debates/{debate_id}/ballot")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
     assert response.json() == {"detail": "Ballot not found."}
@@ -196,10 +196,10 @@ def test_speaker_on_a_ballot_cannot_be_deleted() -> None:
     with http_client() as client:
         speeches = _prepare_speeches(client)
         client.put(
-            "/api/v1/debate/1/ballot", json={"revision": 0, "speeches": speeches}
+            "/api/v1/debates/1/ballot", json={"revision": 0, "speeches": speeches}
         )
-        response = client.delete("/api/v1/speaker/1")
-        saved = client.get("/api/v1/debate/1/ballot").json()
+        response = client.delete("/api/v1/speakers/1")
+        saved = client.get("/api/v1/debates/1/ballot").json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert saved["speeches"] == speeches
@@ -210,10 +210,10 @@ def test_draw_with_a_ballot_cannot_be_deleted() -> None:
     with http_client() as client:
         speeches = _prepare_speeches(client)
         client.put(
-            "/api/v1/debate/1/ballot", json={"revision": 0, "speeches": speeches}
+            "/api/v1/debates/1/ballot", json={"revision": 0, "speeches": speeches}
         )
-        response = client.delete("/api/v1/round/1/draw")
-        saved = client.get("/api/v1/debate/1/ballot").json()
+        response = client.delete("/api/v1/rounds/1/draw")
+        saved = client.get("/api/v1/debates/1/ballot").json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json() == {"detail": "The round has ballots."}
@@ -225,10 +225,10 @@ def test_tournament_with_a_ballot_can_be_deleted() -> None:
     with http_client() as client:
         speeches = _prepare_speeches(client)
         saved = client.put(
-            "/api/v1/debate/1/ballot", json={"revision": 0, "speeches": speeches}
+            "/api/v1/debates/1/ballot", json={"revision": 0, "speeches": speeches}
         )
         response = client.delete("/api/v1/tournaments/1")
-        missing = client.get("/api/v1/debate/1/ballot")
+        missing = client.get("/api/v1/debates/1/ballot")
 
     assert saved.status_code == http.HTTPStatus.CREATED
     assert response.status_code == http.HTTPStatus.NO_CONTENT
