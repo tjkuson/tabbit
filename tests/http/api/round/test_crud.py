@@ -11,7 +11,6 @@ TOURNAMENT_ABBREVIATION: Final = "WUDC 2026"
 ROUND_NAME: Final = "Round 1"
 ROUND_ABBREVIATION: Final = "R1"
 ROUND_SEQUENCE: Final = 1
-ROUND_STATUS: Final = "draft"
 
 
 def _setup_data(client: TestClient) -> tuple[int, int]:
@@ -32,7 +31,6 @@ def _setup_data(client: TestClient) -> tuple[int, int]:
             "abbreviation": ROUND_ABBREVIATION,
             "tournament_id": tournament_id,
             "sequence": ROUND_SEQUENCE,
-            "status": ROUND_STATUS,
         },
     )
     round_id = response.json()["id"]
@@ -58,7 +56,6 @@ def test_api_round_create() -> None:
                 "abbreviation": ROUND_ABBREVIATION,
                 "tournament_id": tournament_id,
                 "sequence": ROUND_SEQUENCE,
-                "status": ROUND_STATUS,
             },
         )
     assert response.status_code == http.HTTPStatus.OK
@@ -72,7 +69,6 @@ def test_rounds_start_from_one() -> None:
             json={
                 "name": "Round 0",
                 "sequence": 0,
-                "status": "draft",
                 "tournament_id": 1,
             },
         )
@@ -93,7 +89,6 @@ def test_api_round_read() -> None:
         "abbreviation": ROUND_ABBREVIATION,
         "tournament_id": tournament_id,
         "sequence": ROUND_SEQUENCE,
-        "status": ROUND_STATUS,
     }
 
 
@@ -120,7 +115,6 @@ def test_api_round_update(
             "abbreviation": abbreviation,
             "tournament_id": tournament_id,
             "sequence": ROUND_SEQUENCE,
-            "status": ROUND_STATUS,
         }
 
         # Check the update persists.
@@ -132,7 +126,6 @@ def test_api_round_update(
         "abbreviation": abbreviation,
         "tournament_id": tournament_id,
         "sequence": ROUND_SEQUENCE,
-        "status": ROUND_STATUS,
     }
 
 
@@ -165,7 +158,6 @@ def test_api_round_list() -> None:
             "abbreviation": ROUND_ABBREVIATION,
             "tournament_id": tournament_id,
             "sequence": ROUND_SEQUENCE,
-            "status": ROUND_STATUS,
         }
     ]
 
@@ -187,7 +179,6 @@ def test_api_round_list_offset() -> None:
                 "name": "First Round",
                 "tournament_id": tournament_id,
                 "sequence": 1,
-                "status": "draft",
             },
         )
         response = client.post(
@@ -196,7 +187,6 @@ def test_api_round_list_offset() -> None:
                 "name": "Last Round",
                 "tournament_id": tournament_id,
                 "sequence": 2,
-                "status": "draft",
             },
         )
         last_id = response.json()["id"]
@@ -208,7 +198,6 @@ def test_api_round_list_offset() -> None:
             "abbreviation": None,
             "tournament_id": tournament_id,
             "sequence": 2,
-            "status": "draft",
         }
     ]
 
@@ -246,7 +235,6 @@ def test_round_list_limit(
                     "name": f"Round {idx}",
                     "tournament_id": tournament_id,
                     "sequence": idx + 1,
-                    "status": "draft",
                 },
             )
         response = client.get("/api/v1/round/", params={"limit": limit})
@@ -287,51 +275,11 @@ def test_round_list_name_filter(
                     "name": name,
                     "tournament_id": tournament_id,
                     "sequence": idx + 1,
-                    "status": "draft",
                 },
             )
         response = client.get("/api/v1/round/", params={"name": name_filter})
     names = [round_["name"] for round_ in response.json()]
     assert names == expect_names
-
-
-@pytest.mark.parametrize(
-    ("insert_statuses", "status_filter", "expect_count"),
-    [
-        ([], "draft", 0),
-        (["draft"], "draft", 1),
-        (["draft", "ready"], "draft", 1),
-        (["draft", "draft"], "draft", 2),
-        (["draft", "ready"], "in_progress", 0),
-    ],
-)
-def test_round_list_status_filter(
-    insert_statuses: list[str],
-    status_filter: str,
-    expect_count: int,
-) -> None:
-    with http_client() as client:
-        response = client.post(
-            "/api/v1/tournaments/create",
-            json={
-                "name": TOURNAMENT_NAME,
-                "abbreviation": TOURNAMENT_ABBREVIATION,
-                "slug": "wudc2026",
-            },
-        )
-        tournament_id = response.json()["id"]
-        for idx, status in enumerate(insert_statuses):
-            client.post(
-                "/api/v1/round/create",
-                json={
-                    "name": f"Round {idx}",
-                    "tournament_id": tournament_id,
-                    "sequence": idx + 1,
-                    "status": status,
-                },
-            )
-        response = client.get("/api/v1/round/", params={"status": status_filter})
-    assert len(response.json()) == expect_count
 
 
 def test_round_list_tournament_filter() -> None:
@@ -348,7 +296,6 @@ def test_round_list_tournament_filter() -> None:
                 "name": "Round 1",
                 "tournament_id": tournament1_id,
                 "sequence": 1,
-                "status": "draft",
             },
         )
         round1_id = response.json()["id"]
@@ -364,7 +311,6 @@ def test_round_list_tournament_filter() -> None:
                 "name": "Round 1",
                 "tournament_id": tournament2_id,
                 "sequence": 1,
-                "status": "draft",
             },
         )
         round2_id = response.json()["id"]
@@ -396,18 +342,6 @@ def test_api_round_patch_name() -> None:
         )
     assert response.status_code == http.HTTPStatus.OK
     assert response.json()["name"] == new_name
-
-
-def test_api_round_patch_status() -> None:
-    with http_client() as client:
-        _tournament_id, round_id = _setup_data(client)
-        new_status = "ready"
-        response = client.patch(
-            f"/api/v1/round/{round_id}",
-            json={"status": new_status},
-        )
-    assert response.status_code == http.HTTPStatus.OK
-    assert response.json()["status"] == new_status
 
 
 def test_api_round_get_missing() -> None:
@@ -448,7 +382,6 @@ def test_api_round_create_duplicate_sequence_in_tournament() -> None:
                 "abbreviation": ROUND_ABBREVIATION,
                 "tournament_id": tournament_id,
                 "sequence": ROUND_SEQUENCE,
-                "status": ROUND_STATUS,
             },
         )
         assert response.status_code == http.HTTPStatus.OK
@@ -461,7 +394,6 @@ def test_api_round_create_duplicate_sequence_in_tournament() -> None:
                 "abbreviation": "DR",
                 "tournament_id": tournament_id,
                 "sequence": ROUND_SEQUENCE,
-                "status": ROUND_STATUS,
             },
         )
     assert response.status_code == http.HTTPStatus.CONFLICT
@@ -488,7 +420,6 @@ def test_api_round_patch_duplicate_sequence_in_tournament() -> None:
                 "abbreviation": ROUND_ABBREVIATION,
                 "tournament_id": tournament_id,
                 "sequence": ROUND_SEQUENCE,
-                "status": ROUND_STATUS,
             },
         )
         assert response.status_code == http.HTTPStatus.OK
@@ -501,7 +432,6 @@ def test_api_round_patch_duplicate_sequence_in_tournament() -> None:
                 "abbreviation": "R2",
                 "tournament_id": tournament_id,
                 "sequence": 2,
-                "status": ROUND_STATUS,
             },
         )
         assert response.status_code == http.HTTPStatus.OK

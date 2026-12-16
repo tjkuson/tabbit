@@ -45,7 +45,6 @@ async def create_round(
             abbreviation=round_create.abbreviation,
             tournament_id=round_create.tournament_id,
             sequence=round_create.sequence,
-            status=round_create.status,
         )
         session.add(round_model)
         await session.flush()
@@ -152,8 +151,6 @@ async def patch_round(
             round_model.name = round_patch.name
         if round_patch.abbreviation is not Unset:
             round_model.abbreviation = round_patch.abbreviation
-        if round_patch.status is not Unset:
-            round_model.status = round_patch.status
         return round_model.to_schema()
 
 
@@ -184,8 +181,6 @@ async def list_rounds(
         query = query.filter(
             models.Round.tournament_id == list_rounds_query.tournament_id
         )
-    if list_rounds_query.status is not None:
-        query = query.filter(models.Round.status == list_rounds_query.status)
 
     result = await session.execute(query)
     rounds = result.scalars().all()

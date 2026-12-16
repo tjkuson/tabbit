@@ -22,7 +22,6 @@ def _create_round(client: TestClient, *, teams: int) -> int:
         json={
             "name": "Round 1",
             "sequence": 1,
-            "status": "draft",
             "tournament_id": tournament_id,
         },
     )
@@ -142,7 +141,6 @@ def test_next_round_is_drawn_from_the_results() -> None:
                 json={
                     "name": f"Round {sequence}",
                     "sequence": sequence,
-                    "status": "draft",
                     "tournament_id": 1,
                 },
             )
@@ -179,7 +177,6 @@ def test_next_round_waits_for_every_ballot() -> None:
             json={
                 "name": "Round 2",
                 "sequence": 2,
-                "status": "draft",
                 "tournament_id": 1,
             },
         )
@@ -205,7 +202,6 @@ def test_round_cannot_be_created_before_a_drawn_round() -> None:
             json={
                 "name": "Round 1",
                 "sequence": 1,
-                "status": "draft",
                 "tournament_id": 1,
             },
         )
@@ -254,7 +250,6 @@ def test_round_cannot_move_before_a_drawn_round() -> None:
             json={
                 "name": "Round 3",
                 "sequence": 3,
-                "status": "draft",
                 "tournament_id": 1,
             },
         )
@@ -308,7 +303,6 @@ def test_deleting_draw_keeps_other_rounds() -> None:
             json={
                 "name": "Round 1",
                 "sequence": 1,
-                "status": "draft",
                 "tournament_id": 2,
             },
         )

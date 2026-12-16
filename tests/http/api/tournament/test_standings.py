@@ -35,7 +35,6 @@ def _draw_round(client: TestClient, sequence: int) -> None:
         json={
             "name": f"Round {sequence}",
             "sequence": sequence,
-            "status": "draft",
             "tournament_id": 1,
         },
     )

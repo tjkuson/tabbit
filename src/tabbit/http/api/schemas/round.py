@@ -5,7 +5,6 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
 
-from tabbit.database.enums import RoundStatus
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import Page
 from tabbit.http.api.schemas.fields import PositiveInt64
@@ -33,10 +32,6 @@ class RoundBase(BaseModel):
             "The sequence number of the round (determines order, starts from 1)."
         ),
         examples=[1],
-    )
-    status: RoundStatus = Field(
-        description="The status of the round.",
-        examples=[RoundStatus.DRAFT],
     )
 
 
@@ -76,11 +71,6 @@ class RoundPatch(BaseModel):
         description="The updated sequence number; not updated if unset.",
         examples=[1],
     )
-    status: RoundStatus | MISSING = Field(
-        default=MISSING,
-        description="The updated status; not updated if unset.",
-        examples=[RoundStatus.DRAFT],
-    )
 
 
 @final
@@ -92,8 +82,4 @@ class ListRoundsQuery(Page):
     tournament_id: PositiveInt64 | None = Field(
         default=None,
         description="Optional tournament ID filter to search for a round.",
-    )
-    status: RoundStatus | None = Field(
-        default=None,
-        description="Optional status filter to search for rounds.",
     )

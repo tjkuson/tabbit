@@ -23,7 +23,6 @@ from sqlalchemy.orm import Mapped
 from sqlalchemy.orm import mapped_column
 from sqlalchemy.orm import relationship
 
-from tabbit.database.enums import RoundStatus
 from tabbit.database.enums import TableName
 from tabbit.database.schemas.debate import Debate as DebateSchema
 from tabbit.database.schemas.judge import Judge as JudgeSchema
@@ -156,14 +155,12 @@ class Round(Base):
     name: Mapped[str]
     abbreviation: Mapped[str | None]
     sequence: Mapped[int]
-    status: Mapped[RoundStatus]
 
     def to_schema(self) -> RoundSchema:
         return RoundSchema(
             id=self.id,
             tournament_id=self.tournament_id,
             sequence=self.sequence,
-            status=self.status,
             name=self.name,
             abbreviation=self.abbreviation,
         )

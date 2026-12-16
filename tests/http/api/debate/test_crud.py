@@ -25,7 +25,6 @@ def _draw_two_rounds(client: TestClient) -> None:
             json={
                 "name": "Round 1",
                 "sequence": 1,
-                "status": "draft",
                 "tournament_id": tournament_id,
             },
         )

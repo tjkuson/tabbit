@@ -57,7 +57,6 @@ def test_api_round_create_invalid_tournament_id() -> None:
                 "name": "Round 1",
                 "abbreviation": "R1",
                 "sequence": 1,
-                "status": "draft",
                 "tournament_id": NONEXISTENT_ID,
             },
         )

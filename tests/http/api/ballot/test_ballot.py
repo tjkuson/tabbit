@@ -29,7 +29,7 @@ def _prepare_ballot(
             )
     client.post(
         "/api/v1/round/create",
-        json={"name": "Round 1", "sequence": 1, "status": "draft", "tournament_id": 1},
+        json={"name": "Round 1", "sequence": 1, "tournament_id": 1},
     )
     team_ids = client.post("/api/v1/round/1/draw").json()[0]["team_ids"]
     speaker_ids = {1: (1, 2), 2: (3, 4), 3: (5, 6), 4: (7, 8)}
@@ -237,7 +237,6 @@ def test_draw_with_one_ballot_is_kept_whole() -> None:
             json={
                 "name": "Round 1",
                 "sequence": 1,
-                "status": "draft",
                 "tournament_id": 1,
             },
         )

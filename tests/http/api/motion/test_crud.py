@@ -10,7 +10,6 @@ TOURNAMENT_NAME: Final = "European Universities Debating Championships 2025"
 TOURNAMENT_ABBREVIATION: Final = "EUDC 2025"
 ROUND_NAME: Final = "Round 1"
 ROUND_SEQUENCE: Final = 1
-ROUND_STATUS: Final = "draft"
 MOTION_TEXT: Final = "This House would ban zoos."
 MOTION_INFOSLIDE: Final = (
     "Zoos are facilities where animals are kept in captivity for public viewing."
@@ -34,7 +33,6 @@ def _setup_data(client: TestClient) -> tuple[int, int, int]:
             "name": ROUND_NAME,
             "tournament_id": tournament_id,
             "sequence": ROUND_SEQUENCE,
-            "status": ROUND_STATUS,
         },
     )
     round_id = response.json()["id"]
@@ -69,7 +67,6 @@ def test_api_motion_create() -> None:
                 "name": ROUND_NAME,
                 "tournament_id": tournament_id,
                 "sequence": ROUND_SEQUENCE,
-                "status": ROUND_STATUS,
             },
         )
         round_id = response.json()["id"]
@@ -101,7 +98,6 @@ def test_api_motion_create_without_infoslide() -> None:
                 "name": ROUND_NAME,
                 "tournament_id": tournament_id,
                 "sequence": ROUND_SEQUENCE,
-                "status": ROUND_STATUS,
             },
         )
         round_id = response.json()["id"]
@@ -257,7 +253,6 @@ def test_api_motion_list_round_filter() -> None:
                 "name": "Round 1",
                 "tournament_id": tournament_id,
                 "sequence": 1,
-                "status": ROUND_STATUS,
             },
         )
         first_round_id = response.json()["id"]
@@ -277,7 +272,6 @@ def test_api_motion_list_round_filter() -> None:
                 "name": "Round 2",
                 "tournament_id": tournament_id,
                 "sequence": 2,
-                "status": ROUND_STATUS,
             },
         )
         second_round_id = response.json()["id"]
@@ -327,7 +321,6 @@ def test_api_motion_list_offset() -> None:
                 "name": ROUND_NAME,
                 "tournament_id": tournament_id,
                 "sequence": ROUND_SEQUENCE,
-                "status": ROUND_STATUS,
             },
         )
         round_id = response.json()["id"]
@@ -379,7 +372,6 @@ def test_motion_list_limit(
                 "name": ROUND_NAME,
                 "tournament_id": tournament_id,
                 "sequence": ROUND_SEQUENCE,
-                "status": ROUND_STATUS,
             },
         )
         round_id = response.json()["id"]
@@ -440,7 +432,6 @@ def test_motion_list_text_filter(
                 "name": ROUND_NAME,
                 "tournament_id": tournament_id,
                 "sequence": ROUND_SEQUENCE,
-                "status": ROUND_STATUS,
             },
         )
         round_id = response.json()["id"]

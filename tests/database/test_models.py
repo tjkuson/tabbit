@@ -4,7 +4,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
-from tabbit.database.enums import RoundStatus
 from tabbit.database.session import create_schema
 from tabbit.database.session import open_engine
 from tabbit.debating.british_parliamentary import Debate
@@ -89,7 +88,6 @@ async def test_team_cannot_be_in_two_debates_in_a_round() -> None:
                     id=1,
                     name="Round 1",
                     sequence=1,
-                    status=RoundStatus.DRAFT,
                     tournament_id=1,
                 ),
             )

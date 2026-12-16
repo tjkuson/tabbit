@@ -12,7 +12,7 @@ from tabbit.testing import http_client
         ("judge", {"name": "Emmeline", "tournament_id": 1}),
         (
             "round",
-            {"name": "Round 2", "sequence": 2, "status": "draft", "tournament_id": 1},
+            {"name": "Round 2", "sequence": 2, "tournament_id": 1},
         ),
         ("motion", {"text": "This house would", "infoslide": None, "round_id": 1}),
         ("tag", {"name": "Novice", "tournament_id": 1}),
@@ -34,7 +34,6 @@ def test_deleted_id_is_not_reused(
             json={
                 "name": "Round 1",
                 "sequence": 1,
-                "status": "draft",
                 "tournament_id": 1,
             },
         )
@@ -62,7 +61,6 @@ def test_deleted_debate_id_is_not_reused() -> None:
             json={
                 "name": "Round 1",
                 "sequence": 1,
-                "status": "draft",
                 "tournament_id": 1,
             },
         )

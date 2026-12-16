@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 from typing import final
 
-from tabbit.database.enums import RoundStatus
 from tabbit.sentinel import Unset
 
 
@@ -14,7 +13,6 @@ class RoundCreate:
 
     tournament_id: int
     sequence: int
-    status: RoundStatus
     name: str
     abbreviation: str | None = None
 
@@ -27,7 +25,6 @@ class Round:
     id: int
     tournament_id: int
     sequence: int
-    status: RoundStatus
     name: str
     abbreviation: str | None
 
@@ -40,7 +37,6 @@ class RoundPatch:
     name: str | Unset = Unset
     abbreviation: str | Unset | None = Unset
     sequence: int | Unset = Unset
-    status: RoundStatus | Unset = Unset
 
 
 @final
@@ -52,4 +48,3 @@ class ListRoundsQuery:
     limit: int = 100
     name: str | None = None
     tournament_id: int | None = None
-    status: RoundStatus | None = None

@@ -14,7 +14,6 @@ def test_rounds_are_listed_in_sequence() -> None:
                 json={
                     "name": f"Round {sequence}",
                     "sequence": sequence,
-                    "status": "draft",
                     "tournament_id": 1,
                 },
             )
