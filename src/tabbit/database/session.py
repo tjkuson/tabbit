@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy import URL
 from sqlalchemy import event
+from sqlalchemy import text
 from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,6 +44,32 @@ async def create_schema(engine: AsyncEngine) -> None:
     """
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+
+
+@contextlib.asynccontextmanager
+async def read_transaction(session: AsyncSession) -> AsyncGenerator[None]:
+    """Open a transaction in which every query sees the same data.
+
+    The transaction is begun by hand because the `sqlite3` driver, in its default
+    mode, only begins one before a write. The session must not be in a transaction
+    already.
+    """
+    async with session.begin():
+        await session.execute(text("BEGIN"))
+        yield
+
+
+@contextlib.asynccontextmanager
+async def write_transaction(session: AsyncSession) -> AsyncGenerator[None]:
+    """Open a transaction that takes the write lock before it reads.
+
+    Nothing can then change between what it reads and what it writes. The changes
+    are committed when the block ends, and rolled back if it raises. The session
+    must not be in a transaction already.
+    """
+    async with session.begin():
+        await session.execute(text("BEGIN IMMEDIATE"))
+        yield
 
 
 async def get_engine() -> AsyncGenerator[AsyncEngine]:

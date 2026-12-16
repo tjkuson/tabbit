@@ -30,6 +30,11 @@ repos:
     rev: v0.27
     hooks:
       - id: validate-pyproject
+  - repo: https://github.com/oxc-project/mirrors-oxfmt
+    rev: v0.83.0
+    hooks:
+      - id: oxfmt
+        types_or: [json, markdown, yaml]
   - repo: https://github.com/adhtruong/mirrors-typos
     rev: v1.53.0
     hooks:

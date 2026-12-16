@@ -1,9 +1,13 @@
+from typing import assert_never
+
 from sqlalchemy import select
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from tabbit.database import models
+from tabbit.database.session import read_transaction
+from tabbit.debating.british_parliamentary import Debate
+from tabbit.debating.british_parliamentary import DecidedDebate
 from tabbit.debating.british_parliamentary import Standing
 from tabbit.debating.british_parliamentary import rank_teams
 
@@ -21,11 +25,7 @@ async def get_standings(
     Returns:
         The standings, None if the tournament was not found.
     """
-    async with session.begin():
-        # SQLite's driver only starts a transaction before a write. Without one, each
-        # query could see different data.
-        await session.execute(text("BEGIN"))
-
+    async with read_transaction(session):
         tournament_model = await session.get(models.Tournament, tournament_id)
         if tournament_model is None:
             return None
@@ -43,4 +43,13 @@ async def get_standings(
         )
         debates = [debate_model.to_domain() for debate_model in debate_models.unique()]
 
-    return rank_teams(team_ids.all(), debates)
+    decided = []
+    for debate in debates:
+        match debate:
+            case DecidedDebate():
+                decided.append(debate)
+            case Debate():
+                pass
+            case _:  # pragma: no cover
+                assert_never(debate)
+    return rank_teams(team_ids.all(), decided)

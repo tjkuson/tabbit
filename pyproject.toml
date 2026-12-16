@@ -38,6 +38,7 @@ build-backend = "hatchling.build"
 dev = [
     "coverage~=7.18",
     "httpx2~=2.18",
+    "hypothesis~=6.173",
     "psutil~=7.2",
     "pytest~=9.2",
     "pytest-asyncio~=1.5",

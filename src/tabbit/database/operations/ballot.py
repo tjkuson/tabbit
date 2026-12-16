@@ -1,9 +1,13 @@
+from typing import assert_never
+
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from tabbit.database import models
 from tabbit.debating.british_parliamentary import Ballot
+from tabbit.debating.british_parliamentary import Debate
+from tabbit.debating.british_parliamentary import DecidedDebate
 
 
 async def save_ballot(
@@ -70,4 +74,11 @@ async def get_ballot(
     if debate_model is None:
         return None
 
-    return debate_model.to_domain().ballot
+    debate = debate_model.to_domain()
+    match debate:
+        case DecidedDebate(ballot=ballot):
+            return ballot
+        case Debate():
+            return None
+        case _:  # pragma: no cover
+            assert_never(debate)
