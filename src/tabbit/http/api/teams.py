@@ -9,6 +9,7 @@ from fastapi import Query
 from tabbit.database.operations import team as crud
 from tabbit.database.schemas import team as db_schemas
 from tabbit.database.session import SessionDep
+from tabbit.exceptions import TabbitTeamNameTakenError
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
@@ -38,7 +39,13 @@ async def create_team(
 ) -> TeamID:
     """Create a team."""
     db_team = db_schemas.TeamCreate(**team.model_dump())
-    team_id = await crud.create_team(session, db_team)
+    try:
+        team_id = await crud.create_team(session, db_team)
+    except TabbitTeamNameTakenError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "A team with this name already exists in this tournament.",
+        ) from exc
     return TeamID(id=team_id)
 
 
@@ -86,7 +93,13 @@ async def patch_team(
     """Patch an existing team."""
     patch_data = team_patch.model_dump()
     db_patch = db_schemas.TeamPatch(**patch_data)
-    db_team = await crud.patch_team(session, team_id, db_patch)
+    try:
+        db_team = await crud.patch_team(session, team_id, db_patch)
+    except TabbitTeamNameTakenError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "A team with this name already exists in this tournament.",
+        ) from exc
     if db_team is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Team not found.")
 

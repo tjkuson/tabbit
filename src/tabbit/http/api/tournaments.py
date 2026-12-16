@@ -139,7 +139,7 @@ async def get_standings(
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
 
     standings = await standings_crud.get_standings(session, tournament_id)
-    return [Standing.from_domain(standing) for standing in standings]
+    return [Standing.from_domain(entry.standing) for entry in standings]
 
 
 @tournaments_router.get("/")

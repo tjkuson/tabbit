@@ -45,6 +45,7 @@ def _save_ballot(
     client: TestClient,
     debate_id: int,
     points: dict[int, tuple[int, int]],
+    revision: int = 0,
 ) -> None:
     """Save a ballot using the points for each team's two speeches."""
     debate = client.get(f"/api/v1/debate/{debate_id}").json()
@@ -57,7 +58,7 @@ def _save_ballot(
     }
     response = client.put(
         f"/api/v1/debate/{debate_id}/ballot",
-        json={"speeches": speeches},
+        json={"revision": revision, "speeches": speeches},
     )
     response.raise_for_status()
 
@@ -127,10 +128,12 @@ def test_correction_changes_standings() -> None:
             debate_id=1,
             points={1: (80, 80), 2: (75, 75), 3: (70, 70), 4: (65, 65)},
         )
+        saved = client.get("/api/v1/debate/1/ballot").json()
         _save_ballot(
             client,
             debate_id=1,
             points={1: (60, 60), 2: (75, 75), 3: (70, 70), 4: (65, 65)},
+            revision=saved["revision"],
         )
         standings = client.get("/api/v1/tournaments/1/standings").json()
 

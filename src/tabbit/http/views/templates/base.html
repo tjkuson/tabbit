@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{% endblock %} - Tabbit</title>
+    {% block scripts %}{% endblock %}
+</head>
+<body>
+    <header>
+        <nav>
+            <ul>
+                <li><a href="{{ url_for('tournaments_page') }}">All tournaments</a></li>
+                {% if tournament is defined %}
+                <li><a href="{{ url_for('tournament_page', slug=tournament.slug) }}">{{ tournament.name }}</a></li>
+                <li><a href="{{ url_for('teams_page', slug=tournament.slug) }}">Teams</a></li>
+                <li><a href="{{ url_for('standings_page', slug=tournament.slug) }}">Standings</a></li>
+                {% endif %}
+            </ul>
+        </nav>
+    </header>
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

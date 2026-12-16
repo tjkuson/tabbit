@@ -1,8 +1,10 @@
 """Team database schemas."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import final
 
+from tabbit.database.schemas.speaker import Speaker
 from tabbit.sentinel import Unset
 
 
@@ -14,6 +16,7 @@ class TeamCreate:
     tournament_id: int
     name: str
     abbreviation: str | None = None
+    speaker_names: Sequence[str] = ()
 
 
 @final
@@ -25,6 +28,18 @@ class Team:
     tournament_id: int
     name: str
     abbreviation: str | None
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class TeamDetails:
+    """Schema for a team with its speakers."""
+
+    id: int
+    tournament_id: int
+    name: str
+    abbreviation: str | None
+    speakers: Sequence[Speaker]
 
 
 @final
@@ -41,7 +56,7 @@ class TeamPatch:
 class ListTeamsQuery:
     """Schema for listing teams with filters."""
 
-    offset: int = 0
-    limit: int = 100
+    offset: int
+    limit: int
     name: str | None = None
     tournament_id: int | None = None

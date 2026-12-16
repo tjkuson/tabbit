@@ -5,8 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from tabbit.database import models
+from tabbit.database.schemas.standings import TeamStanding
 from tabbit.debating.british_parliamentary import DecidedDebate
-from tabbit.debating.british_parliamentary import Standing
 from tabbit.debating.british_parliamentary import UndecidedDebate
 from tabbit.debating.british_parliamentary import rank_teams
 
@@ -14,7 +14,7 @@ from tabbit.debating.british_parliamentary import rank_teams
 async def get_standings(
     session: AsyncSession,
     tournament_id: int,
-) -> list[Standing]:
+) -> list[TeamStanding]:
     """Work out the standings of a tournament from its ballots.
 
     Args:
@@ -32,9 +32,10 @@ async def get_standings(
             selectinload(models.Debate.teams).selectinload(models.DebateTeam.speeches),
         ),
     )
-    team_ids = await session.scalars(
-        select(models.Team.id).where(models.Team.tournament_id == tournament_id),
+    team_models = await session.scalars(
+        select(models.Team).where(models.Team.tournament_id == tournament_id),
     )
+    teams = {team_model.id: team_model.to_schema() for team_model in team_models}
     debates = [debate_model.to_domain() for debate_model in debate_models]
 
     decided = []
@@ -46,4 +47,8 @@ async def get_standings(
                 pass
             case _:  # pragma: no cover
                 assert_never(debate)
-    return rank_teams(team_ids.all(), decided)
+
+    return [
+        TeamStanding(team=teams[standing.team_id], standing=standing)
+        for standing in rank_teams(teams, decided)
+    ]

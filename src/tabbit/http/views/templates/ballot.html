@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "macros.html" import ordinal, position_name %}
+{% macro speech_fields(position, sequence, speakers, speech) %}
+{% set id = position ~ "-" ~ sequence %}
+<p>
+    <label for="{{ id }}-speaker">{{ ordinal(sequence) }} speaker</label>
+    <select id="{{ id }}-speaker" name="{{ position }}_speakers" required>
+        <option value="">Choose a speaker</option>
+        {% for speaker in speakers %}
+        <option value="{{ speaker.id }}"{% if speaker.id | string == speech.speaker_id %} selected{% endif %}>{{ speaker.name }}</option>
+        {% endfor %}
+    </select>
+    <label for="{{ id }}-points">{{ ordinal(sequence) }} speaker's points</label>
+    <input id="{{ id }}-points" name="{{ position }}_points" value="{{ speech.points }}" size="3" inputmode="numeric" autocomplete="off" required>
+</p>
+{% endmacro %}
+{% block title %}Ballot - {{ debate.round.name }} - {{ tournament.name }}{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', path='vendor/htmx-4.0.2.js') }}" defer></script>
+{% endblock %}
+{% block content %}
+<h1>Ballot for {{ debate.round.name }}</h1>
+{% block refusal %}{% endblock %}
+{% set empty = debate.teams.values() | rejectattr("speakers") | list %}
+{% if empty %}
+<p>Every team needs a speaker before you can save this ballot:</p>
+<ul>
+    {% for team in empty %}
+    <li><a href="{{ url_for('team_page', slug=tournament.slug, team_id=team.id) }}" target="_blank">Add a speaker to {{ team.name }}</a> (opens in a new tab)</li>
+    {% endfor %}
+</ul>
+{% endif %}
+<form
+    method="post"
+    action="{{ url_for('save_ballot', slug=tournament.slug, debate_id=debate.id) }}"
+    hx-get="{{ url_for('ballot_ranking', slug=tournament.slug, debate_id=debate.id) }}"
+    hx-trigger="input delay:200ms"
+    hx-target="#ranking"
+    hx-status:4xx="select:main"
+    hx-sync="this:replace"
+    hx-validate="false"
+>
+    <input type="hidden" name="revision" value="{{ draft.revision }}">
+    {% for position, team in debate.teams.items() %}
+    <fieldset>
+        <legend>{{ position_name(position) }}: {{ team.name }}</legend>
+        {% for speech in draft.speeches[position] %}
+        {{ speech_fields(position, loop.index, team.speakers, speech) }}
+        {% endfor %}
+    </fieldset>
+    {% endfor %}
+    <div id="ranking" role="status">{% include "ranking.html" %}</div>
+    <button>Save ballot</button>
+</form>
+{% endblock %}

@@ -12,6 +12,7 @@ from tabbit.debating.british_parliamentary import DecidedDebate
 from tabbit.debating.british_parliamentary import Result
 from tabbit.debating.british_parliamentary import Score
 from tabbit.debating.british_parliamentary import Speech
+from tabbit.debating.british_parliamentary import TabbitTiedTeamsError
 from tabbit.debating.british_parliamentary import UndecidedDebate
 from tabbit.debating.british_parliamentary import draw
 from tabbit.debating.british_parliamentary import rank_teams
@@ -314,18 +315,23 @@ def test_ballot_needs_every_team() -> None:
 
 
 def test_teams_cannot_tie() -> None:
-    """Two teams with the same total could not be ranked."""
-    with pytest.raises(TabbitBallotError, match="same total points"):
+    """Teams with the same total could not be ranked, so every tie is reported."""
+    with pytest.raises(TabbitTiedTeamsError) as raised:
         Ballot(
             speeches=frozendict(
                 {
                     DebatePosition.OPENING_GOVERNMENT: (Speech(1, 75), Speech(2, 76)),
                     DebatePosition.OPENING_OPPOSITION: (Speech(3, 80), Speech(4, 71)),
                     DebatePosition.CLOSING_GOVERNMENT: (Speech(5, 71), Speech(6, 72)),
-                    DebatePosition.CLOSING_OPPOSITION: (Speech(7, 77), Speech(8, 77)),
+                    DebatePosition.CLOSING_OPPOSITION: (Speech(7, 70), Speech(8, 73)),
                 },
             ),
         )
+
+    assert raised.value.ties == [
+        [DebatePosition.OPENING_GOVERNMENT, DebatePosition.OPENING_OPPOSITION],
+        [DebatePosition.CLOSING_GOVERNMENT, DebatePosition.CLOSING_OPPOSITION],
+    ]
 
 
 def test_points_for_each_place() -> None:

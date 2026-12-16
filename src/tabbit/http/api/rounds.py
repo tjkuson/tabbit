@@ -13,6 +13,7 @@ from tabbit.database.session import SessionDep
 from tabbit.exceptions import TabbitLaterRoundDrawnError
 from tabbit.exceptions import TabbitRoundDrawnError
 from tabbit.exceptions import TabbitRoundHasBallotsError
+from tabbit.exceptions import TabbitRoundSequenceTakenError
 from tabbit.exceptions import TabbitRoundUnfinishedError
 from tabbit.exceptions import TabbitTeamCountError
 from tabbit.http.api.enums import Tags
@@ -47,6 +48,11 @@ async def create_round(
     db_round = db_schemas.RoundCreate(**round_.model_dump())
     try:
         round_id = await crud.create_round(session, db_round)
+    except TabbitRoundSequenceTakenError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "A round with this sequence already exists in this tournament.",
+        ) from exc
     except TabbitLaterRoundDrawnError as exc:
         raise HTTPException(
             http.HTTPStatus.CONFLICT,
@@ -74,17 +80,20 @@ async def get_round(
 @rounds_router.delete(
     "/{round_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("round") | conflict_response("The round has ballots"),
+    responses=not_found_response("round") | conflict_response("The round has debates"),
 )
 async def delete_round(
     round_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete a round and its draw, unless any of its debates has a ballot."""
+    """Delete a round that has not been drawn."""
     try:
         deleted_id = await crud.delete_round(session, round_id)
-    except TabbitRoundHasBallotsError as exc:
-        raise HTTPException(http.HTTPStatus.CONFLICT, "The round has ballots.") from exc
+    except TabbitRoundDrawnError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "The round already has debates.",
+        ) from exc
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
 
@@ -111,6 +120,11 @@ async def patch_round(
         raise HTTPException(
             http.HTTPStatus.CONFLICT,
             "The round already has debates.",
+        ) from exc
+    except TabbitRoundSequenceTakenError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "A round with this sequence already exists in this tournament.",
         ) from exc
     except TabbitLaterRoundDrawnError as exc:
         raise HTTPException(

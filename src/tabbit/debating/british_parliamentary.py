@@ -5,7 +5,9 @@ import enum
 from collections.abc import Callable
 from collections.abc import Collection
 from collections.abc import Mapping
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import ClassVar
 from typing import Self
 from typing import assert_never
 from typing import final
@@ -30,11 +32,13 @@ class DebatePosition(enum.StrEnum):
 @final
 @dataclass(frozen=True, slots=True)
 class Speech:
+    allowed_points: ClassVar = range(50, 101)
+
     speaker_id: int
     points: int
 
     def __post_init__(self) -> None:
-        if self.points not in range(50, 101):
+        if self.points not in self.allowed_points:
             raise TabbitBallotError("Points must be a whole number from 50 to 100.")
 
 
@@ -45,6 +49,19 @@ class Result:
 
     team_points: int
     speaker_points: int
+
+    @property
+    def rank(self) -> int:
+        return len(DebatePosition) - self.team_points
+
+
+@final
+class TabbitTiedTeamsError(TabbitBallotError):
+    """Each tie has the positions of the teams that are level with each other."""
+
+    def __init__(self, ties: Sequence[Sequence[DebatePosition]]) -> None:
+        super().__init__("Two teams cannot have the same total points.")
+        self.ties = ties
 
 
 @final
@@ -58,8 +75,12 @@ class Ballot:
         if self.speeches.keys() != set(DebatePosition):
             raise TabbitBallotError("A ballot must have speeches from all four teams.")
 
-        if len(set(self._speaker_points().values())) != len(self.speeches):
-            raise TabbitBallotError("Two teams cannot have the same total points.")
+        level: dict[int, list[DebatePosition]] = {}
+        for position, points in self._speaker_points().items():
+            level.setdefault(points, []).append(position)
+        ties = [tied for tied in level.values() if len(tied) > 1]
+        if len(ties) > 0:
+            raise TabbitTiedTeamsError(ties)
 
     def _speaker_points(self) -> Mapping[DebatePosition, int]:
         return {
@@ -124,6 +145,27 @@ class DecidedDebate(_DrawnDebate):
 type Debate = UndecidedDebate | DecidedDebate
 
 
+@final
+@dataclass(frozen=True, slots=True)
+class Progress:
+    """How many debates a round has, and how many of them have a ballot."""
+
+    debates: int
+    ballots: int
+
+    @property
+    def is_drawn(self) -> bool:
+        return self.debates > 0
+
+    @property
+    def missing_ballots(self) -> int:
+        return self.debates - self.ballots
+
+    @property
+    def is_finished(self) -> bool:
+        return self.is_drawn and self.missing_ballots == 0
+
+
 type TeamHistory = History[DebatePosition]
 
 
@@ -171,6 +213,31 @@ def team_histories(
     }
 
 
+@final
+@dataclass(frozen=True, slots=True)
+class Turnout:
+    """How many teams there are to draw."""
+
+    teams: int
+
+    @property
+    def full_debates(self) -> int:
+        return self.teams // len(DebatePosition)
+
+    @property
+    def spare_teams(self) -> int:
+        return self.teams % len(DebatePosition)
+
+    @property
+    def missing_teams(self) -> int:
+        """How many more teams would give the spare ones a full debate."""
+        return -self.teams % len(DebatePosition)
+
+    @property
+    def can_be_drawn(self) -> bool:
+        return self.full_debates > 0 and self.spare_teams == 0
+
+
 def draw(
     histories: Mapping[int, TeamHistory],
     randbelow: Callable[[int], int],
@@ -189,7 +256,7 @@ def draw(
         TabbitTeamCountError: If there are no teams, or some debates would be short
             of teams.
     """
-    if len(histories) == 0 or len(histories) % len(DebatePosition) != 0:
+    if not Turnout(len(histories)).can_be_drawn:
         raise TabbitTeamCountError(len(histories))
 
     def lowest_team_id(debate: UndecidedDebate) -> int:
@@ -221,12 +288,12 @@ class Score:
 
     @classmethod
     def from_results(cls, results: Collection[Result]) -> Self:
-        team_points = [result.team_points for result in results]
+        ranks = [result.rank for result in results]
         return cls(
-            team_points=sum(team_points),
+            team_points=sum(result.team_points for result in results),
             speaker_points=sum(result.speaker_points for result in results),
-            firsts=team_points.count(3),
-            seconds=team_points.count(2),
+            firsts=ranks.count(1),
+            seconds=ranks.count(2),
         )
 
 

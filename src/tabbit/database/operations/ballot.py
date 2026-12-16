@@ -1,88 +1,56 @@
-from typing import assert_never
-
 from sqlalchemy import delete
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from tabbit.database import models
+from tabbit.database.schemas.debate import DebateDetails
 from tabbit.debating.british_parliamentary import Ballot
 from tabbit.debating.british_parliamentary import DecidedDebate
-from tabbit.debating.british_parliamentary import UndecidedDebate
+from tabbit.exceptions import TabbitBallotChangedError
 
 
 async def save_ballot(
     session: AsyncSession,
-    debate_id: int,
+    details: DebateDetails,
     ballot: Ballot,
-) -> bool | None:
-    """Save the ballot for a debate, replacing any earlier one.
+    *,
+    revision: int,
+) -> None:
+    """Save the ballot for a debate. Saving the same ballot again changes nothing.
 
     Args:
         session: The database session to use for the operation.
-        debate_id: The ID of the debate.
+        details: The debate, read in the same transaction.
         ballot: The ballot to save.
+        revision: The revision that this ballot corrects, 0 if it is the debate's
+            first ballot.
 
-    Returns:
-        Whether there was an earlier ballot, None if the debate was not found.
+    Raises:
+        TabbitBallotChangedError: If the debate has a different revision, which
+            saving would silently undo.
     """
-    debate_model = await session.get(
-        models.Debate,
-        debate_id,
-        options=[selectinload(models.Debate.teams)],
-    )
-    if debate_model is None:
-        return None
+    debate = details.debate
+    if isinstance(debate, DecidedDebate) and debate.ballot == ballot:
+        return
+    if revision != details.ballot_revision:
+        raise TabbitBallotChangedError
 
-    earlier_speeches = await session.scalars(
-        delete(models.Speech)
-        .where(models.Speech.debate_id == debate_id)
-        .returning(models.Speech.sequence),
+    await session.execute(
+        delete(models.Speech).where(models.Speech.debate_id == details.id),
     )
-    replaced = earlier_speeches.first() is not None
-
     session.add_all(
         models.Speech(
-            debate_id=debate_id,
-            team_id=team.team_id,
+            debate_id=details.id,
+            team_id=details.teams[position].id,
             sequence=sequence,
             speaker_id=speech.speaker_id,
             points=speech.points,
         )
-        for team in debate_model.teams
-        for sequence, speech in enumerate(ballot.speeches[team.position], start=1)
+        for position, pair in ballot.speeches.items()
+        for sequence, speech in enumerate(pair, start=1)
     )
-    await session.flush()
-    return replaced
-
-
-async def get_ballot(
-    session: AsyncSession,
-    debate_id: int,
-) -> Ballot | None:
-    """Get the ballot for a debate.
-
-    Args:
-        session: The database session to use for the operation.
-        debate_id: The ID of the debate.
-
-    Returns:
-        The ballot if found, None otherwise.
-    """
-    debate_model = await session.get(
-        models.Debate,
-        debate_id,
-        options=[
-            selectinload(models.Debate.teams).selectinload(models.DebateTeam.speeches),
-        ],
+    await session.execute(
+        update(models.Debate)
+        .where(models.Debate.id == details.id)
+        .values(ballot_revision=revision + 1),
     )
-    if debate_model is None:
-        return None
-
-    debate = debate_model.to_domain()
-    match debate:
-        case DecidedDebate(ballot=ballot):
-            return ballot
-        case UndecidedDebate():
-            return None
-        case _:  # pragma: no cover
-            assert_never(debate)

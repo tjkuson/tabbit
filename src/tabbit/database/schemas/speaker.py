@@ -28,7 +28,7 @@ class Speaker:
 class ListSpeakersQuery:
     """Schema for listing speakers with filters."""
 
-    offset: int = 0
-    limit: int = 100
+    offset: int
+    limit: int
     name: str | None = None
     team_id: int | None = None

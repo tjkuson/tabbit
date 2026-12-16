@@ -42,6 +42,6 @@ class TournamentPatch:
 class ListTournamentsQuery:
     """Schema for listing tournaments with filters."""
 
-    offset: int = 0
-    limit: int = 100
+    offset: int
+    limit: int
     name: str | None = None

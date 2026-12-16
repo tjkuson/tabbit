@@ -397,7 +397,9 @@ def test_api_round_create_duplicate_sequence_in_tournament() -> None:
             },
         )
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "Resource already exists"}
+    assert response.json() == {
+        "detail": "A round with this sequence already exists in this tournament.",
+    }
 
 
 def test_api_round_patch_duplicate_sequence_in_tournament() -> None:
@@ -443,4 +445,6 @@ def test_api_round_patch_duplicate_sequence_in_tournament() -> None:
             json={"sequence": ROUND_SEQUENCE},
         )
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "Resource already exists"}
+    assert response.json() == {
+        "detail": "A round with this sequence already exists in this tournament.",
+    }

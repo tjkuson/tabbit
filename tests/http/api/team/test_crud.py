@@ -351,7 +351,9 @@ def test_api_team_create_duplicate_name_in_tournament() -> None:
             },
         )
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "Resource already exists"}
+    assert response.json() == {
+        "detail": "A team with this name already exists in this tournament.",
+    }
 
 
 def test_api_team_patch_duplicate_name_in_tournament() -> None:
@@ -395,4 +397,6 @@ def test_api_team_patch_duplicate_name_in_tournament() -> None:
             json={"name": TEAM_NAME},
         )
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "Resource already exists"}
+    assert response.json() == {
+        "detail": "A team with this name already exists in this tournament.",
+    }

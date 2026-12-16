@@ -151,6 +151,14 @@ async def list_tournaments(
     return [tournament.to_schema() for tournament in tournaments]
 
 
+async def list_all_tournaments(session: AsyncSession) -> list[Tournament]:
+    """List every tournament, in the order that they were added."""
+    tournament_models = await session.scalars(
+        select(models.Tournament).order_by(models.Tournament.id),
+    )
+    return [tournament_model.to_schema() for tournament_model in tournament_models]
+
+
 async def get_tournament_by_slug(
     session: AsyncSession,
     slug: str,

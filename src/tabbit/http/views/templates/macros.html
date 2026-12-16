@@ -1,0 +1,19 @@
+{% macro count(number, noun) %}{{ number }} {{ noun }}{{ "" if number == 1 else "s" }}{% endmacro %}
+
+{% macro position_name(position) %}{{ position | replace("_", " ") | capitalize }}{% endmacro %}
+
+{% macro rank(result) %}{{ {1: "1st", 2: "2nd", 3: "3rd", 4: "4th"}[result.rank] }}{% endmacro %}
+
+{% macro ordinal(sequence) %}{{ {1: "First", 2: "Second"}[sequence] }}{% endmacro %}
+
+{% macro team_result(team, result) %}{{ team.name }}: {{ rank(result) }}, {{ result.speaker_points }} points{% endmacro %}
+
+{% macro delete_form(action, label, warning) %}
+<details>
+    <summary>{{ label }}</summary>
+    <p>{{ warning }}</p>
+    <form method="post" action="{{ action }}">
+        <button>{{ label }}</button>
+    </form>
+</details>
+{% endmacro %}

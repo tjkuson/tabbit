@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "macros.html" import count %}
+{% block title %}{{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>{{ tournament.name }}</h1>
+
+<h2>Next step</h2>
+{% if team_count == 0 %}
+<p><a href="{{ url_for('teams_page', slug=tournament.slug) }}">Add the teams</a>.</p>
+{% elif current is none %}
+<p>
+    {% if rounds %}
+    Every round so far is finished. See the <a href="{{ url_for('standings_page', slug=tournament.slug) }}">standings</a>, or add another round.
+    {% else %}
+    Add the first round.
+    {% endif %}
+</p>
+{% elif current.progress.is_drawn %}
+<p><a href="{{ url_for('round_page', slug=tournament.slug, round_id=current.id) }}">Enter the ballots for {{ current.name }}</a>. {{ count(current.progress.missing_ballots, "ballot") }} still to enter.</p>
+{% else %}
+<p><a href="{{ url_for('round_page', slug=tournament.slug, round_id=current.id) }}">Draw {{ current.name }}</a>.</p>
+{% endif %}
+
+<h2>Rounds</h2>
+{% if rounds %}
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Round</th>
+            <th scope="col">Progress</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for round in rounds %}
+        <tr>
+            <th scope="row"><a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a></th>
+            <td>
+                {% if round.progress.is_finished %}
+                Finished
+                {% elif round.progress.is_drawn %}
+                {{ round.progress.ballots }} of {{ count(round.progress.debates, "ballot") }} entered
+                {% else %}
+                Not drawn
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+<form method="post" action="{{ url_for('add_round', slug=tournament.slug) }}">
+    <input type="hidden" name="sequence" value="{{ next_sequence }}">
+    <button>Add Round {{ next_sequence }}</button>
+</form>
+
+<h2>Teams</h2>
+<p>{{ count(team_count, "team") }}. <a href="{{ url_for('teams_page', slug=tournament.slug) }}">See or add teams</a>.</p>
+{% endblock %}

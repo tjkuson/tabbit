@@ -21,6 +21,7 @@ dependencies = [
     "platformdirs~=4.0",
     "pydantic~=2.14",
     "pydantic-settings~=2.16",
+    "python-multipart~=0.0.34",
     "sqlalchemy[asyncio]~=2.1",
     "starlette~=1.10",
     "uvicorn~=0.56.0",

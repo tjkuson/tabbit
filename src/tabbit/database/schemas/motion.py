@@ -41,7 +41,7 @@ class MotionPatch:
 class ListMotionsQuery:
     """Schema for listing motions with filters."""
 
-    offset: int = 0
-    limit: int = 100
+    offset: int
+    limit: int
     round_id: int | None = None
     text: str | None = None

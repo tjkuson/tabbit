@@ -86,6 +86,19 @@ def test_round_with_too_few_teams_is_not_drawn() -> None:
     assert debates == []
 
 
+def test_drawn_round_cannot_be_deleted() -> None:
+    """Deleting a round does not delete a draw that the user may not know about."""
+    with http_client() as client:
+        round_id = _create_round(client, teams=4)
+        drawn = client.post(f"/api/v1/round/{round_id}/draw").json()
+        response = client.delete(f"/api/v1/round/{round_id}")
+        debates = client.get("/api/v1/debate/").json()
+
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json() == {"detail": "The round already has debates."}
+    assert debates == drawn
+
+
 def test_round_is_drawn_once() -> None:
     """Drawing a round again leaves the first draw as it was."""
     with http_client() as client:
@@ -155,7 +168,7 @@ def test_next_round_is_drawn_from_the_results() -> None:
             }
             client.put(
                 f"/api/v1/debate/{debate['id']}/ballot",
-                json={"speeches": speeches},
+                json={"revision": 0, "speeches": speeches},
             )
         second_round = client.post("/api/v1/round/2/draw").json()
 

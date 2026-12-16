@@ -1,5 +1,6 @@
 from sqlalchemy import delete
 from sqlalchemy import exists
+from sqlalchemy import func
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -7,10 +8,12 @@ from tabbit.database import models
 from tabbit.database.schemas.round import ListRoundsQuery
 from tabbit.database.schemas.round import Round
 from tabbit.database.schemas.round import RoundCreate
+from tabbit.database.schemas.round import RoundDetails
 from tabbit.database.schemas.round import RoundPatch
+from tabbit.debating.british_parliamentary import Progress
 from tabbit.exceptions import TabbitLaterRoundDrawnError
 from tabbit.exceptions import TabbitRoundDrawnError
-from tabbit.exceptions import TabbitRoundHasBallotsError
+from tabbit.exceptions import TabbitRoundSequenceTakenError
 from tabbit.sentinel import Unset
 
 
@@ -28,9 +31,17 @@ async def create_round(
         The ID of the created round.
 
     Raises:
-        sqlalchemy.exc.IntegrityError: When unique constraints are violated.
+        sqlalchemy.exc.IntegrityError: If the tournament does not exist.
+        TabbitRoundSequenceTakenError: If another round in the tournament has the
+            sequence.
         TabbitLaterRoundDrawnError: If a later round has debates.
     """
+    if await _is_sequence_taken(
+        session,
+        round_create.tournament_id,
+        round_create.sequence,
+    ):
+        raise TabbitRoundSequenceTakenError
     if await _is_later_round_drawn(
         session,
         round_create.tournament_id,
@@ -73,7 +84,7 @@ async def delete_round(
     session: AsyncSession,
     round_id: int,
 ) -> int | None:
-    """Delete a round and its draw.
+    """Delete a round that has not been drawn.
 
     Args:
         session: The database session to use for the operation.
@@ -83,10 +94,10 @@ async def delete_round(
         The round ID if deleted, None if the round was not found.
 
     Raises:
-        TabbitRoundHasBallotsError: If any of the round's debates has a ballot.
+        TabbitRoundDrawnError: If the round has debates.
     """
-    if await has_ballots(session, round_id):
-        raise TabbitRoundHasBallotsError(f"Round {round_id} has ballots.")
+    if await is_round_drawn(session, round_id):
+        raise TabbitRoundDrawnError(f"Round {round_id} has debates.")
 
     return await session.scalar(
         delete(models.Round)
@@ -111,8 +122,9 @@ async def patch_round(
         The updated round, None if no round was found with the given ID.
 
     Raises:
-        sqlalchemy.exc.IntegrityError: When unique constraints are violated.
         TabbitRoundDrawnError: If the round has debates and would move.
+        TabbitRoundSequenceTakenError: If another round in the tournament has the
+            new sequence.
         TabbitLaterRoundDrawnError: If the round would move before a round that
             has debates.
     """
@@ -126,6 +138,12 @@ async def patch_round(
     ):
         if await is_round_drawn(session, round_id):
             raise TabbitRoundDrawnError(f"Round {round_id} has debates.")
+        if await _is_sequence_taken(
+            session,
+            round_model.tournament_id,
+            round_patch.sequence,
+        ):
+            raise TabbitRoundSequenceTakenError
         if await _is_later_round_drawn(
             session,
             round_model.tournament_id,
@@ -176,6 +194,35 @@ async def list_rounds(
     return [round_model.to_schema() for round_model in rounds]
 
 
+async def list_round_details(
+    session: AsyncSession,
+    tournament_id: int,
+) -> list[RoundDetails]:
+    """List a tournament's rounds and their progress, in order of sequence."""
+    rows = await session.execute(
+        select(
+            models.Round,
+            func.count(models.Debate.id),
+            func.count(models.Debate.id).filter(models.Debate.ballot_revision > 0),
+        )
+        .outerjoin(models.Debate, models.Debate.round_id == models.Round.id)
+        .where(models.Round.tournament_id == tournament_id)
+        .group_by(models.Round.id)
+        .order_by(models.Round.sequence),
+    )
+    return [
+        RoundDetails(
+            id=round_model.id,
+            tournament_id=round_model.tournament_id,
+            sequence=round_model.sequence,
+            name=round_model.name,
+            abbreviation=round_model.abbreviation,
+            progress=Progress(debates=debates, ballots=ballots),
+        )
+        for round_model, debates, ballots in rows
+    ]
+
+
 async def is_round_drawn(session: AsyncSession, round_id: int) -> bool:
     """Say whether a round has debates."""
     is_drawn = await session.scalars(
@@ -184,15 +231,21 @@ async def is_round_drawn(session: AsyncSession, round_id: int) -> bool:
     return is_drawn.one()
 
 
-async def has_ballots(session: AsyncSession, round_id: int) -> bool:
-    """Say whether any of a round's debates has a ballot."""
-    speeches = (
-        select(models.Speech)
-        .join(models.DebateTeam)
-        .where(models.DebateTeam.round_id == round_id)
+async def _is_sequence_taken(
+    session: AsyncSession,
+    tournament_id: int,
+    sequence: int,
+) -> bool:
+    """Say whether a round in the tournament has this sequence."""
+    is_taken = await session.scalars(
+        select(
+            exists().where(
+                models.Round.tournament_id == tournament_id,
+                models.Round.sequence == sequence,
+            ),
+        ),
     )
-    has_speeches = await session.scalars(select(speeches.exists()))
-    return has_speeches.one()
+    return is_taken.one()
 
 
 async def _is_later_round_drawn(

@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import final
 
+from tabbit.debating.british_parliamentary import Progress
 from tabbit.sentinel import Unset
 
 
@@ -31,6 +32,19 @@ class Round:
 
 @final
 @dataclass(frozen=True, slots=True)
+class RoundDetails:
+    """Schema for a round with its progress."""
+
+    id: int
+    tournament_id: int
+    sequence: int
+    name: str
+    abbreviation: str | None
+    progress: Progress
+
+
+@final
+@dataclass(frozen=True, slots=True)
 class RoundPatch:
     """Schema for partially updating a round."""
 
@@ -44,7 +58,7 @@ class RoundPatch:
 class ListRoundsQuery:
     """Schema for listing rounds with filters."""
 
-    offset: int = 0
-    limit: int = 100
+    offset: int
+    limit: int
     name: str | None = None
     tournament_id: int | None = None

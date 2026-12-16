@@ -1,0 +1,30 @@
+{% from "macros.html" import ordinal, position_name, team_result %}
+{% if checked.speeches is defined %}
+{% set results = checked.results() %}
+<p>Check this against the paper ballot:</p>
+<ul>
+    {% for position, team in debate.teams.items() %}
+    {% set first, second = checked.speeches[position] %}
+    <li>
+        {{ position_name(position) }}, {{ team_result(team, results[position]) }}
+        {% if first.speaker_id == second.speaker_id %}<strong>(one speaker gave both speeches)</strong>{% endif %}
+    </li>
+    {% endfor %}
+</ul>
+{% elif checked.ties is defined %}
+<p>Two teams cannot have the same total points. Check the points of the teams that are level:</p>
+<ul>
+    {% for tied in checked.ties %}
+    <li>{% for position in tied %}{{ debate.teams[position].name }}{{ "" if loop.last else ", " }}{% endfor %}</li>
+    {% endfor %}
+</ul>
+{% elif checked.disallowed is defined %}
+<p>Points must be a whole number from {{ allowed_points | min }} to {{ allowed_points | max }}. Check these:</p>
+<ul>
+    {% for speech in checked.disallowed %}
+    <li>{{ debate.teams[speech.position].name }}, {{ ordinal(speech.sequence) | lower }} speaker: {{ speech.points }}</li>
+    {% endfor %}
+</ul>
+{% else %}
+<p>Every speech needs a speaker, and points from {{ allowed_points | min }} to {{ allowed_points | max }}. The ranking will appear here.</p>
+{% endif %}

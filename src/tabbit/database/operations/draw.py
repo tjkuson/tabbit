@@ -3,12 +3,12 @@ import secrets
 
 from sqlalchemy import and_
 from sqlalchemy import delete
+from sqlalchemy import exists
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from tabbit.database import models
-from tabbit.database.operations.round import has_ballots
 from tabbit.database.operations.round import is_round_drawn
 from tabbit.database.schemas.debate import Debate
 from tabbit.debating import british_parliamentary
@@ -121,10 +121,23 @@ async def delete_draw(
     if round_model is None:
         return None
 
-    if await has_ballots(session, round_id):
+    if await _has_ballots(session, round_id):
         raise TabbitRoundHasBallotsError(f"Round {round_id} has ballots.")
 
     await session.execute(
         delete(models.Debate).where(models.Debate.round_id == round_id),
     )
     return round_id
+
+
+async def _has_ballots(session: AsyncSession, round_id: int) -> bool:
+    """Say whether any of a round's debates has a ballot."""
+    is_any_saved = await session.scalars(
+        select(
+            exists().where(
+                models.Debate.round_id == round_id,
+                models.Debate.ballot_revision > 0,
+            ),
+        ),
+    )
+    return is_any_saved.one()

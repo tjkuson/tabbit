@@ -1,3 +1,4 @@
+from sqlalchemy import func
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -131,3 +132,14 @@ async def list_motions(
     result = await session.execute(query)
     motions = result.scalars().all()
     return [motion.to_schema() for motion in motions]
+
+
+async def count_motions(
+    session: AsyncSession,
+    round_id: int,
+) -> int:
+    """Count the motions in a round."""
+    counts = await session.scalars(
+        select(func.count()).where(models.Motion.round_id == round_id),
+    )
+    return counts.one()
