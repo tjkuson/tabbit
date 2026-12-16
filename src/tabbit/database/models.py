@@ -236,7 +236,7 @@ class Debate(Base):
     def from_domain(
         cls,
         round_model: Round,
-        debate: british_parliamentary.Debate,
+        debate: british_parliamentary.UndecidedDebate,
     ) -> Debate:
         return cls(
             round_id=round_model.id,
@@ -251,23 +251,23 @@ class Debate(Base):
             ],
         )
 
-    def to_domain(
-        self,
-    ) -> british_parliamentary.Debate | british_parliamentary.DecidedDebate:
-        debate = british_parliamentary.Debate(
-            team_ids=frozendict({team.position: team.team_id for team in self.teams}),
-            pulled_up=frozenset(team.team_id for team in self.teams if team.pulled_up),
-        )
+    def to_domain(self) -> british_parliamentary.Debate:
+        team_ids = frozendict({team.position: team.team_id for team in self.teams})
+        pulled_up = frozenset(team.team_id for team in self.teams if team.pulled_up)
         speeches = {}
         for team in self.teams:
             if team.speeches != []:
                 first, second = team.speeches
                 speeches[team.position] = (first.to_domain(), second.to_domain())
         if speeches == {}:
-            return debate
+            return british_parliamentary.UndecidedDebate(
+                team_ids=team_ids,
+                pulled_up=pulled_up,
+            )
 
         return british_parliamentary.DecidedDebate(
-            debate=debate,
+            team_ids=team_ids,
+            pulled_up=pulled_up,
             ballot=british_parliamentary.Ballot(speeches=frozendict(speeches)),
         )
 

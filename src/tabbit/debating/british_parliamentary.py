@@ -79,10 +79,9 @@ class Ballot:
         }
 
 
-@final
-@dataclass(frozen=True, slots=True)
-class Debate:
-    """The team in each position of a debate that has been drawn.
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _DrawnDebate:
+    """The team in each position of a debate.
 
     `pulled_up` has the teams that were drawn in a bracket above their own points.
     """
@@ -102,20 +101,27 @@ class Debate:
 
 
 @final
-@dataclass(frozen=True, slots=True)
-class DecidedDebate:
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UndecidedDebate(_DrawnDebate):
+    """A debate that has no ballot yet."""
+
+
+@final
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DecidedDebate(_DrawnDebate):
     """A debate with the ballot that decided it."""
 
-    debate: Debate
     ballot: Ballot
 
     def results(self) -> dict[int, Result]:
         """Get each team's result."""
         results = self.ballot.results()
         return {
-            team_id: results[position]
-            for position, team_id in self.debate.team_ids.items()
+            team_id: results[position] for position, team_id in self.team_ids.items()
         }
+
+
+type Debate = UndecidedDebate | DecidedDebate
 
 
 type TeamHistory = History[DebatePosition]
@@ -123,7 +129,7 @@ type TeamHistory = History[DebatePosition]
 
 def team_histories(
     team_ids: Collection[int],
-    rounds: Collection[Collection[Debate | DecidedDebate]],
+    rounds: Collection[Collection[Debate]],
 ) -> dict[int, TeamHistory]:
     """Work out each team's history from the rounds before the one being drawn.
 
@@ -139,7 +145,7 @@ def team_histories(
         match debate:
             case DecidedDebate():
                 finished.append(debate)
-            case Debate():
+            case UndecidedDebate():
                 raise TabbitRoundUnfinishedError
             case _:  # pragma: no cover
                 assert_never(debate)
@@ -150,9 +156,9 @@ def team_histories(
     for decided in finished:
         for team_id, result in decided.results().items():
             team_points[team_id] += result.team_points
-        for team_id in decided.debate.pulled_up:
+        for team_id in decided.pulled_up:
             pull_ups[team_id] += 1
-        for position, team_id in decided.debate.team_ids.items():
+        for position, team_id in decided.team_ids.items():
             positions[team_id][position] += 1
 
     return {
@@ -168,7 +174,7 @@ def team_histories(
 def draw(
     histories: Mapping[int, TeamHistory],
     randbelow: Callable[[int], int],
-) -> list[Debate]:
+) -> list[UndecidedDebate]:
     """Draw a round by section 36 of the WUDC constitution.
 
     The rules are set out in `docs/reference/draws.md`. The tied teams that are
@@ -186,7 +192,7 @@ def draw(
     if len(histories) == 0 or len(histories) % len(DebatePosition) != 0:
         raise TabbitTeamCountError(len(histories))
 
-    def lowest_team_id(debate: Debate) -> int:
+    def lowest_team_id(debate: UndecidedDebate) -> int:
         return min(debate.team_ids.values())
 
     choices = PullUpChoices.most_even(DebatePosition, histories)
@@ -199,7 +205,7 @@ def draw(
                 for team_id in team_ids.values()
                 if histories[team_id].team_points < bracket.points
             )
-            debates.append(Debate(team_ids=team_ids, pulled_up=pulled_up))
+            debates.append(UndecidedDebate(team_ids=team_ids, pulled_up=pulled_up))
     return sorted(debates, key=lowest_team_id)
 
 

@@ -6,8 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tabbit.database import models
 from tabbit.database.session import create_schema
 from tabbit.database.session import open_engine
-from tabbit.debating.british_parliamentary import Debate
 from tabbit.debating.british_parliamentary import DebatePosition
+from tabbit.debating.british_parliamentary import UndecidedDebate
 from tabbit.exceptions import TabbitBallotError
 
 
@@ -51,7 +51,7 @@ def test_ballot_missing_a_team_is_an_error() -> None:
 
 def test_debate_model_keeps_its_pull_ups() -> None:
     """A debate's model keeps which teams were pulled up, for later draws to count."""
-    drawn = Debate(
+    drawn = UndecidedDebate(
         team_ids=frozendict(zip(DebatePosition, [1, 2, 3, 4], strict=True)),
         pulled_up=frozenset({4}),
     )

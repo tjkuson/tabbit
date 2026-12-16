@@ -83,10 +83,9 @@ async def _histories(
         models.Round.sequence < round_model.sequence,
     )
     earlier_round_ids = await session.scalars(select(models.Round.id).where(is_earlier))
-    debates_by_round: dict[
-        int,
-        list[british_parliamentary.Debate | british_parliamentary.DecidedDebate],
-    ] = {earlier_round_id: [] for earlier_round_id in earlier_round_ids}
+    debates_by_round: dict[int, list[british_parliamentary.Debate]] = {
+        earlier_round_id: [] for earlier_round_id in earlier_round_ids
+    }
     earlier_debates = await session.scalars(
         select(models.Debate)
         .join(models.Round)

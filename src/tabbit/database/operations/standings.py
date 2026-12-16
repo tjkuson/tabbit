@@ -6,9 +6,9 @@ from sqlalchemy.orm import joinedload
 
 from tabbit.database import models
 from tabbit.database.session import read_transaction
-from tabbit.debating.british_parliamentary import Debate
 from tabbit.debating.british_parliamentary import DecidedDebate
 from tabbit.debating.british_parliamentary import Standing
+from tabbit.debating.british_parliamentary import UndecidedDebate
 from tabbit.debating.british_parliamentary import rank_teams
 
 
@@ -48,7 +48,7 @@ async def get_standings(
         match debate:
             case DecidedDebate():
                 decided.append(debate)
-            case Debate():
+            case UndecidedDebate():
                 pass
             case _:  # pragma: no cover
                 assert_never(debate)

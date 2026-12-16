@@ -6,8 +6,8 @@ from sqlalchemy.orm import joinedload
 
 from tabbit.database import models
 from tabbit.debating.british_parliamentary import Ballot
-from tabbit.debating.british_parliamentary import Debate
 from tabbit.debating.british_parliamentary import DecidedDebate
+from tabbit.debating.british_parliamentary import UndecidedDebate
 
 
 async def save_ballot(
@@ -78,7 +78,7 @@ async def get_ballot(
     match debate:
         case DecidedDebate(ballot=ballot):
             return ballot
-        case Debate():
+        case UndecidedDebate():
             return None
         case _:  # pragma: no cover
             assert_never(debate)
