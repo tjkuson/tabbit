@@ -21,10 +21,19 @@ def _add_tag(client: TestClient) -> None:
             json={"name": "Imperial A", "tournament_id": tournament_id},
         )
     for name, tournament_id in [("Alan", 1), ("Emmeline", 1), ("Ada", 2)]:
-        client.post("/api/v1/speakers", json={"name": name, "team_id": tournament_id})
+        client.post(
+            "/api/v1/speakers",
+            json={"name": name, "team_id": tournament_id, "institution_id": None},
+        )
         client.post(
             "/api/v1/judges",
-            json={"name": name, "tournament_id": tournament_id},
+            json={
+                "name": name,
+                "tournament_id": tournament_id,
+                "institution_id": None,
+                "highest_role": "chair",
+                "strength": 5,
+            },
         )
 
 
@@ -69,13 +78,15 @@ def test_person_has_a_tag_once(role: str) -> None:
 
 @pytest.mark.parametrize("role", ["speaker", "judge"])
 def test_tag_stays_in_its_own_tournament(role: str) -> None:
-    """If one person is in another tournament, none of them are tagged."""
+    """If one person is in another, it says who, and none of them are tagged."""
     with http_client() as client:
         _add_tag(client)
         response = client.post(f"/api/v1/tags/1/{role}s", json={f"{role}_ids": [1, 3]})
         tagged = client.get(f"/api/v1/tags/1/{role}s").json()
 
+    detail = f"{role.capitalize()}s not found in the tag's tournament: [3]."
     assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json() == {"detail": detail}
     assert tagged == []
 
 

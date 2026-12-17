@@ -9,6 +9,8 @@ from fastapi import Request
 from fastapi import Response
 
 from tabbit.database.operations import draw
+from tabbit.database.operations import judge as judge_crud
+from tabbit.database.operations import judge_availability
 from tabbit.database.operations import room as room_crud
 from tabbit.database.operations import room_allocation
 from tabbit.database.operations import round as crud
@@ -31,6 +33,8 @@ from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
 from tabbit.http.api.schemas.debate import Debate
 from tabbit.http.api.schemas.fields import PositiveInt64
+from tabbit.http.api.schemas.judge import JudgeAvailability
+from tabbit.http.api.schemas.judge import JudgeAvailabilityChange
 from tabbit.http.api.schemas.room import RoomAvailability
 from tabbit.http.api.schemas.room import RoomAvailabilityChange
 from tabbit.http.api.schemas.round import AnnouncedRooms
@@ -354,4 +358,56 @@ async def put_room_availability(
         raise HTTPException(
             http.HTTPStatus.CONFLICT,
             f"Each debate needs a room, so {exc.missing_rooms} more must be available.",
+        ) from exc
+
+
+@rounds_router.get(
+    "/{round_id}/judges",
+    responses=not_found_response("round"),
+)
+async def list_judge_availability(
+    round_id: PositiveInt64,
+    session: SessionDep,
+) -> list[JudgeAvailability]:
+    """List the tournament's judges, and whether each one can judge in the round."""
+    if await crud.get_round(session, round_id) is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
+
+    availability = await judge_availability.list_judge_availability(session, round_id)
+    return [
+        JudgeAvailability(judge_id=entry.judge.id, is_available=entry.is_available)
+        for entry in availability
+    ]
+
+
+@rounds_router.put(
+    "/{round_id}/judges/{judge_id}",
+    status_code=http.HTTPStatus.NO_CONTENT,
+    responses=not_found_response("round or judge")
+    | conflict_response("Every debate in the round already has a ballot"),
+)
+async def put_judge_availability(
+    round_id: PositiveInt64,
+    judge_id: PositiveInt64,
+    change: JudgeAvailabilityChange,
+    session: SessionDep,
+) -> None:
+    """Make a judge available or unavailable for a round."""
+    round_ = await crud.get_round(session, round_id)
+    if round_ is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
+    judge = await judge_crud.get_judge(session, judge_id)
+    if judge is None or judge.tournament_id != round_.tournament_id:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Judge not found.")
+
+    try:
+        await judge_availability.change_judge_availability(
+            session,
+            [round_id],
+            {judge_id: change.is_available},
+        )
+    except TabbitRoundFinishedError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "Every debate in the round already has a ballot.",
         ) from exc

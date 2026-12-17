@@ -17,7 +17,7 @@ class TagBase(BaseModel):
     name: NonBlankStr = Field(
         description="The name of the tag.",
         examples=[
-            "Manchester Debating Union",
+            "Novice",
             "English as a Second Language",
         ],
     )

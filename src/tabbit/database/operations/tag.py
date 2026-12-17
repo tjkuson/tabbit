@@ -9,6 +9,7 @@ from tabbit.database.schemas.tag import ListTagsQuery
 from tabbit.database.schemas.tag import Tag
 from tabbit.database.schemas.tag import TagCreate
 from tabbit.database.schemas.tag import TagPatch
+from tabbit.exceptions import TabbitJudgesNotFoundError
 from tabbit.exceptions import TabbitSpeakersNotFoundError
 from tabbit.sentinel import Unset
 
@@ -164,27 +165,23 @@ async def add_speakers_to_tag(
     if tag_model is None:
         return None
 
-    result = await session.scalars(
-        select(models.Speaker)
-        .join(models.Team)
-        .where(
+    found_ids = await session.scalars(
+        select(models.Speaker.id).where(
             models.Speaker.id.in_(speaker_ids),
-            models.Team.tournament_id == tag_model.tournament_id,
+            models.Speaker.tournament_id == tag_model.tournament_id,
         ),
     )
-    speakers = result.all()
-    missing_ids = speaker_ids - {speaker.id for speaker in speakers}
+    missing_ids = speaker_ids - set(found_ids)
     if missing_ids != set():
         raise TabbitSpeakersNotFoundError(missing_ids)
 
     session.add_all(
         models.SpeakerTag(
-            speaker_id=speaker.id,
+            speaker_id=speaker_id,
             tag_id=tag_id,
-            team_id=speaker.team_id,
             tournament_id=tag_model.tournament_id,
         )
-        for speaker in speakers
+        for speaker_id in speaker_ids
     )
     await session.flush()
     return tag_id
@@ -254,10 +251,23 @@ async def add_judges_to_tag(
 
     Returns:
         The tag ID if successful, None if the tag was not found.
+
+    Raises:
+        TabbitJudgesNotFoundError: If a judge is not in the tag's tournament.
     """
     tag_model = await session.get(models.Tag, tag_id)
     if tag_model is None:
         return None
+
+    found_ids = await session.scalars(
+        select(models.Judge.id).where(
+            models.Judge.id.in_(judge_ids),
+            models.Judge.tournament_id == tag_model.tournament_id,
+        ),
+    )
+    missing_ids = judge_ids - set(found_ids)
+    if missing_ids != set():
+        raise TabbitJudgesNotFoundError(missing_ids)
 
     session.add_all(
         models.JudgeTag(

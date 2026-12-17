@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import count %}
+{% from "macros.html" import count, institution_field %}
 {% block title %}Teams - {{ tournament.name }}{% endblock %}
 {% block content %}
 <h1>Teams</h1>
@@ -17,10 +17,12 @@
         <label for="first-speaker">First speaker</label>
         <input id="first-speaker" name="first_speaker" value="{{ refused.first_speaker if refused is not none else '' }}" autocomplete="off" required>
     </p>
+    <p>{{ institution_field("first-institution", "first_institution_id", "First speaker's institution", institutions, refused.first_institution_id if refused is not none else "") }}</p>
     <p>
         <label for="second-speaker">Second speaker</label>
         <input id="second-speaker" name="second_speaker" value="{{ refused.second_speaker if refused is not none else '' }}" autocomplete="off" required>
     </p>
+    <p>{{ institution_field("second-institution", "second_institution_id", "Second speaker's institution", institutions, refused.second_institution_id if refused is not none else "") }}</p>
     <button>Add team</button>
 </form>
 

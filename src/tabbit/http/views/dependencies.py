@@ -6,10 +6,14 @@ from typing import Annotated
 from fastapi import Depends
 from fastapi import HTTPException
 
+from tabbit.database.operations import conflict_kind as conflict_kind_crud
 from tabbit.database.operations import debate as debate_crud
+from tabbit.database.operations import institution as institution_crud
 from tabbit.database.operations import round as round_crud
 from tabbit.database.operations import tournament as crud
+from tabbit.database.schemas.conflict_kind import ConflictKind
 from tabbit.database.schemas.debate import DebateDetails
+from tabbit.database.schemas.institution import Institution
 from tabbit.database.schemas.round import RoundDetails
 from tabbit.database.schemas.tournament import Tournament
 from tabbit.database.session import SessionDep
@@ -25,6 +29,32 @@ async def _get_tournament(slug: str, session: SessionDep) -> Tournament:
 
 
 type TournamentDep = Annotated[Tournament, Depends(_get_tournament)]
+
+
+async def _list_institutions(
+    tournament: TournamentDep,
+    session: SessionDep,
+) -> list[Institution]:
+    return await institution_crud.list_institutions_in_tournament(
+        session,
+        tournament.id,
+    )
+
+
+type InstitutionsDep = Annotated[list[Institution], Depends(_list_institutions)]
+
+
+async def _list_conflict_kinds(
+    tournament: TournamentDep,
+    session: SessionDep,
+) -> list[ConflictKind]:
+    return await conflict_kind_crud.list_conflict_kinds_in_tournament(
+        session,
+        tournament.id,
+    )
+
+
+type ConflictKindsDep = Annotated[list[ConflictKind], Depends(_list_conflict_kinds)]
 
 
 async def _list_rounds(

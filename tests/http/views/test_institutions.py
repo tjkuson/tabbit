@@ -1,0 +1,93 @@
+import http
+
+from tabbit.testing import http_client
+
+
+def test_institutions_are_added_once() -> None:
+    """A column copied from a list of teams repeats each one, not always exactly."""
+    with http_client() as client:
+        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/tournaments/iv/institutions", data={"names": "Zagreb"})
+        client.post(
+            "/tournaments/iv/institutions",
+            data={"names": "ZAGREB\r\n\r\n Manchester \r\nmanchester\r\nOxford"},
+        )
+        institutions = client.get("/api/v1/institutions").json()
+
+    assert [institution["name"] for institution in institutions] == [
+        "Zagreb",
+        "Manchester",
+        "Oxford",
+    ]
+
+
+def test_institution_is_renamed() -> None:
+    """The list shows the new name, and refuses one that is taken."""
+    with http_client() as client:
+        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/tournaments/iv/institutions", data={"names": "Mancester\nOxford"})
+        renamed = client.post(
+            "/tournaments/iv/institutions/1",
+            data={"name": "Manchester"},
+        )
+        refused = client.post("/tournaments/iv/institutions/1", data={"name": "Oxford"})
+
+    assert "Mancester" not in renamed.text
+    assert refused.status_code == http.HTTPStatus.CONFLICT
+    assert 'There is already an institution called "Oxford"' in refused.text
+
+
+def test_institution_is_only_deleted_from_its_own_tournament() -> None:
+    """Another tournament's page cannot delete it."""
+    with http_client() as client:
+        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Zagreb Open", "slug": "zagrebopen"})
+        client.post("/tournaments/iv/institutions", data={"names": "Oxford"})
+        refused = client.post("/tournaments/zagrebopen/institutions/1/delete")
+        deleted = client.post("/tournaments/iv/institutions/1/delete")
+
+    assert refused.status_code == http.HTTPStatus.NOT_FOUND
+    assert "0 institutions" in deleted.text
+
+
+def test_only_an_unused_institution_can_be_deleted() -> None:
+    """The page does not offer to delete one that a speaker or judge has a link to."""
+    with http_client() as client:
+        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post(
+            "/tournaments/iv/institutions",
+            data={"names": "Imperial\nManchester\nOxford\nZagreb"},
+        )
+        client.post(
+            "/tournaments/iv/teams",
+            data={
+                "name": "Imperial A",
+                "first_speaker": "Ada Lovelace",
+                "first_institution_id": 1,
+                "second_speaker": "Alan Turing",
+                "second_institution_id": 1,
+            },
+        )
+        client.post(
+            "/tournaments/iv/judges",
+            data={
+                "name": "Marie Stopes",
+                "institution_id": 2,
+                "highest_role": "chair",
+                "strength": 8,
+            },
+        )
+        client.post(
+            "/tournaments/iv/conflicts/kinds",
+            data={"name": "Coach", "level": "never"},
+        )
+        client.post(
+            "/tournaments/iv/judges/1/institution-conflicts",
+            data={"institution_id": 3, "kind_id": 1},
+        )
+        page = client.get("/tournaments/iv/institutions")
+
+    assert "Delete Imperial" not in page.text
+    assert "Delete Manchester" not in page.text
+    assert "Delete Oxford" not in page.text
+    assert "Delete Zagreb" in page.text

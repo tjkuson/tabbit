@@ -23,7 +23,7 @@ async def create_round(
     session: AsyncSession,
     round_create: RoundCreate,
 ) -> Round:
-    """Create a round, which can use the same rooms as the round before it.
+    """Create a round, with the same rooms and judges available as the one before.
 
     Args:
         session: The database session to use for the operation.
@@ -82,6 +82,20 @@ async def create_round(
                 models.UnavailableRoom.room_id,
                 models.UnavailableRoom.tournament_id,
             ).where(models.UnavailableRoom.round_id == previous_round_id),
+        ),
+    )
+    await session.execute(
+        insert(models.UnavailableJudge).from_select(
+            [
+                models.UnavailableJudge.round_id,
+                models.UnavailableJudge.judge_id,
+                models.UnavailableJudge.tournament_id,
+            ],
+            select(
+                literal(round_model.id),
+                models.UnavailableJudge.judge_id,
+                models.UnavailableJudge.tournament_id,
+            ).where(models.UnavailableJudge.round_id == previous_round_id),
         ),
     )
     return round_model.to_schema()

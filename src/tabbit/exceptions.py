@@ -17,7 +17,19 @@ class TabbitSlugTakenError(TabbitError):
     pass
 
 
+class TabbitInstitutionNameTakenError(TabbitError):
+    pass
+
+
+class TabbitConflictKindNameTakenError(TabbitError):
+    pass
+
+
 class TabbitTeamNameTakenError(TabbitError):
+    pass
+
+
+class TabbitTeamNotFoundError(TabbitError):
     pass
 
 
@@ -71,6 +83,12 @@ class TabbitSpeakersNotFoundError(TabbitError):
     def __init__(self, speaker_ids: set[int]) -> None:
         super().__init__(f"Speakers {sorted(speaker_ids)} were not found.")
         self.speaker_ids = speaker_ids
+
+
+class TabbitJudgesNotFoundError(TabbitError):
+    def __init__(self, judge_ids: set[int]) -> None:
+        super().__init__(f"Judges {sorted(judge_ids)} were not found.")
+        self.judge_ids = judge_ids
 
 
 class TabbitDebateError(TabbitError):

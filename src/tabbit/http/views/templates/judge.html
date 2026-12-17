@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "macros.html" import delete_form, judge_fields, kind_field %}
+{% block title %}{{ judge.name }} - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>{{ judge.name }}</h1>
+<form method="post" action="{{ url_for('change_judge', slug=tournament.slug, judge_id=judge.id) }}">
+    {{ judge_fields(institutions, roles, allowed_strengths, judge, judge.institution.id if judge.institution is not none else none) }}
+    <button>Save judge</button>
+</form>
+
+<h2>Conflicts</h2>
+<ul>
+    {% if judge.institution is not none %}
+    <li>The tournament's rule for people from {{ judge.institution.name }}: {{ tournament.same_institution_rule }}. <a href="{{ url_for('conflicts_page', slug=tournament.slug) }}">Change this for every judge</a>.</li>
+    {% endif %}
+    {% for conflict in judge.institution_conflicts %}
+    <li>
+        <form method="post" action="{{ url_for('remove_institution_conflict', slug=tournament.slug, judge_id=judge.id, institution_id=conflict.institution.id, kind_id=conflict.kind.id) }}">
+            Everyone from {{ conflict.institution.name }}: {{ conflict.kind.name }} ({{ conflict.kind.level }})
+            <button>Remove {{ conflict.kind.name }}: {{ conflict.institution.name }}</button>
+        </form>
+    </li>
+    {% endfor %}
+    {% for conflict in judge.speaker_conflicts %}
+    <li>
+        <form method="post" action="{{ url_for('remove_speaker_conflict', slug=tournament.slug, judge_id=judge.id, speaker_id=conflict.speaker.id, kind_id=conflict.kind.id) }}">
+            {{ conflict.speaker.name }} ({{ conflict.team.name }}): {{ conflict.kind.name }} ({{ conflict.kind.level }})
+            <button>Remove {{ conflict.kind.name }}: {{ conflict.speaker.name }} ({{ conflict.team.name }})</button>
+        </form>
+    </li>
+    {% endfor %}
+</ul>
+
+{% if kinds %}
+<h3>Add a conflict with a speaker</h3>
+{% if teams %}
+<form method="post" action="{{ url_for('record_speaker_conflict', slug=tournament.slug, judge_id=judge.id) }}">
+    <label for="speaker">Speaker</label>
+    <select id="speaker" name="speaker_id" required>
+        <option value="">Choose a speaker</option>
+        {% for team in teams %}
+        <optgroup label="{{ team.name }}">
+            {% for speaker in team.speakers %}
+            <option value="{{ speaker.id }}">{{ speaker.name }}</option>
+            {% endfor %}
+        </optgroup>
+        {% endfor %}
+    </select>
+    {{ kind_field("speaker-kind", kinds) }}
+    <button>Add conflict with speaker</button>
+</form>
+{% else %}
+<p><a href="{{ url_for('teams_page', slug=tournament.slug) }}">Add the teams</a> first.</p>
+{% endif %}
+
+<h3>Add a conflict with another institution</h3>
+{% if institutions %}
+<p>This is for a link to everyone there, such as coaching them.</p>
+<form method="post" action="{{ url_for('record_institution_conflict', slug=tournament.slug, judge_id=judge.id) }}">
+    <label for="conflict-institution">Institution</label>
+    <select id="conflict-institution" name="institution_id" required>
+        <option value="">Choose an institution</option>
+        {% for institution in institutions %}
+        <option value="{{ institution.id }}">{{ institution.name }}</option>
+        {% endfor %}
+    </select>
+    {{ kind_field("institution-kind", kinds) }}
+    <button>Add conflict with institution</button>
+</form>
+{% else %}
+<p><a href="{{ url_for('institutions_page', slug=tournament.slug) }}">Add the institutions</a> first.</p>
+{% endif %}
+{% else %}
+<p>To record a conflict, <a href="{{ url_for('conflicts_page', slug=tournament.slug) }}">add a kind of conflict</a> first.</p>
+{% endif %}
+
+{{ delete_form(
+    url_for("remove_judge", slug=tournament.slug, judge_id=judge.id),
+    "Delete " ~ judge.name,
+    "This also deletes the judge's conflicts, and cannot be undone."
+) }}
+{% endblock %}

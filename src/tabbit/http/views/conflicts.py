@@ -1,0 +1,188 @@
+import http
+from typing import Annotated
+from typing import Final
+from typing import final
+
+from fastapi import APIRouter
+from fastapi import Depends
+from fastapi import Form
+from fastapi import HTTPException
+from fastapi import Request
+from fastapi import Response
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel
+from pydantic import ConfigDict
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from tabbit.database.operations import conflict_kind as crud
+from tabbit.database.operations import tournament as tournament_crud
+from tabbit.database.schemas.conflict_kind import ConflictKind
+from tabbit.database.schemas.conflict_kind import ConflictKindCreate
+from tabbit.database.schemas.conflict_kind import ConflictKindPatch
+from tabbit.database.schemas.tournament import Tournament
+from tabbit.database.schemas.tournament import TournamentPatch
+from tabbit.database.session import SessionDep
+from tabbit.debating.judges import ConflictLevel
+from tabbit.debating.judges import SameInstitutionRule
+from tabbit.exceptions import TabbitConflictKindNameTakenError
+from tabbit.http.api.schemas.fields import NonBlankStr
+from tabbit.http.api.schemas.fields import PositiveInt64
+from tabbit.http.views.dependencies import ConflictKindsDep
+from tabbit.http.views.dependencies import TournamentDep
+from tabbit.http.views.templating import templates
+
+conflicts_router: Final = APIRouter(prefix="/tournaments/{slug}/conflicts")
+
+
+async def _get_conflict_kind(
+    kinds: ConflictKindsDep,
+    kind_id: PositiveInt64,
+) -> ConflictKind:
+    for kind in kinds:
+        if kind.id == kind_id:
+            return kind
+
+    raise HTTPException(http.HTTPStatus.NOT_FOUND)
+
+
+type ConflictKindDep = Annotated[ConflictKind, Depends(_get_conflict_kind)]
+
+
+@final
+class SameInstitutionForm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rule: SameInstitutionRule
+
+
+@final
+class ConflictKindForm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: NonBlankStr
+    level: ConflictLevel
+
+
+@conflicts_router.get("")
+async def conflicts_page(
+    request: Request,
+    tournament: TournamentDep,
+    kinds: ConflictKindsDep,
+    session: SessionDep,
+) -> Response:
+    """Show how a tournament treats conflicts, with forms to change it."""
+    context = await _conflicts_context(session, tournament, kinds)
+    return templates.TemplateResponse(
+        request=request,
+        name="conflicts.html",
+        context={**context, "refused": None},
+    )
+
+
+@conflicts_router.post("/same-institution")
+async def change_same_institution_rule(
+    request: Request,
+    tournament: TournamentDep,
+    form: Annotated[SameInstitutionForm, Form()],
+    session: SessionDep,
+) -> Response:
+    """Change what happens if a judge and a speaker are from the same institution."""
+    await tournament_crud.patch_tournament(
+        session,
+        tournament.id,
+        TournamentPatch(same_institution_rule=form.rule),
+    )
+    return RedirectResponse(
+        request.url_for("conflicts_page", slug=tournament.slug),
+        status_code=http.HTTPStatus.SEE_OTHER,
+    )
+
+
+@conflicts_router.post("/kinds")
+async def add_conflict_kind(
+    request: Request,
+    tournament: TournamentDep,
+    kinds: ConflictKindsDep,
+    form: Annotated[ConflictKindForm, Form()],
+    session: SessionDep,
+) -> Response:
+    """Add a kind of conflict, unless its name is taken."""
+    kind_create = ConflictKindCreate(
+        tournament_id=tournament.id,
+        name=form.name,
+        level=form.level,
+    )
+    try:
+        await crud.create_conflict_kind(session, kind_create)
+    except TabbitConflictKindNameTakenError:
+        context = await _conflicts_context(session, tournament, kinds)
+        return templates.TemplateResponse(
+            request=request,
+            name="conflicts.html",
+            context={**context, "refused": form},
+            status_code=http.HTTPStatus.CONFLICT,
+        )
+
+    return RedirectResponse(
+        request.url_for("conflicts_page", slug=tournament.slug),
+        status_code=http.HTTPStatus.SEE_OTHER,
+    )
+
+
+@conflicts_router.post("/kinds/{kind_id:int}")
+async def change_conflict_kind(
+    request: Request,
+    tournament: TournamentDep,
+    kinds: ConflictKindsDep,
+    kind: ConflictKindDep,
+    form: Annotated[ConflictKindForm, Form()],
+    session: SessionDep,
+) -> Response:
+    """Change a kind of conflict, unless its new name is taken."""
+    kind_patch = ConflictKindPatch(name=form.name, level=form.level)
+    try:
+        await crud.patch_conflict_kind(session, kind.id, kind_patch)
+    except TabbitConflictKindNameTakenError:
+        context = await _conflicts_context(session, tournament, kinds)
+        return templates.TemplateResponse(
+            request=request,
+            name="conflicts.html",
+            context={**context, "refused": form},
+            status_code=http.HTTPStatus.CONFLICT,
+        )
+
+    return RedirectResponse(
+        request.url_for("conflicts_page", slug=tournament.slug),
+        status_code=http.HTTPStatus.SEE_OTHER,
+    )
+
+
+@conflicts_router.post("/kinds/{kind_id:int}/delete")
+async def remove_conflict_kind(
+    request: Request,
+    tournament: TournamentDep,
+    kind: ConflictKindDep,
+    session: SessionDep,
+) -> Response:
+    """Delete a kind of conflict that no judge has."""
+    await crud.delete_conflict_kind(session, kind.id)
+    return RedirectResponse(
+        request.url_for("conflicts_page", slug=tournament.slug),
+        status_code=http.HTTPStatus.SEE_OTHER,
+    )
+
+
+async def _conflicts_context(
+    session: AsyncSession,
+    tournament: Tournament,
+    kinds: list[ConflictKind],
+) -> dict[str, object]:
+    """Find what the page shows, apart from a change that was refused."""
+    used_ids = await crud.list_used_conflict_kind_ids(session, tournament.id)
+    return {
+        "tournament": tournament,
+        "rules": list(SameInstitutionRule),
+        "kinds": kinds,
+        "used_ids": used_ids,
+        "levels": list(ConflictLevel),
+    }

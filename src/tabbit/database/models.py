@@ -24,9 +24,16 @@ from sqlalchemy.orm import mapped_column
 from sqlalchemy.orm import relationship
 
 from tabbit.database.enums import TableName
+from tabbit.database.schemas.conflict import (
+    InstitutionConflict as InstitutionConflictSchema,
+)
+from tabbit.database.schemas.conflict import SpeakerConflict as SpeakerConflictSchema
+from tabbit.database.schemas.conflict_kind import ConflictKind as ConflictKindSchema
 from tabbit.database.schemas.debate import Debate as DebateSchema
 from tabbit.database.schemas.debate import DebateDetails
+from tabbit.database.schemas.institution import Institution as InstitutionSchema
 from tabbit.database.schemas.judge import Judge as JudgeSchema
+from tabbit.database.schemas.judge import JudgeDetails
 from tabbit.database.schemas.motion import Motion as MotionSchema
 from tabbit.database.schemas.room import Room as RoomSchema
 from tabbit.database.schemas.round import Round as RoundSchema
@@ -36,7 +43,12 @@ from tabbit.database.schemas.team import Team as TeamSchema
 from tabbit.database.schemas.team import TeamDetails
 from tabbit.database.schemas.tournament import Tournament as TournamentSchema
 from tabbit.debating import british_parliamentary
+from tabbit.debating import judges
 from tabbit.debating.british_parliamentary import DebatePosition
+from tabbit.debating.judges import ALLOWED_STRENGTHS
+from tabbit.debating.judges import ConflictLevel
+from tabbit.debating.judges import JudgeRole
+from tabbit.debating.judges import SameInstitutionRule
 
 
 class Base(DeclarativeBase):
@@ -59,6 +71,9 @@ class Tournament(Base):
     name: Mapped[str]
     abbreviation: Mapped[str | None]
     slug: Mapped[str]
+    same_institution_rule: Mapped[SameInstitutionRule] = mapped_column(
+        Enum(SameInstitutionRule, create_constraint=True),
+    )
 
     def to_schema(self) -> TournamentSchema:
         return TournamentSchema(
@@ -66,6 +81,42 @@ class Tournament(Base):
             name=self.name,
             abbreviation=self.abbreviation,
             slug=self.slug,
+            same_institution_rule=self.same_institution_rule,
+        )
+
+
+@final
+class Institution(Base):
+    """Where speakers and judges are from, such as a university's debating union.
+
+    Two names with the same name key count as one name. This stops a tournament from
+    having two institutions for one union, which would hide the conflicts between its
+    members.
+    """
+
+    __tablename__ = TableName.INSTITUTION
+    __table_args__ = (
+        UniqueConstraint(
+            "tournament_id",
+            "name_key",
+            name="uq_institution_tournament_name_key",
+        ),
+        UniqueConstraint("tournament_id", "id", name="uq_institution_tournament_id"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tournament_id: Mapped[int] = mapped_column(
+        ForeignKey(f"{TableName.TOURNAMENT}.id", ondelete="CASCADE"),
+    )
+    name: Mapped[str]
+    name_key: Mapped[str]
+
+    def to_schema(self) -> InstitutionSchema:
+        return InstitutionSchema(
+            id=self.id,
+            tournament_id=self.tournament_id,
+            name=self.name,
         )
 
 
@@ -107,31 +158,144 @@ class Team(Base):
 
 @final
 class Speaker(Base):
+    """A member of a team, who can be from a different institution to the others.
+
+    The tournament can also be found through the team. It is stored here too so
+    that the database can ensure that the team and institution are in the same
+    tournament.
+    """
+
     __tablename__ = TableName.SPEAKER
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "team_id"],
+            [f"{TableName.TEAM}.tournament_id", f"{TableName.TEAM}.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "institution_id"],
+            [f"{TableName.INSTITUTION}.tournament_id", f"{TableName.INSTITUTION}.id"],
+        ),
         UniqueConstraint("team_id", "id", name="uq_speaker_team_id"),
+        UniqueConstraint("tournament_id", "id", name="uq_speaker_tournament_id"),
         {"sqlite_autoincrement": True},
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    team_id: Mapped[int] = mapped_column(
-        ForeignKey(f"{TableName.TEAM}.id", ondelete="CASCADE"),
-    )
+    tournament_id: Mapped[int]
+    team_id: Mapped[int]
+    institution_id: Mapped[int | None] = mapped_column(index=True)
     name: Mapped[str]
+
+    team: Mapped[Team] = relationship(lazy="raise", viewonly=True)
 
     def to_schema(self) -> SpeakerSchema:
         return SpeakerSchema(
             id=self.id,
+            tournament_id=self.tournament_id,
             team_id=self.team_id,
+            institution_id=self.institution_id,
             name=self.name,
+        )
+
+    def to_domain(self) -> judges.Speaker:
+        return judges.Speaker(
+            id=self.id,
+            team_id=self.team_id,
+            institution_id=self.institution_id,
         )
 
 
 @final
 class Judge(Base):
+    """A judge, who can have any role in a debate up to their highest one."""
+
     __tablename__ = TableName.JUDGE
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "institution_id"],
+            [f"{TableName.INSTITUTION}.tournament_id", f"{TableName.INSTITUTION}.id"],
+        ),
         UniqueConstraint("tournament_id", "id", name="uq_judge_tournament_id"),
+        CheckConstraint(
+            f"strength IN {tuple(ALLOWED_STRENGTHS)}",
+            name="ck_judge_strength",
+        ),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tournament_id: Mapped[int] = mapped_column(
+        ForeignKey(f"{TableName.TOURNAMENT}.id", ondelete="CASCADE"),
+    )
+    institution_id: Mapped[int | None] = mapped_column(index=True)
+    name: Mapped[str]
+    highest_role: Mapped[JudgeRole] = mapped_column(
+        Enum(JudgeRole, create_constraint=True),
+    )
+    strength: Mapped[int]
+
+    institution: Mapped[Institution | None] = relationship(lazy="raise", viewonly=True)
+    institution_conflicts: Mapped[list[InstitutionConflict]] = relationship(
+        order_by="InstitutionConflict.institution_id, InstitutionConflict.kind_id",
+        lazy="raise",
+        viewonly=True,
+    )
+    speaker_conflicts: Mapped[list[SpeakerConflict]] = relationship(
+        order_by="SpeakerConflict.speaker_id, SpeakerConflict.kind_id",
+        lazy="raise",
+        viewonly=True,
+    )
+
+    def to_schema(self) -> JudgeSchema:
+        return JudgeSchema(
+            id=self.id,
+            tournament_id=self.tournament_id,
+            institution_id=self.institution_id,
+            name=self.name,
+            highest_role=self.highest_role,
+            strength=self.strength,
+        )
+
+    def to_details(self) -> JudgeDetails:
+        return JudgeDetails(
+            id=self.id,
+            tournament_id=self.tournament_id,
+            institution=(
+                None if self.institution is None else self.institution.to_schema()
+            ),
+            name=self.name,
+            highest_role=self.highest_role,
+            strength=self.strength,
+            institution_conflicts=[
+                conflict.to_schema() for conflict in self.institution_conflicts
+            ],
+            speaker_conflicts=[
+                conflict.to_schema() for conflict in self.speaker_conflicts
+            ],
+        )
+
+    def to_domain(self) -> judges.Judge:
+        recorded = [*self.institution_conflicts, *self.speaker_conflicts]
+        return judges.Judge(
+            id=self.id,
+            institution_id=self.institution_id,
+            recorded_conflicts=[conflict.to_domain() for conflict in recorded],
+        )
+
+
+@final
+class ConflictKind(Base):
+    """A reason for a conflict, such as having been a speaker's teammate."""
+
+    __tablename__ = TableName.CONFLICT_KIND
+    __table_args__ = (
+        UniqueConstraint(
+            "tournament_id",
+            "name",
+            name="uq_conflict_kind_tournament_name",
+        ),
+        UniqueConstraint("tournament_id", "id", name="uq_conflict_kind_tournament_id"),
         {"sqlite_autoincrement": True},
     )
 
@@ -140,12 +304,123 @@ class Judge(Base):
         ForeignKey(f"{TableName.TOURNAMENT}.id", ondelete="CASCADE"),
     )
     name: Mapped[str]
+    level: Mapped[ConflictLevel] = mapped_column(
+        Enum(ConflictLevel, create_constraint=True),
+    )
 
-    def to_schema(self) -> JudgeSchema:
-        return JudgeSchema(
+    def to_schema(self) -> ConflictKindSchema:
+        return ConflictKindSchema(
             id=self.id,
             tournament_id=self.tournament_id,
             name=self.name,
+            level=self.level,
+        )
+
+
+@final
+class InstitutionConflict(Base):
+    """A judge's conflict with every speaker from an institution.
+
+    It is for institutions that a judge has another link to, such as one that they
+    coach. The tournament's rule decides what happens with the one they are from.
+
+    The tournament can also be found through the judge, the institution, or the
+    kind. It is stored here too so that the database can ensure that they are in the
+    same tournament.
+    """
+
+    __tablename__ = TableName.INSTITUTION_CONFLICT
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "judge_id"],
+            [f"{TableName.JUDGE}.tournament_id", f"{TableName.JUDGE}.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "institution_id"],
+            [f"{TableName.INSTITUTION}.tournament_id", f"{TableName.INSTITUTION}.id"],
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "kind_id"],
+            [
+                f"{TableName.CONFLICT_KIND}.tournament_id",
+                f"{TableName.CONFLICT_KIND}.id",
+            ],
+        ),
+    )
+
+    judge_id: Mapped[int] = mapped_column(primary_key=True)
+    institution_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    kind_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tournament_id: Mapped[int]
+
+    institution: Mapped[Institution] = relationship(lazy="raise", viewonly=True)
+    kind: Mapped[ConflictKind] = relationship(lazy="raise", viewonly=True)
+
+    def to_schema(self) -> InstitutionConflictSchema:
+        return InstitutionConflictSchema(
+            institution=self.institution.to_schema(),
+            kind=self.kind.to_schema(),
+        )
+
+    def to_domain(self) -> judges.InstitutionConflict:
+        return judges.InstitutionConflict(
+            institution_id=self.institution_id,
+            kind_id=self.kind_id,
+            level=self.kind.level,
+        )
+
+
+@final
+class SpeakerConflict(Base):
+    """A judge's conflict with one speaker.
+
+    The tournament can also be found through the judge, the speaker, or the kind. It
+    is stored here too so that the database can ensure that they are in the same
+    tournament.
+    """
+
+    __tablename__ = TableName.SPEAKER_CONFLICT
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "judge_id"],
+            [f"{TableName.JUDGE}.tournament_id", f"{TableName.JUDGE}.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "speaker_id"],
+            [f"{TableName.SPEAKER}.tournament_id", f"{TableName.SPEAKER}.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "kind_id"],
+            [
+                f"{TableName.CONFLICT_KIND}.tournament_id",
+                f"{TableName.CONFLICT_KIND}.id",
+            ],
+        ),
+    )
+
+    judge_id: Mapped[int] = mapped_column(primary_key=True)
+    speaker_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    kind_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tournament_id: Mapped[int]
+
+    speaker: Mapped[Speaker] = relationship(lazy="raise", viewonly=True)
+    kind: Mapped[ConflictKind] = relationship(lazy="raise", viewonly=True)
+
+    def to_schema(self) -> SpeakerConflictSchema:
+        return SpeakerConflictSchema(
+            speaker=self.speaker.to_schema(),
+            team=self.speaker.team.to_schema(),
+            kind=self.kind.to_schema(),
+        )
+
+    def to_domain(self) -> judges.SpeakerConflict:
+        return judges.SpeakerConflict(
+            speaker_id=self.speaker_id,
+            kind_id=self.kind_id,
+            level=self.kind.level,
         )
 
 
@@ -240,6 +515,35 @@ class UnavailableRoom(Base):
 
     round_id: Mapped[int] = mapped_column(primary_key=True)
     room_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tournament_id: Mapped[int]
+
+
+@final
+class UnavailableJudge(Base):
+    """A judge who cannot judge in a round.
+
+    A judge can judge in every round that is not listed here.
+
+    The tournament can also be found through the judge or the round. It is stored
+    here too so that the database can ensure that they are in the same tournament.
+    """
+
+    __tablename__ = TableName.UNAVAILABLE_JUDGE
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "round_id"],
+            [f"{TableName.ROUND}.tournament_id", f"{TableName.ROUND}.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "judge_id"],
+            [f"{TableName.JUDGE}.tournament_id", f"{TableName.JUDGE}.id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    round_id: Mapped[int] = mapped_column(primary_key=True)
+    judge_id: Mapped[int] = mapped_column(primary_key=True, index=True)
     tournament_id: Mapped[int]
 
 
@@ -492,21 +796,16 @@ class Speech(Base):
 class SpeakerTag(Base):
     """A tag that a speaker has.
 
-    The team can also be found through the speaker, and the tournament through
-    the tag. They are stored here too so that the database can ensure that the
-    speaker and tag are in the same tournament.
+    The tournament can also be found through the speaker or the tag. It is stored
+    here too so that the database can ensure that the speaker and tag are in the
+    same tournament.
     """
 
     __tablename__ = TableName.SPEAKER_TAG
     __table_args__ = (
         ForeignKeyConstraint(
-            ["team_id", "speaker_id"],
-            [f"{TableName.SPEAKER}.team_id", f"{TableName.SPEAKER}.id"],
-            ondelete="CASCADE",
-        ),
-        ForeignKeyConstraint(
-            ["tournament_id", "team_id"],
-            [f"{TableName.TEAM}.tournament_id", f"{TableName.TEAM}.id"],
+            ["tournament_id", "speaker_id"],
+            [f"{TableName.SPEAKER}.tournament_id", f"{TableName.SPEAKER}.id"],
             ondelete="CASCADE",
         ),
         ForeignKeyConstraint(
@@ -518,7 +817,6 @@ class SpeakerTag(Base):
 
     speaker_id: Mapped[int] = mapped_column(primary_key=True)
     tag_id: Mapped[int] = mapped_column(primary_key=True)
-    team_id: Mapped[int]
     tournament_id: Mapped[int]
 
 

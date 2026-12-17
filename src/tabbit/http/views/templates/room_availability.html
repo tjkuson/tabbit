@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import count %}
+{% from "macros.html" import availability_form, count %}
 {% block title %}Rooms for {{ round.name }} - {{ tournament.name }}{% endblock %}
 {% block content %}
 {% set page = url_for("room_availability_page", slug=tournament.slug, round_id=round.id) %}
@@ -9,28 +9,7 @@
 {% endif %}
 {% if rooms %}
 <p>Tick the rooms that {{ round.name }} can use.</p>
-<ul>
-    <li><a href="{{ page.include_query_params(tick='all') }}">Tick all</a></li>
-    <li><a href="{{ page.include_query_params(tick='none') }}">Tick none</a></li>
-</ul>
-<form method="post" action="{{ page }}">
-    <ul>
-        {% for entry in rooms %}
-        <li>
-            {% if entry.is_available %}
-            <input type="hidden" name="available_before" value="{{ entry.room.id }}">
-            {% endif %}
-            <label>
-                <input type="checkbox" name="available" value="{{ entry.room.id }}"{% if entry.room.id in ticked %} checked{% endif %}>
-                {{ entry.room.name }}
-            </label>
-        </li>
-        {% endfor %}
-    </ul>
-    <p>Saving changes only the rooms whose ticks you change here, in this round or in every later one too.</p>
-    <button name="rounds" value="this_and_later">Save for {{ round.name }} and later rounds</button>
-    <button name="rounds" value="this">Save for {{ round.name }} only</button>
-</form>
+{{ availability_form(page, round, rooms, available_ids, ticked, "rooms") }}
 {% else %}
 <p>There are no rooms yet. <a href="{{ url_for('rooms_page', slug=tournament.slug) }}">Add the rooms</a>.</p>
 {% endif %}

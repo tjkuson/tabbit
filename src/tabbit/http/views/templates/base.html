@@ -13,7 +13,10 @@
                 <li><a href="{{ url_for('tournaments_page') }}">All tournaments</a></li>
                 {% if tournament is defined %}
                 <li><a href="{{ url_for('tournament_page', slug=tournament.slug) }}">{{ tournament.name }}</a></li>
+                <li><a href="{{ url_for('institutions_page', slug=tournament.slug) }}">Institutions</a></li>
                 <li><a href="{{ url_for('teams_page', slug=tournament.slug) }}">Teams</a></li>
+                <li><a href="{{ url_for('judges_page', slug=tournament.slug) }}">Judges</a></li>
+                <li><a href="{{ url_for('conflicts_page', slug=tournament.slug) }}">Conflicts</a></li>
                 <li><a href="{{ url_for('rooms_page', slug=tournament.slug) }}">Rooms</a></li>
                 <li><a href="{{ url_for('standings_page', slug=tournament.slug) }}">Standings</a></li>
                 {% endif %}

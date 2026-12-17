@@ -8,6 +8,7 @@ from fastapi import Query
 from fastapi import Request
 from fastapi import Response
 
+from tabbit.database.operations import conflict as conflict_crud
 from tabbit.database.operations import room as room_crud
 from tabbit.database.operations import standings as standings_crud
 from tabbit.database.operations import tournament as crud
@@ -18,6 +19,7 @@ from tabbit.exceptions import TabbitSlugTakenError
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
+from tabbit.http.api.schemas.conflict import Conflict
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.room import RoomOrder
 from tabbit.http.api.schemas.standings import Standing
@@ -150,6 +152,22 @@ async def get_standings(
 
     standings = await standings_crud.get_standings(session, tournament_id)
     return [Standing.from_domain(entry.standing) for entry in standings]
+
+
+@tournaments_router.get(
+    "/{tournament_id}/conflicts",
+    responses=not_found_response("tournament"),
+)
+async def list_conflicts(
+    tournament_id: PositiveInt64,
+    session: SessionDep,
+) -> list[Conflict]:
+    """List every conflict between a judge and a speaker, one for each reason."""
+    if await crud.get_tournament(session, tournament_id) is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
+
+    conflicts = await conflict_crud.list_conflicts(session, tournament_id)
+    return [Conflict.from_domain(conflict) for conflict in conflicts]
 
 
 @tournaments_router.get(

@@ -6,6 +6,7 @@
 <h1>{{ round.name }}</h1>
 {% if not round.progress.is_finished %}
 <p>{{ count(available_room_count, "room") }} available. <a href="{{ rooms_url }}">Change the rooms for {{ round.name }}</a>.</p>
+<p>{{ count(available_judge_count, "judge") }} available. <a href="{{ url_for('judge_availability_page', slug=tournament.slug, round_id=round.id) }}">Change the judges for {{ round.name }}</a>.</p>
 {% endif %}
 {% if not round.progress.is_drawn %}
 {% if turnout.teams == 0 %}

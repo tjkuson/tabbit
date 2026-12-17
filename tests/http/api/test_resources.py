@@ -21,6 +21,10 @@ def _add_two_of_each(client: TestClient) -> None:
             },
         )
         client.post(
+            "/api/v1/institutions",
+            json={"name": f"University of {city}", "tournament_id": tournament_id},
+        )
+        client.post(
             "/api/v1/teams",
             json={
                 "name": f"{city} A",
@@ -30,15 +34,33 @@ def _add_two_of_each(client: TestClient) -> None:
         )
         client.post(
             "/api/v1/speakers",
-            json={"name": f"Alan of {city}", "team_id": tournament_id},
+            json={
+                "name": f"Alan of {city}",
+                "team_id": tournament_id,
+                "institution_id": tournament_id,
+            },
         )
         client.post(
             "/api/v1/judges",
-            json={"name": f"Emmeline of {city}", "tournament_id": tournament_id},
+            json={
+                "name": f"Emmeline of {city}",
+                "tournament_id": tournament_id,
+                "institution_id": tournament_id,
+                "highest_role": "panellist",
+                "strength": 5,
+            },
         )
         client.post(
             "/api/v1/rooms",
             json={"name": f"{city} 3.204", "tournament_id": tournament_id},
+        )
+        client.post(
+            "/api/v1/conflict-kinds",
+            json={
+                "name": f"{city} coach",
+                "level": "never",
+                "tournament_id": tournament_id,
+            },
         )
         client.post(
             "/api/v1/rounds",
@@ -68,15 +90,34 @@ def _add_two_of_each(client: TestClient) -> None:
     [
         (
             "/api/v1/tournaments",
-            {"name": "Imperial IV", "abbreviation": "IIV", "slug": "imperialiv"},
+            {
+                "name": "Imperial IV",
+                "abbreviation": "IIV",
+                "slug": "imperialiv",
+                "same_institution_rule": "avoid",
+            },
         ),
         (
             "/api/v1/teams",
             {"name": "Imperial A", "abbreviation": "Imp A", "tournament_id": 1},
         ),
-        ("/api/v1/speakers", {"name": "Ada", "team_id": 1}),
-        ("/api/v1/judges", {"name": "Ada", "tournament_id": 1}),
+        ("/api/v1/institutions", {"name": "Imperial", "tournament_id": 1}),
+        ("/api/v1/speakers", {"name": "Ada", "team_id": 1, "institution_id": 1}),
+        (
+            "/api/v1/judges",
+            {
+                "name": "Ada",
+                "tournament_id": 1,
+                "institution_id": None,
+                "highest_role": "chair",
+                "strength": 8,
+            },
+        ),
         ("/api/v1/rooms", {"name": "Room 3.204", "tournament_id": 1}),
+        (
+            "/api/v1/conflict-kinds",
+            {"name": "Former teammate", "level": "avoid", "tournament_id": 1},
+        ),
         (
             "/api/v1/rounds",
             {
@@ -99,7 +140,7 @@ def _add_two_of_each(client: TestClient) -> None:
 )
 def test_created_resource_can_be_fetched(
     path: str,
-    fields: dict[str, str | int],
+    fields: dict[str, str | int | None],
 ) -> None:
     """Creating a resource returns it, and says where to find it."""
     with http_client() as client:
@@ -118,14 +159,21 @@ def test_created_resource_can_be_fetched(
         ("/api/v1/tournaments/1", {"name": "Manchester IV"}),
         ("/api/v1/tournaments/1", {"abbreviation": None}),
         ("/api/v1/tournaments/1", {"slug": "manchesteriv"}),
+        ("/api/v1/tournaments/1", {"same_institution_rule": "ignore"}),
         ("/api/v1/teams/1", {"name": "Manchester B"}),
         ("/api/v1/teams/1", {"abbreviation": None}),
+        ("/api/v1/institutions/1", {"name": "Imperial"}),
+        ("/api/v1/institutions/1", {}),
         ("/api/v1/speakers/1", {"name": "Ada"}),
-        ("/api/v1/speakers/1", {}),
+        ("/api/v1/speakers/1", {"institution_id": None}),
         ("/api/v1/judges/1", {"name": "Ada"}),
-        ("/api/v1/judges/1", {}),
+        ("/api/v1/judges/1", {"institution_id": None}),
+        ("/api/v1/judges/1", {"highest_role": "trainee"}),
+        ("/api/v1/judges/1", {"strength": 8}),
         ("/api/v1/rooms/1", {"name": "Room 3.204"}),
         ("/api/v1/rooms/1", {}),
+        ("/api/v1/conflict-kinds/1", {"name": "Former teammate"}),
+        ("/api/v1/conflict-kinds/1", {"level": "avoid"}),
         ("/api/v1/rounds/1", {"name": "Opening round"}),
         ("/api/v1/rounds/1", {"abbreviation": None}),
         ("/api/v1/rounds/1", {"sequence": 2}),
@@ -156,9 +204,23 @@ def test_only_the_fields_sent_are_changed(
     [
         ("/api/v1/tournaments", {"name": "Imperial IV", "slug": "imperialiv"}),
         ("/api/v1/teams", {"name": "Imperial A", "tournament_id": 1}),
-        ("/api/v1/speakers", {"name": "Ada", "team_id": 1}),
-        ("/api/v1/judges", {"name": "Ada", "tournament_id": 1}),
+        ("/api/v1/institutions", {"name": "Imperial", "tournament_id": 1}),
+        ("/api/v1/speakers", {"name": "Ada", "team_id": 1, "institution_id": None}),
+        (
+            "/api/v1/judges",
+            {
+                "name": "Ada",
+                "tournament_id": 1,
+                "institution_id": None,
+                "highest_role": "chair",
+                "strength": 8,
+            },
+        ),
         ("/api/v1/rooms", {"name": "Room 3.204", "tournament_id": 1}),
+        (
+            "/api/v1/conflict-kinds",
+            {"name": "Former teammate", "level": "avoid", "tournament_id": 1},
+        ),
         ("/api/v1/rounds", {"name": "Round 2", "sequence": 2, "tournament_id": 1}),
         ("/api/v1/motions", {"text": "This house would", "round_id": 1}),
         ("/api/v1/tags", {"name": "ESL", "tournament_id": 1}),
@@ -189,6 +251,8 @@ def test_deleted_resource_stays_deleted(
     [
         ("/api/v1/tournaments/1", "Tournament not found."),
         ("/api/v1/teams/1", "Team not found."),
+        ("/api/v1/conflict-kinds/1", "Kind of conflict not found."),
+        ("/api/v1/institutions/1", "Institution not found."),
         ("/api/v1/speakers/1", "Speaker not found."),
         ("/api/v1/judges/1", "Judge not found."),
         ("/api/v1/rooms/1", "Room not found."),
@@ -214,10 +278,12 @@ def test_missing_resource_is_not_found(
     "path",
     [
         "/api/v1/tournaments",
+        "/api/v1/institutions",
         "/api/v1/teams",
         "/api/v1/speakers",
         "/api/v1/judges",
         "/api/v1/rooms",
+        "/api/v1/conflict-kinds",
         "/api/v1/rounds",
         "/api/v1/motions",
         "/api/v1/tags",
@@ -238,14 +304,19 @@ def test_lists_are_paged(path: str) -> None:
     "path",
     [
         "/api/v1/tournaments?name=zagreb",
+        "/api/v1/institutions?name=zagreb",
+        "/api/v1/institutions?tournament_id=2",
         "/api/v1/teams?name=zagreb",
         "/api/v1/teams?tournament_id=2",
         "/api/v1/speakers?name=zagreb",
         "/api/v1/speakers?team_id=2",
+        "/api/v1/speakers?tournament_id=2",
         "/api/v1/judges?name=zagreb",
         "/api/v1/judges?tournament_id=2",
         "/api/v1/rooms?name=zagreb",
         "/api/v1/rooms?tournament_id=2",
+        "/api/v1/conflict-kinds?name=zagreb",
+        "/api/v1/conflict-kinds?tournament_id=2",
         "/api/v1/rounds?name=zagreb",
         "/api/v1/rounds?tournament_id=2",
         "/api/v1/motions?text=zagreb",
@@ -293,6 +364,18 @@ def test_search_treats_symbols_as_text() -> None:
             "A team with this name already exists in this tournament.",
         ),
         (
+            "/api/v1/institutions",
+            {"name": "Imperial", "tournament_id": 1},
+            {"name": "Imperial"},
+            "An institution with this name already exists in this tournament.",
+        ),
+        (
+            "/api/v1/conflict-kinds",
+            {"name": "Coach", "level": "never", "tournament_id": 1},
+            {"name": "Coach"},
+            "A kind of conflict with this name already exists in this tournament.",
+        ),
+        (
             "/api/v1/rooms",
             {"name": "Room 3.204", "tournament_id": 1},
             {"name": "Room 3.204"},
@@ -331,7 +414,10 @@ def test_duplicate_is_refused(
     assert changed.json() == {"detail": detail}
 
 
-@pytest.mark.parametrize("path", ["/api/v1/teams", "/api/v1/rooms", "/api/v1/tags"])
+@pytest.mark.parametrize(
+    "path",
+    ["/api/v1/institutions", "/api/v1/teams", "/api/v1/rooms", "/api/v1/tags"],
+)
 def test_tournaments_can_use_the_same_name(path: str) -> None:
     """A name only has to be unique in its own tournament."""
     with http_client() as client:
@@ -352,3 +438,52 @@ def test_resource_needs_a_parent_that_exists() -> None:
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json() == {"detail": "A related resource is missing or in use"}
+
+
+def test_speaker_needs_a_team_that_exists() -> None:
+    """A speaker cannot be added to a team that does not exist."""
+    with http_client() as client:
+        response = client.post(
+            "/api/v1/speakers",
+            json={"name": "Ada", "team_id": 1, "institution_id": None},
+        )
+
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json() == {"detail": "The team does not exist."}
+
+
+@pytest.mark.parametrize("strength", [0, 11])
+def test_strength_has_limits(strength: int) -> None:
+    """A judge's strength is from 1 to 10, so that directors all use one scale."""
+    with http_client() as client:
+        _add_two_of_each(client)
+        response = client.patch("/api/v1/judges/1", json={"strength": strength})
+
+    assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
+
+
+@pytest.mark.parametrize(
+    ("path", "fields"),
+    [
+        ("/api/v1/speakers", {"name": "Ada", "team_id": 1}),
+        (
+            "/api/v1/judges",
+            {
+                "name": "Ada",
+                "tournament_id": 1,
+                "highest_role": "chair",
+                "strength": 8,
+            },
+        ),
+    ],
+)
+def test_institution_cannot_be_forgotten(
+    path: str,
+    fields: dict[str, str | int],
+) -> None:
+    """Leaving it out by mistake would hide a person's conflicts."""
+    with http_client() as client:
+        _add_two_of_each(client)
+        response = client.post(path, json=fields)
+
+    assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT

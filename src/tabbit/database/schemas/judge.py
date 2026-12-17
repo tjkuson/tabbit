@@ -1,7 +1,14 @@
 """Judge database schemas."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import final
+
+from tabbit.database.schemas.conflict import InstitutionConflict
+from tabbit.database.schemas.conflict import SpeakerConflict
+from tabbit.database.schemas.institution import Institution
+from tabbit.debating.judges import JudgeRole
+from tabbit.sentinel import Unset
 
 
 @final
@@ -10,7 +17,10 @@ class JudgeCreate:
     """Schema for creating a judge."""
 
     tournament_id: int
+    institution_id: int | None
     name: str
+    highest_role: JudgeRole
+    strength: int
 
 
 @final
@@ -20,7 +30,36 @@ class Judge:
 
     id: int
     tournament_id: int
+    institution_id: int | None
     name: str
+    highest_role: JudgeRole
+    strength: int
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class JudgeDetails:
+    """Schema for a judge with their institution and recorded conflicts."""
+
+    id: int
+    tournament_id: int
+    institution: Institution | None
+    name: str
+    highest_role: JudgeRole
+    strength: int
+    institution_conflicts: Sequence[InstitutionConflict]
+    speaker_conflicts: Sequence[SpeakerConflict]
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class JudgePatch:
+    """Schema for partially updating a judge."""
+
+    institution_id: int | Unset | None = Unset
+    name: str | Unset = Unset
+    highest_role: JudgeRole | Unset = Unset
+    strength: int | Unset = Unset
 
 
 @final
@@ -32,3 +71,12 @@ class ListJudgesQuery:
     limit: int
     name: str | None = None
     tournament_id: int | None = None
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class JudgeAvailability:
+    """Schema for whether a judge can judge in a round."""
+
+    judge: Judge
+    is_available: bool

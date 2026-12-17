@@ -5,7 +5,9 @@ from typing import final
 @final
 class Tags(enum.StrEnum):
     BALLOT = "ballot"
+    CONFLICT_KIND = "conflict kind"
     DEBATE = "debate"
+    INSTITUTION = "institution"
     JUDGE = "judge"
     MOTION = "motion"
     ROOM = "room"

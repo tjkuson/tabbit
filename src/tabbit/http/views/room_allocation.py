@@ -1,9 +1,7 @@
-import enum
 import http
 from collections.abc import Mapping
 from typing import Annotated
 from typing import Final
-from typing import assert_never
 from typing import final
 
 from fastapi import APIRouter
@@ -26,6 +24,9 @@ from tabbit.exceptions import TabbitRoomTakenError
 from tabbit.exceptions import TabbitRoomUnavailableError
 from tabbit.exceptions import TabbitRoundFinishedError
 from tabbit.http.api.schemas.fields import PositiveInt64
+from tabbit.http.views.availability import AvailabilityForm
+from tabbit.http.views.availability import Choice
+from tabbit.http.views.availability import Ticks
 from tabbit.http.views.dependencies import DebateDep
 from tabbit.http.views.dependencies import RoundDep
 from tabbit.http.views.dependencies import RoundsDep
@@ -33,34 +34,6 @@ from tabbit.http.views.dependencies import TournamentDep
 from tabbit.http.views.templating import templates
 
 room_allocation_router: Final = APIRouter(prefix="/tournaments/{slug}")
-
-
-@final
-class Ticks(enum.StrEnum):
-    """Which rooms start out ticked."""
-
-    SAVED = "saved"
-    ALL = "all"
-    NONE = "none"
-
-
-@final
-class Rounds(enum.StrEnum):
-    """Which rounds to change the rooms of."""
-
-    THIS = "this"
-    THIS_AND_LATER = "this_and_later"
-
-
-@final
-class RoomAvailabilityForm(BaseModel):
-    """The rooms that are ticked, and those available when the page was opened."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    available_before: list[PositiveInt64] = []
-    available: list[PositiveInt64] = []
-    rounds: Rounds
 
 
 @final
@@ -82,24 +55,18 @@ async def room_availability_page(
 ) -> Response:
     """Show which rooms a round can use. Ticking rooms saves nothing by itself."""
     rooms = await room_allocation.list_room_availability(session, round_.id)
-    match tick:
-        case Ticks.SAVED:
-            ticked = [entry.room.id for entry in rooms if entry.is_available]
-        case Ticks.ALL:
-            ticked = [entry.room.id for entry in rooms]
-        case Ticks.NONE:
-            ticked = []
-        case _:  # pragma: no cover
-            assert_never(tick)
-
+    available_ids = [entry.room.id for entry in rooms if entry.is_available]
     return templates.TemplateResponse(
         request=request,
         name="room_availability.html",
         context={
             "tournament": tournament,
             "round": round_,
-            "rooms": rooms,
-            "ticked": ticked,
+            "rooms": [
+                Choice(id=entry.room.id, label=entry.room.name) for entry in rooms
+            ],
+            "available_ids": available_ids,
+            "ticked": tick.choose([entry.room.id for entry in rooms], available_ids),
             "missing_rooms": 0,
         },
     )
@@ -111,25 +78,17 @@ async def save_room_availability(
     tournament: TournamentDep,
     round_: RoundDep,
     rounds: RoundsDep,
-    form: Annotated[RoomAvailabilityForm, Form()],
+    form: Annotated[AvailabilityForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Save only what the user changed, so that an old page undoes nothing else."""
-    match form.rounds:
-        case Rounds.THIS:
-            round_ids = [round_.id]
-        case Rounds.THIS_AND_LATER:
-            round_ids = [
-                other.id for other in rounds if other.sequence >= round_.sequence
-            ]
-        case _:  # pragma: no cover
-            assert_never(form.rounds)
-
-    added = set(form.available) - set(form.available_before)
-    removed = set(form.available_before) - set(form.available)
-    changes = dict.fromkeys(added, True) | dict.fromkeys(removed, False)
+    """Save which rooms a round can use, or every later round too."""
+    changes = form.changes()
     try:
-        await room_allocation.change_room_availability(session, round_ids, changes)
+        await room_allocation.change_room_availability(
+            session,
+            form.round_ids(round_, rounds),
+            changes,
+        )
     except TabbitRoundFinishedError as exc:
         raise HTTPException(http.HTTPStatus.CONFLICT) from exc
     except TabbitRoomShortageError as exc:
@@ -140,7 +99,12 @@ async def save_room_availability(
             context={
                 "tournament": tournament,
                 "round": round_,
-                "rooms": rooms,
+                "rooms": [
+                    Choice(id=entry.room.id, label=entry.room.name) for entry in rooms
+                ],
+                "available_ids": [
+                    entry.room.id for entry in rooms if entry.is_available
+                ],
                 "ticked": [
                     entry.room.id
                     for entry in rooms

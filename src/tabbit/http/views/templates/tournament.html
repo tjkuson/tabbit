@@ -58,6 +58,9 @@
 <h2>Teams</h2>
 <p>{{ count(team_count, "team") }}. <a href="{{ url_for('teams_page', slug=tournament.slug) }}">See or add teams</a>.</p>
 
+<h2>Judges</h2>
+<p>{{ count(judge_count, "judge") }}. <a href="{{ url_for('judges_page', slug=tournament.slug) }}">See or add judges</a>.</p>
+
 <h2>Rooms</h2>
 <p>{{ count(room_count, "room") }}. <a href="{{ url_for('rooms_page', slug=tournament.slug) }}">See or add rooms</a>.</p>
 {% endblock %}

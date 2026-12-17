@@ -16,7 +16,6 @@ class TeamCreate:
     tournament_id: int
     name: str
     abbreviation: str | None = None
-    speaker_names: Sequence[str] = ()
 
 
 @final

@@ -16,7 +16,9 @@ def _add_teams(client: TestClient, count: int) -> None:
             data={
                 "name": f"Team {number}",
                 "first_speaker": "Alan Turing",
+                "first_institution_id": "none",
                 "second_speaker": "Emmeline Pankhurst",
+                "second_institution_id": "none",
             },
         )
 

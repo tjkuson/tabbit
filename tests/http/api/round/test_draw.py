@@ -135,7 +135,11 @@ def test_next_round_is_drawn_from_the_results() -> None:
             for speaker_name in ("Alan", "Emmeline"):
                 speaker = client.post(
                     "/api/v1/speakers",
-                    json={"name": speaker_name, "team_id": team["id"]},
+                    json={
+                        "name": speaker_name,
+                        "team_id": team["id"],
+                        "institution_id": None,
+                    },
                 ).json()
                 speaker_ids[team["id"]].append(speaker["id"])
         for room in ("Simon 3.40", "Simon 3.41"):
