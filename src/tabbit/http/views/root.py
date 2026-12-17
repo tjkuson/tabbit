@@ -4,10 +4,10 @@ from typing import Final
 
 from fastapi import APIRouter
 
+from tabbit.http.views.availability import availability_router
 from tabbit.http.views.ballots import ballots_router
 from tabbit.http.views.conflicts import conflicts_router
 from tabbit.http.views.institutions import institutions_router
-from tabbit.http.views.judge_availability import judge_availability_router
 from tabbit.http.views.judges import judges_router
 from tabbit.http.views.room_allocation import room_allocation_router
 from tabbit.http.views.rooms import rooms_router
@@ -25,7 +25,7 @@ views_router.include_router(judges_router)
 views_router.include_router(conflicts_router)
 views_router.include_router(rooms_router)
 views_router.include_router(rounds_router)
-views_router.include_router(judge_availability_router)
+views_router.include_router(availability_router)
 views_router.include_router(room_allocation_router)
 views_router.include_router(ballots_router)
 views_router.include_router(standings_router)

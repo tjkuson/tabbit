@@ -25,10 +25,10 @@ def _add_teams(client: TestClient, count: int) -> None:
 
 @pytest.mark.parametrize(
     ("teams", "advice"),
-    [(2, "Add 2 teams"), (5, "Add 3 teams or remove 1")],
+    [(2, "make more available"), (5, "make 1 unavailable")],
 )
 def test_teams_have_to_fill_every_debate(teams: int, advice: str) -> None:
-    """A round with too few or too many teams says how many to add or remove."""
+    """A round with too few or too many teams says how many to add or leave out."""
     with http_client() as client:
         _add_teams(client, teams)
         refused = client.post("/tournaments/iv/rounds/1/draw")

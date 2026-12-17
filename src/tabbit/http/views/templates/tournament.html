@@ -54,6 +54,9 @@
     <input type="hidden" name="sequence" value="{{ next_sequence }}">
     <button>Add Round {{ next_sequence }}</button>
 </form>
+{% if rounds %}
+<p>A new round starts with the same teams, judges, and rooms as the round before it. <a href="{{ url_for('availability_page', slug=tournament.slug, grid='teams') }}">Plan who is available for each round</a>.</p>
+{% endif %}
 
 <h2>Teams</h2>
 <p>{{ count(team_count, "team") }}. <a href="{{ url_for('teams_page', slug=tournament.slug) }}">See or add teams</a>.</p>

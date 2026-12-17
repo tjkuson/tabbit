@@ -1,4 +1,4 @@
-from collections.abc import Iterable
+from collections.abc import Collection
 from collections.abc import Mapping
 
 from sqlalchemy import delete
@@ -32,9 +32,22 @@ async def list_room_availability(
     ]
 
 
+async def list_room_absences(
+    session: AsyncSession,
+    tournament_id: int,
+) -> set[tuple[int, int]]:
+    """List the round ID and room ID of every round that cannot use a room."""
+    rows = await session.execute(
+        select(models.UnavailableRoom.round_id, models.UnavailableRoom.room_id).where(
+            models.UnavailableRoom.tournament_id == tournament_id,
+        ),
+    )
+    return {(round_id, room_id) for round_id, room_id in rows}
+
+
 async def change_room_availability(
     session: AsyncSession,
-    round_ids: Iterable[int],
+    round_ids: Collection[int],
     changes: Mapping[int, bool],
 ) -> None:
     """Make rooms available or unavailable for rounds, moving debates if needed.

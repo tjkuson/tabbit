@@ -33,6 +33,20 @@ async def list_judge_availability(
     ]
 
 
+async def list_judge_absences(
+    session: AsyncSession,
+    tournament_id: int,
+) -> set[tuple[int, int]]:
+    """List the round ID and judge ID of every round that a judge misses."""
+    rows = await session.execute(
+        select(
+            models.UnavailableJudge.round_id,
+            models.UnavailableJudge.judge_id,
+        ).where(models.UnavailableJudge.tournament_id == tournament_id),
+    )
+    return {(round_id, judge_id) for round_id, judge_id in rows}
+
+
 async def change_judge_availability(
     session: AsyncSession,
     round_ids: Collection[int],

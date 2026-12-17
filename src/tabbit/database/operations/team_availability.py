@@ -57,6 +57,19 @@ async def list_team_availability(
     ]
 
 
+async def list_team_absences(
+    session: AsyncSession,
+    tournament_id: int,
+) -> set[tuple[int, int]]:
+    """List the round ID and team ID of every round that a team misses."""
+    rows = await session.execute(
+        select(models.Round.id, models.Team.id)
+        .join(models.Team, models.Team.tournament_id == models.Round.tournament_id)
+        .where(models.Round.tournament_id == tournament_id, misses_round()),
+    )
+    return {(round_id, team_id) for round_id, team_id in rows}
+
+
 async def change_team_availability(
     session: AsyncSession,
     round_ids: Collection[int],

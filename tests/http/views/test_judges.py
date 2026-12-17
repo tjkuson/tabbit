@@ -142,25 +142,6 @@ def test_conflict_needs_a_kind() -> None:
     assert "Choose a speaker" not in page.text
 
 
-def test_judges_with_the_same_name_can_be_told_apart() -> None:
-    """The wrong one could otherwise be sent home."""
-    with http_client() as client:
-        _add_judge(client)
-        client.post(
-            "/tournaments/iv/judges",
-            data={
-                "name": "Emmeline Pankhurst",
-                "institution_id": "none",
-                "highest_role": "chair",
-                "base_score": 8,
-            },
-        )
-        page = client.get("/tournaments/iv/rounds/1/judges")
-
-    assert page.text.count("Emmeline Pankhurst") == 2
-    assert page.text.count("Emmeline Pankhurst (Manchester)") == 1
-
-
 def test_judge_is_deleted_with_their_conflicts() -> None:
     """A judge who withdraws can be deleted, whatever has been recorded about them."""
     with http_client() as client:
@@ -173,10 +154,10 @@ def test_judge_is_deleted_with_their_conflicts() -> None:
             "/tournaments/iv/judges/1/speaker-conflicts",
             data={"speaker_id": 1, "kind_id": 1},
         )
-        client.post(
-            "/tournaments/iv/rounds/1/judges",
-            data={"available_before": [1], "rounds": "this"},
-        )
+        client.put(
+            "/api/v1/rounds/1/judges/1",
+            json={"is_available": False},
+        ).raise_for_status()
         response = client.post("/tournaments/iv/judges/1/delete")
 
     assert response.url.path == "/tournaments/iv/judges"
@@ -194,21 +175,3 @@ def test_judge_is_only_found_in_their_own_tournament() -> None:
         response = client.get("/tournaments/zagrebopen/judges/1")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
-
-
-def test_round_says_how_many_judges_are_available() -> None:
-    """Unticking a judge takes them out of this round and the later ones."""
-    with http_client() as client:
-        _add_judge(client)
-        client.post("/tournaments/iv/rounds", data={"sequence": 2})
-        ticked = client.get("/tournaments/iv/rounds/1/judges")
-        client.post(
-            "/tournaments/iv/rounds/1/judges",
-            data={"available_before": [1], "rounds": "this_and_later"},
-        )
-        unticked = client.get("/tournaments/iv/rounds/1/judges")
-        later = client.get("/tournaments/iv/rounds/2")
-
-    assert ticked.text.count("checked") == 1
-    assert unticked.text.count("checked") == 0
-    assert "0 judges available" in later.text

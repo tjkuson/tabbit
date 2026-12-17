@@ -19,17 +19,11 @@ from tabbit.database.operations import room_allocation
 from tabbit.database.session import SessionDep
 from tabbit.exceptions import TabbitDebateHeldError
 from tabbit.exceptions import TabbitOtherDrawError
-from tabbit.exceptions import TabbitRoomShortageError
 from tabbit.exceptions import TabbitRoomTakenError
 from tabbit.exceptions import TabbitRoomUnavailableError
-from tabbit.exceptions import TabbitRoundFinishedError
 from tabbit.http.api.schemas.fields import PositiveInt64
-from tabbit.http.views.availability import AvailabilityForm
-from tabbit.http.views.availability import Choice
-from tabbit.http.views.availability import Ticks
 from tabbit.http.views.dependencies import DebateDep
 from tabbit.http.views.dependencies import RoundDep
-from tabbit.http.views.dependencies import RoundsDep
 from tabbit.http.views.dependencies import TournamentDep
 from tabbit.http.views.templating import templates
 
@@ -43,82 +37,6 @@ class MoveDebatesForm(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     room_ids: Json[Mapping[PositiveInt64, PositiveInt64]]
-
-
-@room_allocation_router.get("/rounds/{round_id:int}/rooms")
-async def room_availability_page(
-    request: Request,
-    tournament: TournamentDep,
-    round_: RoundDep,
-    session: SessionDep,
-    tick: Ticks = Ticks.SAVED,
-) -> Response:
-    """Show which rooms a round can use. Ticking rooms saves nothing by itself."""
-    rooms = await room_allocation.list_room_availability(session, round_.id)
-    available_ids = [entry.room.id for entry in rooms if entry.is_available]
-    return templates.TemplateResponse(
-        request=request,
-        name="room_availability.html",
-        context={
-            "tournament": tournament,
-            "round": round_,
-            "rooms": [
-                Choice(id=entry.room.id, label=entry.room.name) for entry in rooms
-            ],
-            "available_ids": available_ids,
-            "ticked": tick.choose([entry.room.id for entry in rooms], available_ids),
-            "missing_rooms": 0,
-        },
-    )
-
-
-@room_allocation_router.post("/rounds/{round_id:int}/rooms")
-async def save_room_availability(
-    request: Request,
-    tournament: TournamentDep,
-    round_: RoundDep,
-    rounds: RoundsDep,
-    form: Annotated[AvailabilityForm, Form()],
-    session: SessionDep,
-) -> Response:
-    """Save which rooms a round can use, or every later round too."""
-    changes = form.changes()
-    try:
-        await room_allocation.change_room_availability(
-            session,
-            form.round_ids(round_, rounds),
-            changes,
-        )
-    except TabbitRoundFinishedError as exc:
-        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
-    except TabbitRoomShortageError as exc:
-        rooms = await room_allocation.list_room_availability(session, round_.id)
-        return templates.TemplateResponse(
-            request=request,
-            name="room_availability.html",
-            context={
-                "tournament": tournament,
-                "round": round_,
-                "rooms": [
-                    Choice(id=entry.room.id, label=entry.room.name) for entry in rooms
-                ],
-                "available_ids": [
-                    entry.room.id for entry in rooms if entry.is_available
-                ],
-                "ticked": [
-                    entry.room.id
-                    for entry in rooms
-                    if changes.get(entry.room.id, entry.is_available)
-                ],
-                "missing_rooms": exc.missing_rooms,
-            },
-            status_code=http.HTTPStatus.CONFLICT,
-        )
-
-    return RedirectResponse(
-        request.url_for("round_page", slug=tournament.slug, round_id=round_.id),
-        status_code=http.HTTPStatus.SEE_OTHER,
-    )
 
 
 @room_allocation_router.get("/debates/{debate_id:int}/room")

@@ -69,28 +69,3 @@
     <input id="base-score" name="base_score" type="number" min="{{ allowed_base_scores | min }}" max="{{ allowed_base_scores | max }}" value="{{ judge.base_score if judge is not none else '' }}" required>
 </p>
 {% endmacro %}
-
-{% macro availability_form(page, round, choices, available_ids, ticked, noun) %}
-<ul>
-    <li><a href="{{ page.include_query_params(tick='all') }}">Tick all</a></li>
-    <li><a href="{{ page.include_query_params(tick='none') }}">Tick none</a></li>
-</ul>
-<form method="post" action="{{ page }}">
-    <ul>
-        {% for choice in choices %}
-        <li>
-            {% if choice.id in available_ids %}
-            <input type="hidden" name="available_before" value="{{ choice.id }}">
-            {% endif %}
-            <label>
-                <input type="checkbox" name="available" value="{{ choice.id }}"{% if choice.id in ticked %} checked{% endif %}>
-                {{ choice.label }}
-            </label>
-        </li>
-        {% endfor %}
-    </ul>
-    <p>Saving changes only the {{ noun }} whose ticks you change here, in this round or in every later one too.</p>
-    <button name="rounds" value="this_and_later">Save for {{ round.name }} and later rounds</button>
-    <button name="rounds" value="this">Save for {{ round.name }} only</button>
-</form>
-{% endmacro %}

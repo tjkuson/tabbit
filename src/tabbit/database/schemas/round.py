@@ -45,6 +45,20 @@ class RoundDetails:
 
 @final
 @dataclass(frozen=True, slots=True)
+class AvailableCounts:
+    """Schema for how many teams, judges, and rooms are available for a round.
+
+    The chairs are the judges who can chair a debate.
+    """
+
+    teams: int
+    judges: int
+    chairs: int
+    rooms: int
+
+
+@final
+@dataclass(frozen=True, slots=True)
 class RoundPatch:
     """Schema for partially updating a round."""
 

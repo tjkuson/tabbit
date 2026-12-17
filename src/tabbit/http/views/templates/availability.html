@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Availability: {{ grid }} - {{ tournament.name }}{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', path='vendor/htmx-4.0.2.js') }}" defer></script>
+<style>
+    table { border-spacing: 0; }
+    thead, thead tr > :first-child, tbody th { background: Canvas; position: sticky; }
+    thead { top: 0; z-index: 1; }
+    thead tr > :first-child, tbody th { left: 0; }
+    tbody th { min-width: 14em; }
+    #messages { background: Canvas; bottom: 0; left: 0; position: fixed; right: 0; z-index: 2; }
+    main { padding-bottom: 6em; }
+</style>
+{% endblock %}
+{% block content %}
+{% set page = url_for("availability_page", slug=tournament.slug, grid=grid) %}
+{% set rows_page = url_for(grid ~ "_page", slug=tournament.slug) %}
+{% set shown_round_ids = rounds | map(attribute="round.id") | list | tojson %}
+<h1>Availability: {{ grid }}</h1>
+<nav aria-label="Availability">
+    <ul>
+        {% for other in ("teams", "judges", "rooms") %}
+        <li><a href="{{ url_for('availability_page', slug=tournament.slug, grid=other) }}"{% if other == grid %} aria-current="page"{% endif %}>{{ other | capitalize }}</a></li>
+        {% endfor %}
+    </ul>
+</nav>
+{% if refusal is not none %}
+<p role="alert">Nothing was changed. {{ refusal }}</p>
+{% endif %}
+{% if rounds %}
+<p>{{ "Rounds that have been drawn" if grid == "teams" else "Finished rounds" }} are not shown, as their {{ grid }} can no longer change.</p>
+<form>
+    <label for="search">Search for {{ grid }}</label>
+    <input id="search" name="search" type="search" value="{{ search }}">
+    <button>Search</button>
+    {% if search != "" %}
+    <a href="{{ page }}">List all {{ grid }}</a>
+    {% endif %}
+</form>
+{% if rows %}
+<form method="post" action="{{ page }}" autocomplete="off" onsubmit="return confirm('Change every one of the {{ grid }} listed ({{ rows | length }}), in all the rounds that you chose? This cannot be undone.')">
+    <fieldset>
+        <legend>Change all the {{ grid }} listed ({{ rows | length }})</legend>
+        <input type="hidden" name="row_ids" value="{{ rows | map(attribute="id") | list | tojson }}">
+        <input type="hidden" name="shown_round_ids" value="{{ shown_round_ids }}">
+        <input type="hidden" name="search" value="{{ search }}">
+        <label for="first-round">From</label>
+        <select id="first-round" name="first_sequence">
+            {% for summary in rounds %}
+            <option value="{{ summary.round.sequence }}">{{ summary.round.name }}</option>
+            {% endfor %}
+        </select>
+        <label for="last-round">to</label>
+        <select id="last-round" name="last_sequence">
+            {% for summary in rounds %}
+            <option value="{{ summary.round.sequence }}"{% if loop.last %} selected{% endif %}>{{ summary.round.name }}</option>
+            {% endfor %}
+        </select>
+        <button name="is_available" value="true">Tick</button>
+        <button name="is_available" value="false">Untick</button>
+    </fieldset>
+</form>
+<p>A change to a single box is saved straight away.</p>
+{% endif %}
+<table
+    hx-target:inherited="#totals"
+    hx-sync:inherited="closest table:queue all"
+    hx-status:409:inherited="target:#refusals swap:beforeend"
+    hx-status:4xx:inherited="target:main select:main swap:outerHTML"
+    hx-status:5xx:inherited="target:main select:main swap:outerHTML"
+>
+    <thead id="totals">{% include "availability_totals.html" %}</thead>
+    <tbody hx-vals:inherited='{{ {"shown_round_ids": shown_round_ids} | tojson }}'>
+        {% for row in rows %}
+        <tr>
+            <th scope="row"><a href="{{ rows_page.path }}/{{ row.id }}">{{ row.label }}</a></th>
+            {% for summary in rounds %}
+            <td><input type="checkbox" name="is_available" value="true" aria-label="{{ row.label }}, {{ summary.round.name }}" autocomplete="off"
+                {%- if (summary.round.id, row.id) not in absences %} checked{% endif %} hx-post="{{ page.path }}/{{ row.id }}/rounds/{{ summary.round.id }}"></td>
+            {% endfor %}
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+<div id="messages">
+    <p id="progress" role="status"></p>
+    <div id="refusals" role="alert"></div>
+    <div id="out-of-date" role="alert"></div>
+    <p id="unreachable" role="alert" hidden>Tabbit could not be reached, so your latest changes may not be saved. Reload the page to check.</p>
+</div>
+<script type="module">
+    const table = document.querySelector("table");
+    const progress = document.querySelector("#progress");
+    const refusals = document.querySelector("#refusals");
+    const unreachable = document.querySelector("#unreachable");
+    let unsaved = 0;
+
+    table.addEventListener("change", () => {
+        if (unsaved === 0) {
+            refusals.replaceChildren();
+        }
+        unsaved += 1;
+        progress.textContent = "Saving...";
+    });
+    table.addEventListener("htmx:after:request", ({ target, detail }) => {
+        const { request, response } = detail.ctx;
+        target.checked = request.body.has("is_available") === (response.status < 400);
+    });
+    table.addEventListener("htmx:error", ({ target, detail }) => {
+        target.checked = !detail.ctx.request.body.has("is_available");
+        unreachable.hidden = false;
+    });
+    table.addEventListener("htmx:finally:request", () => {
+        unsaved -= 1;
+        if (unsaved === 0) {
+            const isSaved = unreachable.hidden && refusals.childElementCount === 0;
+            progress.textContent = isSaved ? "Saved." : "";
+        }
+    });
+    window.addEventListener("beforeunload", (event) => {
+        if (unsaved > 0) {
+            event.preventDefault();
+        }
+    });
+</script>
+{% if not rows and search != "" %}
+<p>No {{ grid }} match "{{ search }}".</p>
+{% elif not rows %}
+<p>There are no {{ grid }} yet. <a href="{{ rows_page }}">Add the {{ grid }}</a>.</p>
+{% endif %}
+{% else %}
+<p>There is no round to plan for. <a href="{{ url_for('tournament_page', slug=tournament.slug) }}">Add a round</a>.</p>
+{% endif %}
+{% endblock %}

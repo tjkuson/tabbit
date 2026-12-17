@@ -1,6 +1,5 @@
 import http
 
-import pytest
 from fastapi.testclient import TestClient
 
 from tabbit.testing import http_client
@@ -222,33 +221,6 @@ def test_debate_cannot_move_to_a_room_that_is_gone() -> None:
     assert "Nothing was changed" in response.text
 
 
-@pytest.mark.parametrize("noun", ["rooms", "judges"])
-def test_finished_round_keeps_its_rooms_and_judges(noun: str) -> None:
-    """Those of a finished round are not offered for change, and are refused."""
-    with http_client() as client:
-        _draw_round(client, "Simon 3.40\nSimon 3.41")
-        client.post(
-            "/tournaments/iv/judges",
-            data={
-                "name": "Marie Stopes",
-                "institution_id": "none",
-                "highest_role": "chair",
-                "base_score": 8,
-            },
-        )
-        before = client.get("/tournaments/iv/rounds/1")
-        _save_ballot(client)
-        after = client.get("/tournaments/iv/rounds/1")
-        refused = client.post(
-            f"/tournaments/iv/rounds/1/{noun}",
-            data={"available_before": [1], "rounds": "this_and_later"},
-        )
-
-    assert f"Change the {noun} for Round 1" in before.text
-    assert f"Change the {noun} for Round 1" not in after.text
-    assert refused.status_code == http.HTTPStatus.CONFLICT
-
-
 def test_renamed_room_has_to_be_announced() -> None:
     """A new name counts as a new room, until the debate has been held."""
     with http_client() as client:
@@ -261,74 +233,3 @@ def test_renamed_room_has_to_be_announced() -> None:
     assert "To be confirmed" in renamed.text
     assert "Debates that have moved" in renamed.text
     assert "Debates that have moved" not in held.text
-
-
-def test_ticks_can_be_filled_in_together() -> None:
-    """Every room can be ticked or unticked at once, which saves nothing yet."""
-    with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
-        client.post("/tournaments/iv/rooms", data={"names": "Simon 3.40\nSimon 3.41"})
-        client.post(
-            "/tournaments/iv/rounds/1/rooms",
-            data={"available_before": [1, 2], "available": [2], "rounds": "this"},
-        )
-        page = "/tournaments/iv/rounds/1/rooms"
-        ticked = client.get(page, params={"tick": "all"})
-        unticked = client.get(page, params={"tick": "none"})
-        saved = client.get(page)
-
-    assert ticked.text.count("checked") == 2
-    assert unticked.text.count("checked") == 0
-    assert saved.text.count("checked") == 1
-    assert saved.text.count("available_before") == 1
-
-
-def test_change_can_include_later_rounds() -> None:
-    """A room that is lost for good is lost in the rounds that already exist."""
-    with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
-        client.post("/tournaments/iv/rooms", data={"names": "Simon 3.40"})
-        for sequence in (1, 2, 3):
-            client.post("/tournaments/iv/rounds", data={"sequence": sequence})
-        client.post(
-            "/tournaments/iv/rounds/2/rooms",
-            data={"available_before": [1], "rounds": "this_and_later"},
-        )
-        rounds = [
-            client.get(f"/api/v1/rounds/{round_id}/rooms").json()
-            for round_id in (1, 2, 3)
-        ]
-
-    assert [room["is_available"] for [room] in rounds] == [True, False, False]
-
-
-def test_old_page_keeps_changes_to_other_rooms() -> None:
-    """Saving changes only the rooms whose ticks were changed on that page."""
-    with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
-        client.post("/tournaments/iv/rooms", data={"names": "Simon 3.40\nSimon 3.41"})
-        client.post(
-            "/tournaments/iv/rounds/1/rooms",
-            data={"available_before": [1, 2], "available": [2], "rounds": "this"},
-        )
-        client.post(
-            "/tournaments/iv/rounds/1/rooms",
-            data={"available_before": [1, 2], "available": [1], "rounds": "this"},
-        )
-        rooms = client.get("/api/v1/rounds/1/rooms").json()
-
-    assert [room["is_available"] for room in rooms] == [False, False]
-
-
-def test_refused_ticks_stay_in_the_form() -> None:
-    """Taking away a debate's only room is refused, and says what to do."""
-    with http_client() as client:
-        _draw_round(client, "Simon 3.40")
-        response = client.post(
-            "/tournaments/iv/rounds/1/rooms",
-            data={"available_before": [1], "rounds": "this"},
-        )
-
-    assert response.status_code == http.HTTPStatus.CONFLICT
-    assert "Add 1 room" in response.text
-    assert "checked" not in response.text
