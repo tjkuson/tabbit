@@ -217,6 +217,24 @@ def test_round_cannot_be_created_before_a_drawn_round() -> None:
     assert [debate_round["id"] for debate_round in rounds] == [round_id]
 
 
+def test_draw_in_another_tournament_does_not_stop_a_round() -> None:
+    """Rounds can be added to one tournament after a later round of another is drawn."""
+    with http_client() as client:
+        round_id = _create_round(client, teams=4)
+        client.patch(f"/api/v1/rounds/{round_id}", json={"sequence": 2})
+        client.post(f"/api/v1/rounds/{round_id}/draw")
+        client.post(
+            "/api/v1/tournaments",
+            json={"name": "Zagreb Open", "slug": "zagrebopen"},
+        )
+        response = client.post(
+            "/api/v1/rounds",
+            json={"name": "Round 1", "sequence": 1, "tournament_id": 2},
+        )
+
+    assert response.status_code == http.HTTPStatus.CREATED
+
+
 def test_drawn_round_keeps_its_place() -> None:
     """A drawn round cannot move, since later draws used its results."""
     with http_client() as client:

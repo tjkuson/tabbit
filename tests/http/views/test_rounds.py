@@ -161,3 +161,13 @@ def test_deleted_round_can_be_added_again() -> None:
 
     assert "/tournaments/iv/rounds/1" not in response.text
     assert "Add Round 1" in response.text
+
+
+def test_round_is_only_listed_in_its_own_tournament() -> None:
+    """Another tournament still starts from Round 1."""
+    with http_client() as client:
+        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/tournaments/iv/rounds", data={"sequence": 1})
+        response = client.post("/", data={"name": "Zagreb Open", "slug": "zagrebopen"})
+
+    assert "Add Round 1" in response.text

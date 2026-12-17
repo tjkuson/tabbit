@@ -75,6 +75,26 @@ def test_round_starts_with_the_rooms_of_the_one_before() -> None:
     ]
 
 
+def test_round_does_not_start_with_the_rooms_of_another_tournament() -> None:
+    """The first round of a tournament can use every room, whatever others use."""
+    with http_client() as client:
+        _create_rounds(client, teams=0, rooms=1)
+        client.put("/api/v1/rounds/3/rooms/1", json={"is_available": False})
+        client.post(
+            "/api/v1/tournaments",
+            json={"name": "Zagreb Open", "slug": "zagrebopen"},
+        )
+        client.post("/api/v1/rooms", json={"name": "Room 1", "tournament_id": 2})
+        response = client.post(
+            "/api/v1/rounds",
+            json={"name": "Round 4", "sequence": 4, "tournament_id": 2},
+        )
+        rooms = client.get("/api/v1/rounds/4/rooms").json()
+
+    assert response.status_code == http.HTTPStatus.CREATED
+    assert rooms == [{"room_id": 2, "is_available": True}]
+
+
 def test_changing_a_round_leaves_other_rounds_alone() -> None:
     """Each round has its own rooms, so changing or deleting one affects no other."""
     with http_client() as client:
@@ -143,6 +163,52 @@ def test_debate_with_a_ballot_keeps_its_room() -> None:
 
     assert response.status_code == http.HTTPStatus.NO_CONTENT
     assert after == before
+
+
+def test_debate_can_move_to_a_room_from_an_earlier_round() -> None:
+    """A room is only taken by the debates in the same round."""
+    with http_client() as client:
+        _create_rounds(client, teams=4, rooms=2)
+        client.put("/api/v1/rounds/1/rooms/1", json={"is_available": False})
+        [earlier] = client.post("/api/v1/rounds/1/draw").json()
+        _save_ballot(client, 1)
+        client.post("/api/v1/rounds/2/draw")
+        response = client.patch(
+            "/api/v1/rounds/2/draw/rooms",
+            json={"room_ids": {"2": 2}},
+        )
+
+    assert earlier["room_id"] == 2
+    assert response.status_code == http.HTTPStatus.NO_CONTENT
+
+
+def test_rooms_are_announced_for_one_round() -> None:
+    """An announcement leaves out the debates of earlier rounds."""
+    with http_client() as client:
+        _create_rounds(client, teams=4, rooms=1)
+        client.post("/api/v1/rounds/1/draw")
+        _save_ballot(client, 1)
+        client.post("/api/v1/rounds/2/draw")
+        response = client.put(
+            "/api/v1/rounds/2/draw/announced-rooms",
+            json={"room_names": {"2": "Room 1"}},
+        )
+
+    assert response.status_code == http.HTTPStatus.NO_CONTENT
+
+
+def test_draw_can_be_deleted_after_an_earlier_round() -> None:
+    """Ballots from an earlier round do not keep the draw, and are not deleted."""
+    with http_client() as client:
+        _create_rounds(client, teams=4, rooms=1)
+        client.post("/api/v1/rounds/1/draw")
+        _save_ballot(client, 1)
+        client.post("/api/v1/rounds/2/draw")
+        response = client.delete("/api/v1/rounds/2/draw")
+        ballot = client.get("/api/v1/debates/1/ballot")
+
+    assert response.status_code == http.HTTPStatus.NO_CONTENT
+    assert ballot.status_code == http.HTTPStatus.OK
 
 
 def test_room_is_kept_if_its_debate_has_nowhere_to_go() -> None:

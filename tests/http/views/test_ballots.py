@@ -92,6 +92,28 @@ def test_team_page_shows_results() -> None:
     assert "153" in after.text
 
 
+def test_team_page_lists_its_own_debates() -> None:
+    """The other debates in a round are left out."""
+    with http_client() as client:
+        _draw_debates(client, "Manchester B", "Imperial B", "Oxford B", "Zagreb B")
+        response = client.get("/tournaments/iv/teams/1")
+
+    assert response.text.count("No ballot yet") == 1
+
+
+def test_round_page_lists_its_own_debates() -> None:
+    """The debates of earlier rounds are left out."""
+    with http_client() as client:
+        _draw_debates(client)
+        ballot = _fill_in_ballot(client)
+        client.post("/tournaments/iv/debates/1/ballot", data=ballot)
+        client.post("/tournaments/iv/rounds", data={"sequence": 2})
+        response = client.post("/tournaments/iv/rounds/2/draw")
+
+    assert "/tournaments/iv/debates/2/ballot" in response.text
+    assert "/tournaments/iv/debates/1/ballot" not in response.text
+
+
 def test_saved_ballot_opens_for_correction() -> None:
     """The form starts with the speaker and points of each speech, in order."""
     with http_client() as client:

@@ -60,6 +60,30 @@ def test_order_has_every_room_once(
     assert order == {"room_ids": [1, 2, 3]}
 
 
+def test_order_leaves_out_other_tournaments() -> None:
+    """Each tournament has its own order, so it does not name the others' rooms."""
+    with http_client() as client:
+        client.post(
+            "/api/v1/tournaments",
+            json={"name": "Manchester IV", "slug": "manchesteriv"},
+        )
+        client.post(
+            "/api/v1/tournaments",
+            json={"name": "Zagreb Open", "slug": "zagrebopen"},
+        )
+        client.post("/api/v1/rooms", json={"name": "Simon 3.40", "tournament_id": 1})
+        client.post("/api/v1/rooms", json={"name": "Simon 3.41", "tournament_id": 1})
+        client.post("/api/v1/rooms", json={"name": "Room 3.204", "tournament_id": 2})
+        response = client.put(
+            "/api/v1/tournaments/1/room-order",
+            json={"room_ids": [2, 1]},
+        )
+        order = client.get("/api/v1/tournaments/1/room-order").json()
+
+    assert response.status_code == http.HTTPStatus.NO_CONTENT
+    assert order == {"room_ids": [2, 1]}
+
+
 @pytest.mark.parametrize(
     ("method", "body"),
     [(http.HTTPMethod.GET, None), (http.HTTPMethod.PUT, {"room_ids": []})],
