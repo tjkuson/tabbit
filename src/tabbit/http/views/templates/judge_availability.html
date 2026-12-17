@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "macros.html" import availability_form %}
+{% block title %}Judges for {{ round.name }} - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Judges for {{ round.name }}</h1>
+{% if judges %}
+<p>Tick the judges who can judge in {{ round.name }}.</p>
+{{ availability_form(
+    url_for("judge_availability_page", slug=tournament.slug, round_id=round.id),
+    round,
+    judges,
+    available_ids,
+    ticked,
+    "judges"
+) }}
+{% else %}
+<p>There are no judges yet. <a href="{{ url_for('judges_page', slug=tournament.slug) }}">Add the judges</a>.</p>
+{% endif %}
+{% endblock %}

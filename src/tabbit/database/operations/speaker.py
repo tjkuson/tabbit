@@ -5,6 +5,8 @@ from tabbit.database import models
 from tabbit.database.schemas.speaker import ListSpeakersQuery
 from tabbit.database.schemas.speaker import Speaker
 from tabbit.database.schemas.speaker import SpeakerCreate
+from tabbit.database.schemas.speaker import SpeakerPatch
+from tabbit.exceptions import TabbitTeamNotFoundError
 from tabbit.sentinel import Unset
 
 
@@ -20,10 +22,21 @@ async def create_speaker(
 
     Returns:
         The created speaker.
+
+    Raises:
+        TabbitTeamNotFoundError: If the team does not exist.
+        sqlalchemy.exc.IntegrityError: If the institution is not in the team's
+            tournament.
     """
+    team_model = await session.get(models.Team, speaker_create.team_id)
+    if team_model is None:
+        raise TabbitTeamNotFoundError
+
     speaker_model = models.Speaker(
+        tournament_id=team_model.tournament_id,
+        team_id=team_model.id,
+        institution_id=speaker_create.institution_id,
         name=speaker_create.name,
-        team_id=speaker_create.team_id,
     )
     session.add(speaker_model)
     await session.flush()
@@ -75,24 +88,31 @@ async def delete_speaker(
 async def patch_speaker(
     session: AsyncSession,
     speaker_id: int,
-    name: str | Unset = Unset,
+    speaker_patch: SpeakerPatch,
 ) -> Speaker | None:
     """Patch a speaker.
 
     Args:
         session: The database session to use for the operation.
         speaker_id: The ID of the speaker to patch.
-        name: The new name for the speaker, if provided.
+        speaker_patch: The partial speaker data to apply.
 
     Returns:
         The updated speaker, None if no speaker was found with the given ID.
+
+    Raises:
+        sqlalchemy.exc.IntegrityError: If the institution is not in the speaker's
+            tournament.
     """
     speaker_model = await session.get(models.Speaker, speaker_id)
     if speaker_model is None:
         return None
 
-    if name is not Unset:
-        speaker_model.name = name
+    if speaker_patch.institution_id is not Unset:
+        speaker_model.institution_id = speaker_patch.institution_id
+    if speaker_patch.name is not Unset:
+        speaker_model.name = speaker_patch.name
+
     await session.flush()
     return speaker_model.to_schema()
 
@@ -122,6 +142,10 @@ async def list_speakers(
         )
     if list_speakers_query.team_id is not None:
         query = query.filter(models.Speaker.team_id == list_speakers_query.team_id)
+    if list_speakers_query.tournament_id is not None:
+        query = query.filter(
+            models.Speaker.tournament_id == list_speakers_query.tournament_id,
+        )
 
     result = await session.execute(query)
     speakers = result.scalars().all()

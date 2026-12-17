@@ -1,9 +1,15 @@
+from sqlalchemy import func
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import selectinload
+from sqlalchemy.orm.interfaces import ORMOption
 
 from tabbit.database import models
 from tabbit.database.schemas.judge import Judge
 from tabbit.database.schemas.judge import JudgeCreate
+from tabbit.database.schemas.judge import JudgeDetails
+from tabbit.database.schemas.judge import JudgePatch
 from tabbit.database.schemas.judge import ListJudgesQuery
 from tabbit.sentinel import Unset
 
@@ -20,10 +26,17 @@ async def create_judge(
 
     Returns:
         The created judge.
+
+    Raises:
+        sqlalchemy.exc.IntegrityError: If the tournament does not exist, or the
+            institution is not in it.
     """
     judge_model = models.Judge(
-        name=judge_create.name,
         tournament_id=judge_create.tournament_id,
+        institution_id=judge_create.institution_id,
+        name=judge_create.name,
+        highest_role=judge_create.highest_role,
+        strength=judge_create.strength,
     )
     session.add(judge_model)
     await session.flush()
@@ -75,24 +88,35 @@ async def delete_judge(
 async def patch_judge(
     session: AsyncSession,
     judge_id: int,
-    name: str | Unset = Unset,
+    judge_patch: JudgePatch,
 ) -> Judge | None:
     """Patch a judge.
 
     Args:
         session: The database session to use for the operation.
         judge_id: The ID of the judge to patch.
-        name: The new name for the judge, if provided.
+        judge_patch: The partial judge data to apply.
 
     Returns:
         The updated judge, None if no judge was found with the given ID.
+
+    Raises:
+        sqlalchemy.exc.IntegrityError: If the institution is not in the judge's
+            tournament.
     """
     judge_model = await session.get(models.Judge, judge_id)
     if judge_model is None:
         return None
 
-    if name is not Unset:
-        judge_model.name = name
+    if judge_patch.institution_id is not Unset:
+        judge_model.institution_id = judge_patch.institution_id
+    if judge_patch.name is not Unset:
+        judge_model.name = judge_patch.name
+    if judge_patch.highest_role is not Unset:
+        judge_model.highest_role = judge_patch.highest_role
+    if judge_patch.strength is not Unset:
+        judge_model.strength = judge_patch.strength
+
     await session.flush()
     return judge_model.to_schema()
 
@@ -128,3 +152,59 @@ async def list_judges(
     result = await session.execute(query)
     judges = result.scalars().all()
     return [judge.to_schema() for judge in judges]
+
+
+async def list_judges_in_tournament(
+    session: AsyncSession,
+    tournament_id: int,
+) -> list[Judge]:
+    """List a tournament's judges, in order of name."""
+    judge_models = await session.scalars(
+        select(models.Judge)
+        .where(models.Judge.tournament_id == tournament_id)
+        .order_by(func.lower(models.Judge.name), models.Judge.id),
+    )
+    return [judge_model.to_schema() for judge_model in judge_models]
+
+
+async def get_judge_details(
+    session: AsyncSession,
+    judge_id: int,
+) -> JudgeDetails | None:
+    """Get a judge, their institution, and their recorded conflicts."""
+    judge_model = await session.get(
+        models.Judge,
+        judge_id,
+        options=_load_details(),
+    )
+    if judge_model is None:
+        return None
+
+    return judge_model.to_details()
+
+
+async def list_judge_details(
+    session: AsyncSession,
+    tournament_id: int,
+) -> list[JudgeDetails]:
+    """List a tournament's judges and their recorded conflicts, in order of name."""
+    judge_models = await session.scalars(
+        select(models.Judge)
+        .where(models.Judge.tournament_id == tournament_id)
+        .order_by(func.lower(models.Judge.name), models.Judge.id)
+        .options(*_load_details()),
+    )
+    return [judge_model.to_details() for judge_model in judge_models]
+
+
+def _load_details() -> list[ORMOption]:
+    institution_conflicts = selectinload(models.Judge.institution_conflicts)
+    speaker_conflicts = selectinload(models.Judge.speaker_conflicts)
+    speakers = speaker_conflicts.joinedload(models.SpeakerConflict.speaker)
+    return [
+        joinedload(models.Judge.institution),
+        institution_conflicts.joinedload(models.InstitutionConflict.institution),
+        institution_conflicts.joinedload(models.InstitutionConflict.kind),
+        speakers.joinedload(models.Speaker.team),
+        speaker_conflicts.joinedload(models.SpeakerConflict.kind),
+    ]

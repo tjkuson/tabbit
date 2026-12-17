@@ -7,12 +7,11 @@ from fastapi import HTTPException
 from fastapi import Query
 from fastapi import Request
 from fastapi import Response
-from pydantic import MISSING
 
 from tabbit.database.operations import speaker as crud
-from tabbit.database.schemas.speaker import ListSpeakersQuery as DBListSpeakersQuery
-from tabbit.database.schemas.speaker import SpeakerCreate as DBSpeakerCreate
+from tabbit.database.schemas import speaker as db_schemas
 from tabbit.database.session import SessionDep
+from tabbit.exceptions import TabbitTeamNotFoundError
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
@@ -21,7 +20,6 @@ from tabbit.http.api.schemas.speaker import ListSpeakersQuery
 from tabbit.http.api.schemas.speaker import Speaker
 from tabbit.http.api.schemas.speaker import SpeakerCreate
 from tabbit.http.api.schemas.speaker import SpeakerPatch
-from tabbit.sentinel import Unset
 
 speakers_router: Final = APIRouter(
     prefix="/speakers",
@@ -32,7 +30,9 @@ speakers_router: Final = APIRouter(
 @speakers_router.post(
     "",
     status_code=http.HTTPStatus.CREATED,
-    responses=conflict_response("The team does not exist"),
+    responses=conflict_response(
+        "The team does not exist, or the institution is not in the team's tournament"
+    ),
 )
 async def create_speaker(
     request: Request,
@@ -41,8 +41,14 @@ async def create_speaker(
     session: SessionDep,
 ) -> Speaker:
     """Create a speaker."""
-    speaker_create = DBSpeakerCreate(**speaker.model_dump())
-    db_speaker = await crud.create_speaker(session, speaker_create)
+    speaker_create = db_schemas.SpeakerCreate(**speaker.model_dump())
+    try:
+        db_speaker = await crud.create_speaker(session, speaker_create)
+    except TabbitTeamNotFoundError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "The team does not exist.",
+        ) from exc
     response.headers["Location"] = str(
         request.url_for("get_speaker", speaker_id=db_speaker.id)
     )
@@ -83,7 +89,8 @@ async def delete_speaker(
 
 @speakers_router.patch(
     "/{speaker_id}",
-    responses=not_found_response("speaker"),
+    responses=not_found_response("speaker")
+    | conflict_response("The institution is not in the speaker's tournament"),
 )
 async def patch_speaker(
     speaker_id: PositiveInt64,
@@ -91,8 +98,8 @@ async def patch_speaker(
     session: SessionDep,
 ) -> Speaker:
     """Patch an existing speaker."""
-    name = Unset if speaker_patch.name is MISSING else speaker_patch.name
-    db_speaker = await crud.patch_speaker(session, speaker_id, name=name)
+    db_patch = db_schemas.SpeakerPatch(**speaker_patch.model_dump())
+    db_speaker = await crud.patch_speaker(session, speaker_id, db_patch)
     if db_speaker is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Speaker not found.")
 
@@ -105,6 +112,6 @@ async def list_speakers(
     session: SessionDep,
 ) -> list[Speaker]:
     """List speakers with optional filtering and pagination."""
-    db_query = DBListSpeakersQuery(**query.model_dump())
+    db_query = db_schemas.ListSpeakersQuery(**query.model_dump())
     db_speakers = await crud.list_speakers(session, db_query)
     return [Speaker.model_validate(db_speaker) for db_speaker in db_speakers]

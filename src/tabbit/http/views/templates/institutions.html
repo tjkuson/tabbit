@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "macros.html" import count, delete_form %}
+{% block title %}Institutions - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Institutions</h1>
+<p>Choose what happens when a judge and a speaker are from the same institution on the <a href="{{ url_for('conflicts_page', slug=tournament.slug) }}">conflicts page</a>.</p>
+
+{% if refused is not none %}
+<p role="alert">There is already an institution called "{{ refused.name }}". Choose a different name.</p>
+{% endif %}
+
+<h2>Add institutions</h2>
+<form method="post" action="{{ url_for('add_institutions', slug=tournament.slug) }}">
+    <p>
+        <label for="names">Institution names, one on each line</label>
+        <textarea id="names" name="names" rows="10" autocomplete="off" required></textarea>
+    </p>
+    <button>Add institutions</button>
+</form>
+
+<h2>{{ count(institutions | length, "institution") }}</h2>
+<ul>
+    {% for institution in institutions %}
+    <li>
+        <form method="post" action="{{ url_for('rename_institution', slug=tournament.slug, institution_id=institution.id) }}">
+            <label for="institution-{{ institution.id }}">Institution name</label>
+            <input id="institution-{{ institution.id }}" name="name" value="{{ institution.name }}" autocomplete="off" required>
+            <button>Rename institution</button>
+        </form>
+        {% if institution.id not in used_ids %}
+        {{ delete_form(
+            url_for("remove_institution", slug=tournament.slug, institution_id=institution.id),
+            "Delete " ~ institution.name,
+            "You can add the institution again later."
+        ) }}
+        {% endif %}
+    </li>
+    {% endfor %}
+</ul>
+{% endblock %}

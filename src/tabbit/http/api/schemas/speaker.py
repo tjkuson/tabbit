@@ -22,6 +22,13 @@ class SpeakerBase(BaseModel):
         description="The team ID.",
         examples=[42],
     )
+    institution_id: StrictPositiveInt64 | None = Field(
+        description=(
+            "The ID of the institution that the speaker is from, or null if they are "
+            "not from one."
+        ),
+        examples=[42],
+    )
 
 
 @final
@@ -48,6 +55,13 @@ class SpeakerPatch(BaseModel):
         description="The updated full name of the speaker; not updated if unset.",
         examples=["Jane Doe"],
     )
+    institution_id: StrictPositiveInt64 | MISSING | None = Field(
+        default=MISSING,
+        description=(
+            "The ID of the institution that the speaker is from; not updated if unset."
+        ),
+        examples=[42],
+    )
 
 
 @final
@@ -59,4 +73,8 @@ class ListSpeakersQuery(Page):
     team_id: PositiveInt64 | None = Field(
         default=None,
         description="Optional team ID filter to search for a speaker.",
+    )
+    tournament_id: PositiveInt64 | None = Field(
+        default=None,
+        description="Optional tournament ID filter to search for a speaker.",
     )

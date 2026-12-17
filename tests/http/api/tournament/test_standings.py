@@ -21,7 +21,7 @@ def _create_teams(client: TestClient) -> None:
         )
         client.post(
             "/api/v1/speakers",
-            json={"name": "Emmeline", "team_id": team_id},
+            json={"name": "Emmeline", "team_id": team_id, "institution_id": None},
         )
     client.post("/api/v1/rooms", json={"name": "Simon 3.40", "tournament_id": 1})
 

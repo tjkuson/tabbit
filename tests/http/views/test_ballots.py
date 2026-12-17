@@ -18,7 +18,9 @@ def _draw_debates(client: TestClient, *extra_teams: str) -> None:
             data={
                 "name": team,
                 "first_speaker": "Alan Turing",
+                "first_institution_id": "none",
                 "second_speaker": "Emmeline Pankhurst",
+                "second_institution_id": "none",
             },
         )
     client.post("/tournaments/iv/rooms", data={"names": "Simon 3.40\nSimon 3.41"})

@@ -27,7 +27,9 @@ def test_next_step_follows_the_tournament() -> None:
                 data={
                     "name": team,
                     "first_speaker": "Alan Turing",
+                    "first_institution_id": "none",
                     "second_speaker": "Emmeline Pankhurst",
+                    "second_institution_id": "none",
                 },
             )
         with_teams = client.get("/tournaments/iv")

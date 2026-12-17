@@ -20,6 +20,7 @@ from tabbit.database.operations import speaker as speaker_crud
 from tabbit.database.operations import team as crud
 from tabbit.database.schemas.speaker import Speaker
 from tabbit.database.schemas.speaker import SpeakerCreate
+from tabbit.database.schemas.speaker import SpeakerPatch
 from tabbit.database.schemas.team import TeamCreate
 from tabbit.database.schemas.team import TeamDetails
 from tabbit.database.schemas.team import TeamPatch
@@ -30,7 +31,9 @@ from tabbit.debating.british_parliamentary import UndecidedDebate
 from tabbit.exceptions import TabbitTeamNameTakenError
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import PositiveInt64
+from tabbit.http.views.dependencies import InstitutionsDep
 from tabbit.http.views.dependencies import TournamentDep
+from tabbit.http.views.forms import InstitutionChoice
 from tabbit.http.views.templating import templates
 
 teams_router: Final = APIRouter(prefix="/tournaments/{slug}/teams")
@@ -68,20 +71,31 @@ class TeamForm(BaseModel):
 
     name: NonBlankStr
     first_speaker: NonBlankStr
+    first_institution_id: InstitutionChoice
     second_speaker: NonBlankStr
+    second_institution_id: InstitutionChoice
 
 
 @final
-class NameForm(BaseModel):
+class TeamNameForm(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: NonBlankStr
+
+
+@final
+class SpeakerForm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: NonBlankStr
+    institution_id: InstitutionChoice
 
 
 @teams_router.get("")
 async def teams_page(
     request: Request,
     tournament: TournamentDep,
+    institutions: InstitutionsDep,
     session: SessionDep,
 ) -> Response:
     """Show every team in a tournament, and a form to add one."""
@@ -89,7 +103,12 @@ async def teams_page(
     return templates.TemplateResponse(
         request=request,
         name="teams.html",
-        context={"tournament": tournament, "teams": teams, "refused": None},
+        context={
+            "tournament": tournament,
+            "teams": teams,
+            "institutions": institutions,
+            "refused": None,
+        },
     )
 
 
@@ -97,26 +116,39 @@ async def teams_page(
 async def add_team(
     request: Request,
     tournament: TournamentDep,
+    institutions: InstitutionsDep,
     form: Annotated[TeamForm, Form()],
     session: SessionDep,
 ) -> Response:
     """Add a team with two speakers, unless its name is taken."""
-    team = TeamCreate(
-        tournament_id=tournament.id,
-        name=form.name,
-        speaker_names=[form.first_speaker, form.second_speaker],
-    )
     try:
-        await crud.create_team(session, team)
+        team = await crud.create_team(
+            session,
+            TeamCreate(tournament_id=tournament.id, name=form.name),
+        )
     except TabbitTeamNameTakenError:
         teams = await crud.list_team_details(session, tournament.id)
         return templates.TemplateResponse(
             request=request,
             name="teams.html",
-            context={"tournament": tournament, "teams": teams, "refused": form},
+            context={
+                "tournament": tournament,
+                "teams": teams,
+                "institutions": institutions,
+                "refused": form,
+            },
             status_code=http.HTTPStatus.CONFLICT,
         )
 
+    speakers = [
+        (form.first_speaker, form.first_institution_id),
+        (form.second_speaker, form.second_institution_id),
+    ]
+    for name, institution_id in speakers:
+        await speaker_crud.create_speaker(
+            session,
+            SpeakerCreate(team_id=team.id, institution_id=institution_id, name=name),
+        )
     return RedirectResponse(
         request.url_for("teams_page", slug=tournament.slug),
         status_code=http.HTTPStatus.SEE_OTHER,
@@ -128,14 +160,15 @@ async def team_page(
     request: Request,
     tournament: TournamentDep,
     team: TeamDep,
+    institutions: InstitutionsDep,
     session: SessionDep,
 ) -> Response:
-    """Show a team's speakers and debates, with forms to change its names."""
+    """Show a team's speakers and debates, with forms to change them."""
     context = await _team_context(session, tournament, team)
     return templates.TemplateResponse(
         request=request,
         name="team.html",
-        context={**context, "refused": None},
+        context={**context, "institutions": institutions, "refused": None},
     )
 
 
@@ -144,7 +177,8 @@ async def rename_team(
     request: Request,
     tournament: TournamentDep,
     team: TeamDep,
-    form: Annotated[NameForm, Form()],
+    institutions: InstitutionsDep,
+    form: Annotated[TeamNameForm, Form()],
     session: SessionDep,
 ) -> Response:
     """Rename a team, unless the new name is taken."""
@@ -155,7 +189,7 @@ async def rename_team(
         return templates.TemplateResponse(
             request=request,
             name="team.html",
-            context={**context, "refused": form},
+            context={**context, "institutions": institutions, "refused": form},
             status_code=http.HTTPStatus.CONFLICT,
         )
 
@@ -185,13 +219,17 @@ async def add_speaker(
     request: Request,
     tournament: TournamentDep,
     team: TeamDep,
-    form: Annotated[NameForm, Form()],
+    form: Annotated[SpeakerForm, Form()],
     session: SessionDep,
 ) -> Response:
     """Add a speaker to a team."""
     await speaker_crud.create_speaker(
         session,
-        SpeakerCreate(team_id=team.id, name=form.name),
+        SpeakerCreate(
+            team_id=team.id,
+            institution_id=form.institution_id,
+            name=form.name,
+        ),
     )
     return RedirectResponse(
         request.url_for("team_page", slug=tournament.slug, team_id=team.id),
@@ -200,15 +238,19 @@ async def add_speaker(
 
 
 @teams_router.post("/{team_id:int}/speakers/{speaker_id:int}")
-async def rename_speaker(
+async def change_speaker(
     request: Request,
     tournament: TournamentDep,
     speaker: SpeakerDep,
-    form: Annotated[NameForm, Form()],
+    form: Annotated[SpeakerForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Rename a speaker."""
-    await speaker_crud.patch_speaker(session, speaker.id, name=form.name)
+    """Change a speaker's name and institution."""
+    await speaker_crud.patch_speaker(
+        session,
+        speaker.id,
+        SpeakerPatch(institution_id=form.institution_id, name=form.name),
+    )
     return RedirectResponse(
         request.url_for("team_page", slug=tournament.slug, team_id=speaker.team_id),
         status_code=http.HTTPStatus.SEE_OTHER,

@@ -14,7 +14,7 @@ async def create_tournament(
     session: AsyncSession,
     tournament_create: TournamentCreate,
 ) -> Tournament:
-    """Create a tournament in the database.
+    """Create a tournament.
 
     Args:
         session: The database session to use for the operation.
@@ -33,6 +33,7 @@ async def create_tournament(
         name=tournament_create.name,
         abbreviation=tournament_create.abbreviation,
         slug=tournament_create.slug,
+        same_institution_rule=tournament_create.same_institution_rule,
     )
     session.add(tournament_model)
     await session.flush()
@@ -114,6 +115,8 @@ async def patch_tournament(
         tournament_model.name = tournament_patch.name
     if tournament_patch.abbreviation is not Unset:
         tournament_model.abbreviation = tournament_patch.abbreviation
+    if tournament_patch.same_institution_rule is not Unset:
+        tournament_model.same_institution_rule = tournament_patch.same_institution_rule
 
     await session.flush()
     return tournament_model.to_schema()

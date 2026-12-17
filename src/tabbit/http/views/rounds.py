@@ -19,6 +19,7 @@ from pydantic import Json
 
 from tabbit.database.operations import debate as debate_crud
 from tabbit.database.operations import draw
+from tabbit.database.operations import judge_availability
 from tabbit.database.operations import motion as motion_crud
 from tabbit.database.operations import room_allocation
 from tabbit.database.operations import round as crud
@@ -126,6 +127,7 @@ async def round_page(
     team_count = await team_crud.count_teams(session, tournament.id)
     motion_count = await motion_crud.count_motions(session, round_.id)
     rooms = await room_allocation.list_room_availability(session, round_.id)
+    judges = await judge_availability.list_judge_availability(session, round_.id)
     debates = await debate_crud.list_debate_details_in_round(session, round_.id)
     missing = []
     entered = []
@@ -149,6 +151,7 @@ async def round_page(
             "turnout": Turnout(team_count),
             "motion_count": motion_count,
             "available_room_count": sum(room.is_available for room in rooms),
+            "available_judge_count": sum(judge.is_available for judge in judges),
             "positions": list(DebatePosition),
             "missing": missing,
             "entered": entered,

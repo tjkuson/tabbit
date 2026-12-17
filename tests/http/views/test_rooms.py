@@ -1,5 +1,6 @@
 import http
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tabbit.testing import http_client
@@ -17,7 +18,9 @@ def _draw_round(client: TestClient, rooms: str, *extra_teams: str) -> None:
             data={
                 "name": team,
                 "first_speaker": "Alan Turing",
+                "first_institution_id": "none",
                 "second_speaker": "Emmeline Pankhurst",
+                "second_institution_id": "none",
             },
         )
     client.post("/tournaments/iv/rooms", data={"names": rooms})
@@ -222,20 +225,30 @@ def test_debate_cannot_move_to_a_room_that_is_gone() -> None:
     assert "Nothing was changed" in response.text
 
 
-def test_finished_round_keeps_its_rooms() -> None:
-    """The rooms of a finished round are not offered for change, and are refused."""
+@pytest.mark.parametrize("noun", ["rooms", "judges"])
+def test_finished_round_keeps_its_rooms_and_judges(noun: str) -> None:
+    """Those of a finished round are not offered for change, and are refused."""
     with http_client() as client:
         _draw_round(client, "Simon 3.40\nSimon 3.41")
+        client.post(
+            "/tournaments/iv/judges",
+            data={
+                "name": "Marie Stopes",
+                "institution_id": "none",
+                "highest_role": "chair",
+                "strength": 8,
+            },
+        )
         before = client.get("/tournaments/iv/rounds/1")
         _save_ballot(client)
         after = client.get("/tournaments/iv/rounds/1")
         refused = client.post(
-            "/tournaments/iv/rounds/1/rooms",
-            data={"available_before": [1, 2], "available": [1], "rounds": "this"},
+            f"/tournaments/iv/rounds/1/{noun}",
+            data={"available_before": [1], "rounds": "this_and_later"},
         )
 
-    assert "Change the rooms for Round 1" in before.text
-    assert "Change the rooms for Round 1" not in after.text
+    assert f"Change the {noun} for Round 1" in before.text
+    assert f"Change the {noun} for Round 1" not in after.text
     assert refused.status_code == http.HTTPStatus.CONFLICT
 
 

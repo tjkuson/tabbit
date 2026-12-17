@@ -12,6 +12,7 @@ from tabbit.database.models import Tournament
 from tabbit.database.session import create_schema
 from tabbit.database.session import get_session
 from tabbit.database.session import open_engine
+from tabbit.debating.judges import SameInstitutionRule
 
 
 async def _add_next_tournament(engine: AsyncEngine) -> None:
@@ -19,7 +20,12 @@ async def _add_next_tournament(engine: AsyncEngine) -> None:
     request = Request({"type": "http", "method": http.HTTPMethod.POST})
     async with get_session(request, engine) as session:
         count = await session.scalar(select(func.count(Tournament.id)))
-        session.add(Tournament(name="Manchester IV", slug=f"iv{count}"))
+        tournament = Tournament(
+            name="Manchester IV",
+            slug=f"iv{count}",
+            same_institution_rule=SameInstitutionRule.NEVER,
+        )
+        session.add(tournament)
 
 
 @pytest.mark.asyncio

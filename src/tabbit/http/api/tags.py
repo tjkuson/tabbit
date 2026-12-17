@@ -11,6 +11,7 @@ from fastapi import Response
 from tabbit.database.operations import tag as crud
 from tabbit.database.schemas import tag as db_schemas
 from tabbit.database.session import SessionDep
+from tabbit.exceptions import TabbitJudgesNotFoundError
 from tabbit.exceptions import TabbitSpeakersNotFoundError
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.responses import conflict_response
@@ -186,7 +187,13 @@ async def add_judges_to_tag(
     session: SessionDep,
 ) -> None:
     """Add judges to a tag."""
-    result = await crud.add_judges_to_tag(session, tag_id, add_judges.judge_ids)
+    try:
+        result = await crud.add_judges_to_tag(session, tag_id, add_judges.judge_ids)
+    except TabbitJudgesNotFoundError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            f"Judges not found in the tag's tournament: {sorted(exc.judge_ids)}.",
+        ) from exc
     if result is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tag not found.")
 

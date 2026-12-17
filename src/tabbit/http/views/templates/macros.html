@@ -17,3 +17,80 @@
     </form>
 </details>
 {% endmacro %}
+
+{% macro institution_field(id, name, label, institutions, selected_id) %}
+<label for="{{ id }}">{{ label }}</label>
+<select id="{{ id }}" name="{{ name }}" required>
+    <option value="">Choose an institution</option>
+    <option value="none"{% if selected_id is none %} selected{% endif %}>No institution</option>
+    {% for institution in institutions %}
+    <option value="{{ institution.id }}"{% if institution.id == selected_id %} selected{% endif %}>{{ institution.name }}</option>
+    {% endfor %}
+</select>
+{% endmacro %}
+
+{% macro kind_field(id, kinds) %}
+<label for="{{ id }}">Kind of conflict</label>
+<select id="{{ id }}" name="kind_id" required>
+    <option value="">Choose a kind</option>
+    {% for kind in kinds %}
+    <option value="{{ kind.id }}">{{ kind.name }} ({{ kind.level }})</option>
+    {% endfor %}
+</select>
+{% endmacro %}
+
+{% macro level_field(id, levels, selected) %}
+<label for="{{ id }}">Level</label>
+<select id="{{ id }}" name="level" required>
+    <option value="">Choose a level</option>
+    {% for level in levels %}
+    <option value="{{ level }}"{% if level == selected %} selected{% endif %}>{{ level | capitalize }}</option>
+    {% endfor %}
+</select>
+{% endmacro %}
+
+{% macro judge_fields(institutions, roles, allowed_strengths, judge, institution_id) %}
+<p>
+    <label for="name">Judge name</label>
+    <input id="name" name="name" value="{{ judge.name if judge is not none else '' }}" autocomplete="off" required>
+</p>
+<p>{{ institution_field("institution", "institution_id", "Institution", institutions, institution_id) }}</p>
+<p>
+    <label for="highest-role">Highest role</label>
+    <select id="highest-role" name="highest_role" required>
+        <option value="">Choose a role</option>
+        {% for role in roles %}
+        <option value="{{ role }}"{% if judge is not none and role == judge.highest_role %} selected{% endif %}>{{ role | capitalize }}</option>
+        {% endfor %}
+    </select>
+</p>
+<p>
+    <label for="strength">Strength, from {{ allowed_strengths | min }} to {{ allowed_strengths | max }} (strongest)</label>
+    <input id="strength" name="strength" type="number" min="{{ allowed_strengths | min }}" max="{{ allowed_strengths | max }}" value="{{ judge.strength if judge is not none else '' }}" required>
+</p>
+{% endmacro %}
+
+{% macro availability_form(page, round, choices, available_ids, ticked, noun) %}
+<ul>
+    <li><a href="{{ page.include_query_params(tick='all') }}">Tick all</a></li>
+    <li><a href="{{ page.include_query_params(tick='none') }}">Tick none</a></li>
+</ul>
+<form method="post" action="{{ page }}">
+    <ul>
+        {% for choice in choices %}
+        <li>
+            {% if choice.id in available_ids %}
+            <input type="hidden" name="available_before" value="{{ choice.id }}">
+            {% endif %}
+            <label>
+                <input type="checkbox" name="available" value="{{ choice.id }}"{% if choice.id in ticked %} checked{% endif %}>
+                {{ choice.label }}
+            </label>
+        </li>
+        {% endfor %}
+    </ul>
+    <p>Saving changes only the {{ noun }} whose ticks you change here, in this round or in every later one too.</p>
+    <button name="rounds" value="this_and_later">Save for {{ round.name }} and later rounds</button>
+    <button name="rounds" value="this">Save for {{ round.name }} only</button>
+</form>
+{% endmacro %}

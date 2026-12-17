@@ -24,7 +24,7 @@ def _prepare_speeches(
         for name in ("Alan", "Emmeline"):
             client.post(
                 "/api/v1/speakers",
-                json={"name": name, "team_id": team_id},
+                json={"name": name, "team_id": team_id, "institution_id": None},
             )
     client.post("/api/v1/rooms", json={"name": "Simon 3.40", "tournament_id": 1})
     client.post(
@@ -62,7 +62,8 @@ def test_ballot_is_saved() -> None:
         speeches = _prepare_speeches(client)
         speeches["opening_government"].reverse()
         response = client.put(
-            "/api/v1/debates/1/ballot", json={"revision": 0, "speeches": speeches}
+            "/api/v1/debates/1/ballot",
+            json={"revision": 0, "speeches": speeches},
         )
         saved = client.get("/api/v1/debates/1/ballot").json()
 
@@ -129,7 +130,8 @@ def test_speaker_can_give_both_speeches() -> None:
         first, second = speeches["opening_government"]
         second["speaker_id"] = first["speaker_id"]
         response = client.put(
-            "/api/v1/debates/1/ballot", json={"revision": 0, "speeches": speeches}
+            "/api/v1/debates/1/ballot",
+            json={"revision": 0, "speeches": speeches},
         )
         saved = client.get("/api/v1/debates/1/ballot").json()
 
@@ -143,7 +145,8 @@ def test_invalid_speech_is_rejected() -> None:
         speeches = _prepare_speeches(client)
         speeches["closing_government"][1]["points"] = 101
         response = client.put(
-            "/api/v1/debates/1/ballot", json={"revision": 0, "speeches": speeches}
+            "/api/v1/debates/1/ballot",
+            json={"revision": 0, "speeches": speeches},
         )
         missing = client.get("/api/v1/debates/1/ballot")
 
@@ -160,7 +163,8 @@ def test_tied_ballot_is_rejected() -> None:
         speeches = _prepare_speeches(client)
         speeches["opening_government"][0]["points"] = 78
         response = client.put(
-            "/api/v1/debates/1/ballot", json={"revision": 0, "speeches": speeches}
+            "/api/v1/debates/1/ballot",
+            json={"revision": 0, "speeches": speeches},
         )
 
     [error] = response.json()["detail"]
@@ -173,7 +177,8 @@ def test_missing_debate_cannot_have_a_ballot() -> None:
     with http_client() as client:
         speeches = _prepare_speeches(client)
         response = client.put(
-            "/api/v1/debates/2/ballot", json={"revision": 0, "speeches": speeches}
+            "/api/v1/debates/2/ballot",
+            json={"revision": 0, "speeches": speeches},
         )
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
@@ -195,7 +200,8 @@ def test_speaker_on_a_ballot_cannot_be_deleted() -> None:
     with http_client() as client:
         speeches = _prepare_speeches(client)
         client.put(
-            "/api/v1/debates/1/ballot", json={"revision": 0, "speeches": speeches}
+            "/api/v1/debates/1/ballot",
+            json={"revision": 0, "speeches": speeches},
         )
         response = client.delete("/api/v1/speakers/1")
         saved = client.get("/api/v1/debates/1/ballot").json()
@@ -209,7 +215,8 @@ def test_draw_with_a_ballot_cannot_be_deleted() -> None:
     with http_client() as client:
         speeches = _prepare_speeches(client)
         client.put(
-            "/api/v1/debates/1/ballot", json={"revision": 0, "speeches": speeches}
+            "/api/v1/debates/1/ballot",
+            json={"revision": 0, "speeches": speeches},
         )
         response = client.delete("/api/v1/rounds/1/draw")
         saved = client.get("/api/v1/debates/1/ballot").json()
@@ -224,7 +231,8 @@ def test_tournament_with_a_ballot_can_be_deleted() -> None:
     with http_client() as client:
         speeches = _prepare_speeches(client)
         saved = client.put(
-            "/api/v1/debates/1/ballot", json={"revision": 0, "speeches": speeches}
+            "/api/v1/debates/1/ballot",
+            json={"revision": 0, "speeches": speeches},
         )
         response = client.delete("/api/v1/tournaments/1")
         missing = client.get("/api/v1/debates/1/ballot")

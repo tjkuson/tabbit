@@ -12,12 +12,14 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from pydantic import ConfigDict
 
+from tabbit.database.operations import judge as judge_crud
 from tabbit.database.operations import room as room_crud
 from tabbit.database.operations import team as team_crud
 from tabbit.database.operations import tournament as crud
 from tabbit.database.schemas.round import RoundDetails
 from tabbit.database.schemas.tournament import TournamentCreate
 from tabbit.database.session import SessionDep
+from tabbit.debating.judges import SameInstitutionRule
 from tabbit.exceptions import TabbitSlugTakenError
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.tournament import Slug
@@ -55,7 +57,12 @@ async def add_tournament(
     session: SessionDep,
 ) -> Response:
     """Add a tournament, unless its slug is taken."""
-    tournament = TournamentCreate(name=form.name, abbreviation=None, slug=form.slug)
+    tournament = TournamentCreate(
+        name=form.name,
+        abbreviation=None,
+        slug=form.slug,
+        same_institution_rule=SameInstitutionRule.NEVER,
+    )
     try:
         await crud.create_tournament(session, tournament)
     except TabbitSlugTakenError:
@@ -83,6 +90,7 @@ async def tournament_page(
 ) -> Response:
     """Show how far a tournament has got, and what to do next."""
     team_count = await team_crud.count_teams(session, tournament.id)
+    judges = await judge_crud.list_judges_in_tournament(session, tournament.id)
     rooms = await room_crud.list_rooms_in_tournament(session, tournament.id)
     return templates.TemplateResponse(
         request=request,
@@ -90,6 +98,7 @@ async def tournament_page(
         context={
             "tournament": tournament,
             "team_count": team_count,
+            "judge_count": len(judges),
             "room_count": len(rooms),
             "rounds": rounds,
             "current": current,

@@ -19,7 +19,10 @@ def _draw_two_debates(client: TestClient) -> None:
             "/api/v1/teams",
             json={"name": f"Team {team_id}", "tournament_id": 1},
         )
-        client.post("/api/v1/speakers", json={"name": "Emmeline", "team_id": team_id})
+        client.post(
+            "/api/v1/speakers",
+            json={"name": "Emmeline", "team_id": team_id, "institution_id": None},
+        )
     for room in ("Room 1", "Room 2", "Room 3"):
         client.post("/api/v1/rooms", json={"name": room, "tournament_id": 1})
     client.post(

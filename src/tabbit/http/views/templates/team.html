@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import delete_form, position_name, rank %}
+{% from "macros.html" import delete_form, institution_field, position_name, rank %}
 {% block title %}{{ team.name }} - {{ tournament.name }}{% endblock %}
 {% block content %}
 <h1>{{ team.name }}</h1>
@@ -17,10 +17,11 @@
 <ul>
     {% for speaker in team.speakers %}
     <li>
-        <form method="post" action="{{ url_for('rename_speaker', slug=tournament.slug, team_id=team.id, speaker_id=speaker.id) }}">
+        <form method="post" action="{{ url_for('change_speaker', slug=tournament.slug, team_id=team.id, speaker_id=speaker.id) }}">
             <label for="speaker-{{ speaker.id }}">Speaker name</label>
             <input id="speaker-{{ speaker.id }}" name="name" value="{{ speaker.name }}" autocomplete="off" required>
-            <button>Rename speaker</button>
+            {{ institution_field("institution-" ~ speaker.id, "institution_id", "Institution", institutions, speaker.institution_id) }}
+            <button>Save speaker</button>
         </form>
         {% if speaker.id not in spoken_ids %}
         {{ delete_form(
@@ -35,6 +36,7 @@
 <form method="post" action="{{ url_for('add_speaker', slug=tournament.slug, team_id=team.id) }}">
     <label for="new-speaker">New speaker</label>
     <input id="new-speaker" name="name" autocomplete="off" required>
+    {{ institution_field("new-institution", "institution_id", "Institution", institutions, "") }}
     <button>Add speaker</button>
 </form>
 

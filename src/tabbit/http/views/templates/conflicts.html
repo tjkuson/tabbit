@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "macros.html" import delete_form, level_field %}
+{% block title %}Conflicts - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Conflicts</h1>
+<p>A conflict is a reason why a judge should not judge a speaker. "Never" means that they must not, and "avoid" means that they still can when nobody better is free.</p>
+
+<h2>Same institution</h2>
+<p>Choose what happens when a judge and a speaker are from the same institution. Choose "ignore" if it does not matter, such as when everyone is from one institution.</p>
+<form method="post" action="{{ url_for('change_same_institution_rule', slug=tournament.slug) }}">
+    <label for="rule">Same institution</label>
+    <select id="rule" name="rule">
+        {% for rule in rules %}
+        <option value="{{ rule }}"{% if rule == tournament.same_institution_rule %} selected{% endif %}>{{ rule | capitalize }}</option>
+        {% endfor %}
+    </select>
+    <button>Save</button>
+</form>
+
+<h2>Other kinds of conflict</h2>
+<p>Add the other reasons that matter, such as "Coach", then record them for each judge on their own page.</p>
+{% if refused is not none %}
+<p role="alert">There is already a kind of conflict called "{{ refused.name }}". Choose a different name.</p>
+{% endif %}
+<ul>
+    {% for kind in kinds %}
+    <li>
+        <form method="post" action="{{ url_for('change_conflict_kind', slug=tournament.slug, kind_id=kind.id) }}">
+            <label for="name-{{ kind.id }}">Name</label>
+            <input id="name-{{ kind.id }}" name="name" value="{{ kind.name }}" autocomplete="off" required>
+            {{ level_field("level-" ~ kind.id, levels, kind.level) }}
+            <button>Save kind of conflict</button>
+        </form>
+        {% if kind.id not in used_ids %}
+        {{ delete_form(
+            url_for("remove_conflict_kind", slug=tournament.slug, kind_id=kind.id),
+            "Delete " ~ kind.name,
+            "You can add it again later."
+        ) }}
+        {% endif %}
+    </li>
+    {% endfor %}
+</ul>
+<form method="post" action="{{ url_for('add_conflict_kind', slug=tournament.slug) }}">
+    <label for="new-name">New kind of conflict</label>
+    <input id="new-name" name="name" autocomplete="off" required>
+    {{ level_field("new-level", levels, none) }}
+    <button>Add kind of conflict</button>
+</form>
+{% endblock %}

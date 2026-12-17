@@ -20,7 +20,10 @@ def _create_rounds(client: TestClient, *, teams: int, rooms: int) -> None:
             "/api/v1/teams",
             json={"name": f"Team {team_id}", "tournament_id": 1},
         )
-        client.post("/api/v1/speakers", json={"name": "Emmeline", "team_id": team_id})
+        client.post(
+            "/api/v1/speakers",
+            json={"name": "Emmeline", "team_id": team_id, "institution_id": None},
+        )
     for room_id in range(1, rooms + 1):
         client.post(
             "/api/v1/rooms",
@@ -225,15 +228,29 @@ def test_room_is_kept_if_its_debate_has_nowhere_to_go() -> None:
     assert rooms == [{"room_id": 1, "is_available": True}]
 
 
-def test_finished_round_keeps_its_rooms() -> None:
-    """The rooms of a finished round cannot be changed."""
+@pytest.mark.parametrize("noun", ["rooms", "judges"])
+def test_finished_round_keeps_its_rooms_and_judges(noun: str) -> None:
+    """Who and where the debates were is a matter of record."""
     with http_client() as client:
         _create_rounds(client, teams=4, rooms=2)
+        client.post(
+            "/api/v1/judges",
+            json={
+                "name": "Marie Stopes",
+                "tournament_id": 1,
+                "institution_id": None,
+                "highest_role": "chair",
+                "strength": 8,
+            },
+        )
+        path = f"/api/v1/rounds/1/{noun}/1"
         client.post("/api/v1/rounds/1/draw")
+        before = client.put(path, json={"is_available": True})
         _save_ballot(client, 1)
-        response = client.put("/api/v1/rounds/1/rooms/1", json={"is_available": False})
+        after = client.put(path, json={"is_available": False})
 
-    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert before.status_code == http.HTTPStatus.NO_CONTENT
+    assert after.status_code == http.HTTPStatus.CONFLICT
 
 
 def test_round_only_has_rooms_from_its_own_tournament() -> None:

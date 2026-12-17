@@ -14,7 +14,9 @@ def _add_teams(client: TestClient, *teams: str) -> None:
             data={
                 "name": team,
                 "first_speaker": "Alan Turing",
+                "first_institution_id": "none",
                 "second_speaker": "Emmeline Pankhurst",
+                "second_institution_id": "none",
             },
         )
 
@@ -28,13 +30,64 @@ def test_refused_team_stays_in_the_form() -> None:
             data={
                 "name": "Manchester A",
                 "first_speaker": "Ada Lovelace",
+                "first_institution_id": "none",
                 "second_speaker": "Marie Stopes",
+                "second_institution_id": "none",
             },
         )
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert 'There is already a team called "Manchester A"' in response.text
     assert 'name="first_speaker" value="Ada Lovelace"' in response.text
+
+
+def test_speakers_can_be_from_different_institutions() -> None:
+    """Each speaker's own institution is saved, and it can be corrected later."""
+    with http_client() as client:
+        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/tournaments/iv/institutions", data={"names": "Oxford\nZagreb"})
+        client.post(
+            "/tournaments/iv/teams",
+            data={
+                "name": "Composite A",
+                "first_speaker": "Ada Lovelace",
+                "first_institution_id": 1,
+                "second_speaker": "Nikola Tesla",
+                "second_institution_id": 2,
+            },
+        )
+        before = client.get("/api/v1/speakers").json()
+        client.post(
+            "/tournaments/iv/teams/1/speakers/2",
+            data={"name": "Nikola Tesla", "institution_id": "none"},
+        )
+        after = client.get("/api/v1/speakers").json()
+
+    assert [speaker["institution_id"] for speaker in before] == [1, 2]
+    assert [speaker["institution_id"] for speaker in after] == [1, None]
+
+
+def test_institution_has_to_be_chosen() -> None:
+    """Forgetting it is refused, because that would hide the speakers' conflicts."""
+    with http_client() as client:
+        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        team = {
+            "name": "Manchester A",
+            "first_speaker": "Alan Turing",
+            "first_institution_id": "none",
+            "second_speaker": "Emmeline Pankhurst",
+        }
+        forgotten = client.post(
+            "/tournaments/iv/teams",
+            data=team | {"second_institution_id": ""},
+        )
+        chosen = client.post(
+            "/tournaments/iv/teams",
+            data=team | {"second_institution_id": "none"},
+        )
+
+    assert forgotten.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
+    assert "Manchester A" in chosen.text
 
 
 def test_team_is_renamed() -> None:
@@ -63,8 +116,14 @@ def test_speakers_can_be_replaced() -> None:
     """A team's speakers can be added, renamed, and deleted."""
     with http_client() as client:
         _add_teams(client, "Manchester A")
-        client.post("/tournaments/iv/teams/1/speakers", data={"name": "Ada Lovelace"})
-        client.post("/tournaments/iv/teams/1/speakers/2", data={"name": "Marie Stopes"})
+        client.post(
+            "/tournaments/iv/teams/1/speakers",
+            data={"name": "Ada Lovelace", "institution_id": "none"},
+        )
+        client.post(
+            "/tournaments/iv/teams/1/speakers/2",
+            data={"name": "Marie Stopes", "institution_id": "none"},
+        )
         client.post("/tournaments/iv/teams/1/speakers/1/delete")
         response = client.get("/tournaments/iv/teams")
 

@@ -19,7 +19,7 @@ async def create_team(
     session: AsyncSession,
     team_create: TeamCreate,
 ) -> Team:
-    """Create a team and its speakers in the database.
+    """Create a team in the database.
 
     Args:
         session: The database session to use for the operation.
@@ -39,7 +39,6 @@ async def create_team(
         name=team_create.name,
         abbreviation=team_create.abbreviation,
         tournament_id=team_create.tournament_id,
-        speakers=[models.Speaker(name=name) for name in team_create.speaker_names],
     )
     session.add(team_model)
     await session.flush()
@@ -185,7 +184,7 @@ async def list_team_details(
     team_models = await session.scalars(
         select(models.Team)
         .where(models.Team.tournament_id == tournament_id)
-        .order_by(models.Team.name.collate("NOCASE"))
+        .order_by(func.lower(models.Team.name))
         .options(selectinload(models.Team.speakers)),
     )
     return [team_model.to_details() for team_model in team_models]
