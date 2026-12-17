@@ -11,7 +11,7 @@ from tabbit.sentinel import Unset
 async def create_judge(
     session: AsyncSession,
     judge_create: JudgeCreate,
-) -> int:
+) -> Judge:
     """Create a judge in the database.
 
     Args:
@@ -19,7 +19,7 @@ async def create_judge(
         judge_create: The judge creation data.
 
     Returns:
-        The ID of the created judge.
+        The created judge.
     """
     judge_model = models.Judge(
         name=judge_create.name,
@@ -27,7 +27,7 @@ async def create_judge(
     )
     session.add(judge_model)
     await session.flush()
-    return judge_model.id
+    return judge_model.to_schema()
 
 
 async def get_judge(

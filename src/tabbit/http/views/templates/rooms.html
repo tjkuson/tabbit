@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "macros.html" import count %}
+{% block title %}Rooms - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Rooms</h1>
+
+<h2>Add rooms</h2>
+{% if repeated %}
+<p role="alert">Nothing was added, because every room needs its own name. More than one room would be called {{ repeated | join(", ") }}.</p>
+{% endif %}
+<form method="post" action="{{ url_for('add_rooms', slug=tournament.slug) }}">
+    <p>
+        <label for="names">Room names, one on each line</label>
+        <textarea id="names" name="names" rows="10" autocomplete="off" required>{{ names }}</textarea>
+    </p>
+    <button>Add rooms</button>
+</form>
+
+<h2>{{ count(rooms | length, "room") }}</h2>
+{% if rooms %}
+<p>Draws are in the order of this list. If a round does not need every room, it uses the ones at the top. Every round can use a new room until you change that.</p>
+<ol>
+    {% for room in rooms %}
+    <li>
+        <a href="{{ url_for('room_page', slug=tournament.slug, room_id=room.id) }}">{{ room.name }}</a>
+        <form method="post" action="{{ url_for('move_room', slug=tournament.slug, room_id=room.id) }}">
+            <label for="position-{{ room.id }}">Position of {{ room.name }}</label>
+            <input id="position-{{ room.id }}" name="position" type="number" min="1" max="{{ rooms | length }}" value="{{ loop.index }}" required>
+            <button>Move</button>
+        </form>
+    </li>
+    {% endfor %}
+</ol>
+{% endif %}
+{% endblock %}

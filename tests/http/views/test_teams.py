@@ -95,6 +95,7 @@ def test_drawn_team_is_kept() -> None:
     """A team in a draw cannot be deleted, even from a page opened before the draw."""
     with http_client() as client:
         _add_teams(client, "Manchester A", "Imperial A", "Oxford A", "Zagreb A")
+        client.post("/tournaments/iv/rooms", data={"names": "Simon 3.40"})
         client.post("/tournaments/iv/rounds", data={"sequence": 1})
         client.post("/tournaments/iv/rounds/1/draw")
         response = client.post("/tournaments/iv/teams/1/delete")

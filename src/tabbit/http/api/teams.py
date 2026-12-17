@@ -19,7 +19,6 @@ from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.team import ListTeamsQuery
 from tabbit.http.api.schemas.team import Team
 from tabbit.http.api.schemas.team import TeamCreate
-from tabbit.http.api.schemas.team import TeamID
 from tabbit.http.api.schemas.team import TeamPatch
 
 teams_router: Final = APIRouter(
@@ -41,18 +40,18 @@ async def create_team(
     response: Response,
     team: TeamCreate,
     session: SessionDep,
-) -> TeamID:
+) -> Team:
     """Create a team."""
-    db_team = db_schemas.TeamCreate(**team.model_dump())
+    team_create = db_schemas.TeamCreate(**team.model_dump())
     try:
-        team_id = await crud.create_team(session, db_team)
+        db_team = await crud.create_team(session, team_create)
     except TabbitTeamNameTakenError as exc:
         raise HTTPException(
             http.HTTPStatus.CONFLICT,
             "A team with this name already exists in this tournament.",
         ) from exc
-    response.headers["Location"] = str(request.url_for("get_team", team_id=team_id))
-    return TeamID(id=team_id)
+    response.headers["Location"] = str(request.url_for("get_team", team_id=db_team.id))
+    return Team.model_validate(db_team)
 
 
 @teams_router.get(

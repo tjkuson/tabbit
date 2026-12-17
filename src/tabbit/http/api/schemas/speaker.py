@@ -24,21 +24,19 @@ class SpeakerBase(BaseModel):
     )
 
 
-class SpeakerID(BaseModel):
-    id: int = Field(
-        description="The speaker ID.",
-        examples=[42],
-    )
-
-
 @final
 class SpeakerCreate(SpeakerBase):
     model_config = ConfigDict(extra="forbid")
 
 
 @final
-class Speaker(SpeakerBase, SpeakerID):
+class Speaker(SpeakerBase):
     model_config = ConfigDict(from_attributes=True)
+
+    id: int = Field(
+        description="The speaker ID.",
+        examples=[42],
+    )
 
 
 @final

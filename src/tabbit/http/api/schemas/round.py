@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from typing import final
 
 from pydantic import MISSING
@@ -35,21 +36,19 @@ class RoundBase(BaseModel):
     )
 
 
-class RoundID(BaseModel):
-    id: int = Field(
-        description="The round ID.",
-        examples=[42],
-    )
-
-
 @final
 class RoundCreate(RoundBase):
     model_config = ConfigDict(extra="forbid")
 
 
 @final
-class Round(RoundBase, RoundID):
+class Round(RoundBase):
     model_config = ConfigDict(from_attributes=True)
+
+    id: int = Field(
+        description="The round ID.",
+        examples=[42],
+    )
 
 
 @final
@@ -70,6 +69,32 @@ class RoundPatch(BaseModel):
         default=MISSING,
         description="The updated sequence number; not updated if unset.",
         examples=[1],
+    )
+
+
+@final
+class DebateRooms(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    room_ids: Mapping[PositiveInt64, StrictPositiveInt64] = Field(
+        description=(
+            "The ID of the new room for each debate that moves, by debate ID. Two "
+            "debates swap if each is given the other's room."
+        ),
+        examples=[{"42": 7, "43": 19}],
+    )
+
+
+@final
+class AnnouncedRooms(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    room_names: Mapping[PositiveInt64, NonBlankStr] = Field(
+        description=(
+            "The name of the room that has been announced for each debate in the draw, "
+            "by debate ID."
+        ),
+        examples=[{"42": "Room 3.204", "43": "Room 4.209"}],
     )
 
 

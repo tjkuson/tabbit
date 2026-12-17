@@ -5,6 +5,8 @@ from typing import Final
 from fastapi import APIRouter
 
 from tabbit.http.views.ballots import ballots_router
+from tabbit.http.views.room_allocation import room_allocation_router
+from tabbit.http.views.rooms import rooms_router
 from tabbit.http.views.rounds import rounds_router
 from tabbit.http.views.standings import standings_router
 from tabbit.http.views.teams import teams_router
@@ -14,6 +16,8 @@ views_router: Final = APIRouter(include_in_schema=False)
 
 views_router.include_router(tournaments_router)
 views_router.include_router(teams_router)
+views_router.include_router(rooms_router)
 views_router.include_router(rounds_router)
+views_router.include_router(room_allocation_router)
 views_router.include_router(ballots_router)
 views_router.include_router(standings_router)

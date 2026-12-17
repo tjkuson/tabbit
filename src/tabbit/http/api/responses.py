@@ -11,7 +11,7 @@ class ErrorResponse(BaseModel):
 
 
 def not_found_response(name: str) -> APIRouterResponses:
-    title = name.title()
+    title = name.capitalize()
     return {
         http.HTTPStatus.NOT_FOUND: {
             "model": ErrorResponse,

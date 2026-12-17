@@ -10,9 +10,7 @@ from typing import assert_never
 from typing import final
 
 from fastapi import APIRouter
-from fastapi import Depends
 from fastapi import Form
-from fastapi import HTTPException
 from fastapi import Query
 from fastapi import Request
 from fastapi import Response
@@ -21,7 +19,6 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 
 from tabbit.database.operations import ballot as crud
-from tabbit.database.operations import debate as debate_crud
 from tabbit.database.schemas.debate import DebateDetails
 from tabbit.database.schemas.team import TeamDetails
 from tabbit.database.schemas.tournament import Tournament
@@ -34,28 +31,13 @@ from tabbit.debating.british_parliamentary import TabbitTiedTeamsError
 from tabbit.debating.british_parliamentary import UndecidedDebate
 from tabbit.exceptions import TabbitBallotChangedError
 from tabbit.http.api.schemas.fields import NonNegativeInt64
-from tabbit.http.api.schemas.fields import PositiveInt64
+from tabbit.http.views.dependencies import DebateDep
 from tabbit.http.views.dependencies import TournamentDep
 from tabbit.http.views.templating import templates
 
 ballots_router: Final = APIRouter(
     prefix="/tournaments/{slug}/debates/{debate_id:int}/ballot",
 )
-
-
-async def _get_debate(
-    tournament: TournamentDep,
-    debate_id: PositiveInt64,
-    session: SessionDep,
-) -> DebateDetails:
-    debate = await debate_crud.get_debate_details(session, debate_id)
-    if debate is None or debate.round.tournament_id != tournament.id:
-        raise HTTPException(http.HTTPStatus.NOT_FOUND)
-
-    return debate
-
-
-type DebateDep = Annotated[DebateDetails, Depends(_get_debate)]
 
 
 @final

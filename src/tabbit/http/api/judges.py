@@ -19,7 +19,6 @@ from tabbit.http.api.responses import not_found_response
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.judge import Judge
 from tabbit.http.api.schemas.judge import JudgeCreate
-from tabbit.http.api.schemas.judge import JudgeID
 from tabbit.http.api.schemas.judge import JudgePatch
 from tabbit.http.api.schemas.judge import ListJudgesQuery
 from tabbit.sentinel import Unset
@@ -40,12 +39,14 @@ async def create_judge(
     response: Response,
     judge: JudgeCreate,
     session: SessionDep,
-) -> JudgeID:
+) -> Judge:
     """Create a judge."""
-    db_judge = DBJudgeCreate(**judge.model_dump())
-    judge_id = await crud.create_judge(session, db_judge)
-    response.headers["Location"] = str(request.url_for("get_judge", judge_id=judge_id))
-    return JudgeID(id=judge_id)
+    judge_create = DBJudgeCreate(**judge.model_dump())
+    db_judge = await crud.create_judge(session, judge_create)
+    response.headers["Location"] = str(
+        request.url_for("get_judge", judge_id=db_judge.id)
+    )
+    return Judge.model_validate(db_judge)
 
 
 @judges_router.get(

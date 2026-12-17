@@ -29,21 +29,19 @@ class TeamBase(BaseModel):
     )
 
 
-class TeamID(BaseModel):
-    id: int = Field(
-        description="The team ID.",
-        examples=[42],
-    )
-
-
 @final
 class TeamCreate(TeamBase):
     model_config = ConfigDict(extra="forbid")
 
 
 @final
-class Team(TeamBase, TeamID):
+class Team(TeamBase):
     model_config = ConfigDict(from_attributes=True)
+
+    id: int = Field(
+        description="The team ID.",
+        examples=[42],
+    )
 
 
 @final

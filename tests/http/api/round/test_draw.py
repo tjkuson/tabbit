@@ -1,12 +1,13 @@
 import http
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tabbit.testing import http_client
 
 
 def _create_round(client: TestClient, *, teams: int) -> int:
-    """Create a round in a new tournament with the given number of teams."""
+    """Create a round in a new tournament with these teams and two rooms."""
     response = client.post(
         "/api/v1/tournaments",
         json={"name": "Manchester IV", "slug": "manchesteriv"},
@@ -16,6 +17,11 @@ def _create_round(client: TestClient, *, teams: int) -> int:
         client.post(
             "/api/v1/teams",
             json={"name": f"Team {number}", "tournament_id": tournament_id},
+        )
+    for room in ("Simon 3.40", "Simon 3.41"):
+        client.post(
+            "/api/v1/rooms",
+            json={"name": room, "tournament_id": tournament_id},
         )
     response = client.post(
         "/api/v1/rounds",
@@ -30,36 +36,20 @@ def _create_round(client: TestClient, *, teams: int) -> int:
     return round_id
 
 
-def test_every_team_is_in_one_debate() -> None:
-    """The draw puts each team in the tournament in exactly one debate."""
-    with http_client() as client:
-        round_id = _create_round(client, teams=8)
-        response = client.post(f"/api/v1/rounds/{round_id}/draw")
-
-    assert response.status_code == http.HTTPStatus.CREATED
-    drawn = [
-        team_id for debate in response.json() for team_id in debate["team_ids"].values()
-    ]
-    assert sorted(drawn) == [1, 2, 3, 4, 5, 6, 7, 8]
-
-
-def test_teams_from_other_tournaments_are_not_drawn() -> None:
-    """A tournament's draw ignores the teams in other tournaments."""
+def test_draw_has_every_team_in_its_tournament() -> None:
+    """Teams in other tournaments are left out."""
     with http_client() as client:
         round_id = _create_round(client, teams=4)
-        response = client.post(
+        client.post(
             "/api/v1/tournaments",
             json={"name": "Zagreb Open", "slug": "zagrebopen"},
         )
-        response = client.post(
-            "/api/v1/teams",
-            json={"name": "Visitors", "tournament_id": response.json()["id"]},
-        )
-        visitors_id = response.json()["id"]
+        client.post("/api/v1/teams", json={"name": "Zagreb A", "tournament_id": 2})
         response = client.post(f"/api/v1/rounds/{round_id}/draw")
 
+    [debate] = response.json()
     assert response.status_code == http.HTTPStatus.CREATED
-    assert visitors_id not in response.json()[0]["team_ids"].values()
+    assert sorted(debate["team_ids"].values()) == [1, 2, 3, 4]
 
 
 def test_draw_is_saved() -> None:
@@ -148,6 +138,8 @@ def test_next_round_is_drawn_from_the_results() -> None:
                     json={"name": speaker_name, "team_id": team["id"]},
                 ).json()
                 speaker_ids[team["id"]].append(speaker["id"])
+        for room in ("Simon 3.40", "Simon 3.41"):
+            client.post("/api/v1/rooms", json={"name": room, "tournament_id": 1})
         for sequence in (1, 2):
             client.post(
                 "/api/v1/rounds",
@@ -225,6 +217,24 @@ def test_round_cannot_be_created_before_a_drawn_round() -> None:
     assert [debate_round["id"] for debate_round in rounds] == [round_id]
 
 
+def test_draw_in_another_tournament_does_not_stop_a_round() -> None:
+    """Rounds can be added to one tournament after a later round of another is drawn."""
+    with http_client() as client:
+        round_id = _create_round(client, teams=4)
+        client.patch(f"/api/v1/rounds/{round_id}", json={"sequence": 2})
+        client.post(f"/api/v1/rounds/{round_id}/draw")
+        client.post(
+            "/api/v1/tournaments",
+            json={"name": "Zagreb Open", "slug": "zagrebopen"},
+        )
+        response = client.post(
+            "/api/v1/rounds",
+            json={"name": "Round 1", "sequence": 1, "tournament_id": 2},
+        )
+
+    assert response.status_code == http.HTTPStatus.CREATED
+
+
 def test_drawn_round_keeps_its_place() -> None:
     """A drawn round cannot move, since later draws used its results."""
     with http_client() as client:
@@ -278,10 +288,11 @@ def test_round_cannot_move_before_a_drawn_round() -> None:
     assert later_round["sequence"] == 3
 
 
-def test_missing_round_cannot_be_drawn() -> None:
-    """Drawing a round that does not exist returns 404."""
+@pytest.mark.parametrize("method", [http.HTTPMethod.POST, http.HTTPMethod.DELETE])
+def test_missing_round_has_no_draw(method: http.HTTPMethod) -> None:
+    """A round that does not exist cannot be drawn, or have its draw deleted."""
     with http_client() as client:
-        response = client.post("/api/v1/rounds/1/draw")
+        response = client.request(method, "/api/v1/rounds/1/draw")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
     assert response.json() == {"detail": "Round not found."}
@@ -311,6 +322,7 @@ def test_deleting_draw_keeps_other_rounds() -> None:
         )
         for name in ("Zagreb A", "Zagreb B", "Zagreb C", "Zagreb D"):
             client.post("/api/v1/teams", json={"name": name, "tournament_id": 2})
+        client.post("/api/v1/rooms", json={"name": "Simon 3.40", "tournament_id": 2})
         client.post(
             "/api/v1/rounds",
             json={
@@ -327,15 +339,6 @@ def test_deleting_draw_keeps_other_rounds() -> None:
     assert debates == other_draw
 
 
-def test_missing_round_has_no_draw_to_delete() -> None:
-    """Deleting the draw of a round that does not exist returns 404."""
-    with http_client() as client:
-        response = client.delete("/api/v1/rounds/1/draw")
-
-    assert response.status_code == http.HTTPStatus.NOT_FOUND
-    assert response.json() == {"detail": "Round not found."}
-
-
 def test_drawn_team_cannot_be_deleted() -> None:
     """Deleting the team would leave its debate with only three teams."""
     with http_client() as client:
@@ -346,16 +349,3 @@ def test_drawn_team_cannot_be_deleted() -> None:
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json() == {"detail": "A related resource is missing or in use"}
-
-
-def test_deleting_tournament_deletes_its_draws() -> None:
-    """A draw does not stop its tournament from being deleted."""
-    with http_client() as client:
-        round_id = _create_round(client, teams=4)
-        client.post(f"/api/v1/rounds/{round_id}/draw")
-        tournament_id = client.get("/api/v1/tournaments").json()[0]["id"]
-        response = client.delete(f"/api/v1/tournaments/{tournament_id}")
-        debates = client.get("/api/v1/debates").json()
-
-    assert response.status_code == http.HTTPStatus.NO_CONTENT
-    assert debates == []

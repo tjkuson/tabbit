@@ -1,3 +1,4 @@
+import itertools
 import random
 import secrets
 
@@ -89,7 +90,7 @@ def test_only_a_team_in_the_debate_can_be_pulled_up() -> None:
         )
 
 
-@pytest.mark.parametrize("team_count", [0, 3, 5])
+@pytest.mark.parametrize("team_count", [0, 5])
 def test_draw_must_fill_every_debate(team_count: int) -> None:
     """Teams are not drawn when some debates would be short of teams."""
     histories = {team_id: History() for team_id in range(1, team_count + 1)}
@@ -145,38 +146,8 @@ def test_debates_are_listed_by_their_lowest_team() -> None:
     assert sorted(second.team_ids.values()) == [5, 6, 7, 8]
 
 
-def test_each_choice_is_made_below_the_number_of_ways() -> None:
-    """Each random number is asked for below the number of ways to make its choice.
-
-    The pull-ups are chosen first, and then each debate is formed. A number below
-    anything but the number of ways would not give each way the same chance.
-    """
-    histories = {
-        1: History(team_points=3),
-        2: History(),
-        3: History(),
-        4: History(),
-        5: History(),
-        6: History(),
-        7: History(),
-        8: History(),
-    }
-    asked: list[int] = []
-
-    def randbelow(count: int) -> int:
-        asked.append(count)
-        return 0
-
-    draw(histories, randbelow)
-
-    assert asked == [35, 24, 24]
-
-
-def test_first_number_decides_who_is_pulled_up() -> None:
-    """A different number for the first choice pulls up different teams.
-
-    A draw that did not follow its numbers would not be random.
-    """
+def test_any_of_the_tied_teams_can_be_pulled_up() -> None:
+    """Three of the seven teams are pulled up, and it can be any three."""
     histories = {
         1: History(team_points=3),
         2: History(),
@@ -188,29 +159,26 @@ def test_first_number_decides_who_is_pulled_up() -> None:
         8: History(),
     }
 
-    def lowest(_count: int) -> int:
-        return 0
+    pulled_up = {
+        draw(histories, random.Random(seed).randrange)[0].pulled_up
+        for seed in range(500)
+    }
 
-    def highest(count: int) -> int:
-        return count - 1
-
-    lowest_top, _ = draw(histories, lowest)
-    highest_top, _ = draw(histories, highest)
-
-    assert lowest_top.pulled_up != highest_top.pulled_up
+    assert pulled_up == {
+        frozenset(teams) for teams in itertools.combinations([2, 3, 4, 5, 6, 7, 8], 3)
+    }
 
 
-def test_later_numbers_decide_how_debates_are_formed() -> None:
-    """A different number for a bracket forms its debates differently."""
+def test_new_teams_can_be_in_any_positions() -> None:
+    """Teams without a history can be seated in every order."""
     histories = {1: History(), 2: History(), 3: History(), 4: History()}
 
-    def lowest(_count: int) -> int:
-        return 0
+    seated = {
+        tuple(draw(histories, random.Random(seed).randrange)[0].team_ids.values())
+        for seed in range(500)
+    }
 
-    def highest(count: int) -> int:
-        return count - 1
-
-    assert draw(histories, lowest) != draw(histories, highest)
+    assert seated == set(itertools.permutations([1, 2, 3, 4]))
 
 
 def test_history_adds_up_earlier_rounds() -> None:

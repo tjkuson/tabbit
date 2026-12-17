@@ -28,6 +28,7 @@ from tabbit.database.schemas.debate import Debate as DebateSchema
 from tabbit.database.schemas.debate import DebateDetails
 from tabbit.database.schemas.judge import Judge as JudgeSchema
 from tabbit.database.schemas.motion import Motion as MotionSchema
+from tabbit.database.schemas.room import Room as RoomSchema
 from tabbit.database.schemas.round import Round as RoundSchema
 from tabbit.database.schemas.speaker import Speaker as SpeakerSchema
 from tabbit.database.schemas.tag import Tag as TagSchema
@@ -149,6 +150,40 @@ class Judge(Base):
 
 
 @final
+class Room(Base):
+    """A room that debates can be held in.
+
+    A room with a lower sequence is used before one with a higher sequence.
+    """
+
+    __tablename__ = TableName.ROOM
+    __table_args__ = (
+        UniqueConstraint("tournament_id", "name", name="uq_room_tournament_name"),
+        UniqueConstraint(
+            "tournament_id",
+            "sequence",
+            name="uq_room_tournament_sequence",
+        ),
+        UniqueConstraint("tournament_id", "id", name="uq_room_tournament_id"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tournament_id: Mapped[int] = mapped_column(
+        ForeignKey(f"{TableName.TOURNAMENT}.id", ondelete="CASCADE"),
+    )
+    name: Mapped[str]
+    sequence: Mapped[int]
+
+    def to_schema(self) -> RoomSchema:
+        return RoomSchema(
+            id=self.id,
+            tournament_id=self.tournament_id,
+            name=self.name,
+        )
+
+
+@final
 class Round(Base):
     __tablename__ = TableName.ROUND
     __table_args__ = (
@@ -177,6 +212,35 @@ class Round(Base):
             name=self.name,
             abbreviation=self.abbreviation,
         )
+
+
+@final
+class UnavailableRoom(Base):
+    """A room that a round cannot use.
+
+    A round can use every room that is not listed here.
+
+    The tournament can also be found through the room or the round. It is stored
+    here too so that the database can ensure that they are in the same tournament.
+    """
+
+    __tablename__ = TableName.UNAVAILABLE_ROOM
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "round_id"],
+            [f"{TableName.ROUND}.tournament_id", f"{TableName.ROUND}.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "room_id"],
+            [f"{TableName.ROOM}.tournament_id", f"{TableName.ROOM}.id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    round_id: Mapped[int] = mapped_column(primary_key=True)
+    room_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tournament_id: Mapped[int]
 
 
 @final
@@ -238,14 +302,18 @@ class Debate(Base):
     )
 
     ballot_revision: Mapped[int]
+    announced_room_name: Mapped[str]
 
     round: Mapped[Round] = relationship(lazy="raise")
+    debate_room: Mapped[DebateRoom] = relationship(lazy="raise")
     teams: Mapped[list[DebateTeam]] = relationship(lazy="raise")
 
     def to_schema(self) -> DebateSchema:
         return DebateSchema(
             id=self.id,
             round_id=self.round_id,
+            room_id=self.debate_room.room_id,
+            announced_room_name=self.announced_room_name,
             team_ids={team.position: team.team_id for team in self.teams},
         )
 
@@ -254,6 +322,8 @@ class Debate(Base):
         return DebateDetails(
             id=self.id,
             round=self.round.to_schema(),
+            room=self.debate_room.room.to_schema(),
+            announced_room_name=self.announced_room_name,
             teams={position: teams[position] for position in DebatePosition},
             debate=self.to_domain(),
             ballot_revision=self.ballot_revision,
@@ -264,10 +334,16 @@ class Debate(Base):
         cls,
         round_model: Round,
         debate: british_parliamentary.UndecidedDebate,
+        room: RoomSchema,
     ) -> Debate:
         return cls(
             round_id=round_model.id,
             ballot_revision=0,
+            announced_room_name=room.name,
+            debate_room=DebateRoom(
+                tournament_id=round_model.tournament_id,
+                room_id=room.id,
+            ),
             teams=[
                 DebateTeam(
                     tournament_id=round_model.tournament_id,
@@ -297,6 +373,45 @@ class Debate(Base):
             pulled_up=pulled_up,
             ballot=british_parliamentary.Ballot(speeches=frozendict(speeches)),
         )
+
+
+@final
+class DebateRoom(Base):
+    """The room that a debate is in.
+
+    The round and tournament can also be found through the debate. They are
+    stored here too so that the database can ensure that the room and debate are
+    in the same tournament, and that the room has only one debate per round.
+
+    This is not a column of the debate because SQLite checks uniqueness after each
+    row that it updates, which stops two debates from swapping rooms. Deleting
+    their rows here and adding new ones does not break the constraint.
+    """
+
+    __tablename__ = TableName.DEBATE_ROOM
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "round_id"],
+            [f"{TableName.ROUND}.tournament_id", f"{TableName.ROUND}.id"],
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "room_id"],
+            [f"{TableName.ROOM}.tournament_id", f"{TableName.ROOM}.id"],
+        ),
+        ForeignKeyConstraint(
+            ["round_id", "debate_id"],
+            [f"{TableName.DEBATE}.round_id", f"{TableName.DEBATE}.id"],
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("round_id", "room_id", name="uq_debate_room_round_room"),
+    )
+
+    debate_id: Mapped[int] = mapped_column(primary_key=True)
+    round_id: Mapped[int]
+    tournament_id: Mapped[int]
+    room_id: Mapped[int] = mapped_column(index=True)
+
+    room: Mapped[Room] = relationship(lazy="raise")
 
 
 @final

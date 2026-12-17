@@ -13,7 +13,7 @@ from tabbit.sentinel import Unset
 async def create_motion(
     session: AsyncSession,
     motion_create: MotionCreate,
-) -> int:
+) -> Motion:
     """Create a motion in the database.
 
     Args:
@@ -21,7 +21,7 @@ async def create_motion(
         motion_create: The motion creation data.
 
     Returns:
-        The ID of the created motion.
+        The created motion.
     """
     motion = models.Motion(
         round_id=motion_create.round_id,
@@ -30,7 +30,7 @@ async def create_motion(
     )
     session.add(motion)
     await session.flush()
-    return motion.id
+    return motion.to_schema()
 
 
 async def get_motion(

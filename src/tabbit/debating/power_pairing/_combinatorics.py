@@ -5,6 +5,8 @@ below the count into a different one of them. A number picked at random then
 gives every arrangement the same chance. This is known as unranking.
 """
 
+import bisect
+import itertools
 import math
 from collections.abc import Iterable
 from collections.abc import Iterator
@@ -71,12 +73,12 @@ class Ticket:
             IndexError: If the options have too few ways between them for the
                 number.
         """
-        for option, ways in options:
-            if self._number < ways:
-                return option
-
-            self._number -= ways
-        raise IndexError(self._number)
+        choices = list(options)
+        ends = list(itertools.accumulate(ways for _, ways in choices))
+        place = bisect.bisect(ends, self._number)
+        option, ways = choices[place]
+        self._number -= ends[place] - ways
+        return option
 
     def some_of[Item](
         self,

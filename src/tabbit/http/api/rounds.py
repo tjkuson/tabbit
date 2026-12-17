@@ -9,11 +9,19 @@ from fastapi import Request
 from fastapi import Response
 
 from tabbit.database.operations import draw
+from tabbit.database.operations import room as room_crud
+from tabbit.database.operations import room_allocation
 from tabbit.database.operations import round as crud
 from tabbit.database.schemas import round as db_schemas
 from tabbit.database.session import SessionDep
+from tabbit.exceptions import TabbitDebateHeldError
 from tabbit.exceptions import TabbitLaterRoundDrawnError
+from tabbit.exceptions import TabbitOtherDrawError
+from tabbit.exceptions import TabbitRoomShortageError
+from tabbit.exceptions import TabbitRoomTakenError
+from tabbit.exceptions import TabbitRoomUnavailableError
 from tabbit.exceptions import TabbitRoundDrawnError
+from tabbit.exceptions import TabbitRoundFinishedError
 from tabbit.exceptions import TabbitRoundHasBallotsError
 from tabbit.exceptions import TabbitRoundSequenceTakenError
 from tabbit.exceptions import TabbitRoundUnfinishedError
@@ -23,10 +31,13 @@ from tabbit.http.api.responses import conflict_response
 from tabbit.http.api.responses import not_found_response
 from tabbit.http.api.schemas.debate import Debate
 from tabbit.http.api.schemas.fields import PositiveInt64
+from tabbit.http.api.schemas.room import RoomAvailability
+from tabbit.http.api.schemas.room import RoomAvailabilityChange
+from tabbit.http.api.schemas.round import AnnouncedRooms
+from tabbit.http.api.schemas.round import DebateRooms
 from tabbit.http.api.schemas.round import ListRoundsQuery
 from tabbit.http.api.schemas.round import Round
 from tabbit.http.api.schemas.round import RoundCreate
-from tabbit.http.api.schemas.round import RoundID
 from tabbit.http.api.schemas.round import RoundPatch
 
 rounds_router: Final = APIRouter(
@@ -48,11 +59,11 @@ async def create_round(
     response: Response,
     round_: RoundCreate,
     session: SessionDep,
-) -> RoundID:
+) -> Round:
     """Create a round."""
-    db_round = db_schemas.RoundCreate(**round_.model_dump())
+    round_create = db_schemas.RoundCreate(**round_.model_dump())
     try:
-        round_id = await crud.create_round(session, db_round)
+        db_round = await crud.create_round(session, round_create)
     except TabbitRoundSequenceTakenError as exc:
         raise HTTPException(
             http.HTTPStatus.CONFLICT,
@@ -63,8 +74,10 @@ async def create_round(
             http.HTTPStatus.CONFLICT,
             "A later round already has debates.",
         ) from exc
-    response.headers["Location"] = str(request.url_for("get_round", round_id=round_id))
-    return RoundID(id=round_id)
+    response.headers["Location"] = str(
+        request.url_for("get_round", round_id=db_round.id)
+    )
+    return Round.model_validate(db_round)
 
 
 @rounds_router.get(
@@ -159,8 +172,9 @@ async def list_rounds(
     status_code=http.HTTPStatus.CREATED,
     responses=not_found_response("round")
     | conflict_response(
-        "The round already has debates, an earlier round is unfinished, or the "
-        "number of teams is not a multiple of four, or is zero"
+        "The round already has debates, an earlier round is unfinished, the number "
+        "of teams is not a multiple of four or is zero, or there are fewer available "
+        "rooms than debates"
     ),
 )
 async def create_draw(
@@ -185,6 +199,11 @@ async def create_draw(
             http.HTTPStatus.CONFLICT,
             f"Each debate needs 4 teams, so {exc.team_count} teams cannot be drawn.",
         ) from exc
+    except TabbitRoomShortageError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            f"Each debate needs a room, so {exc.missing_rooms} more must be available.",
+        ) from exc
     if db_debates is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
 
@@ -207,3 +226,132 @@ async def delete_draw(
         raise HTTPException(http.HTTPStatus.CONFLICT, "The round has ballots.") from exc
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
+
+
+@rounds_router.patch(
+    "/{round_id}/draw/rooms",
+    status_code=http.HTTPStatus.NO_CONTENT,
+    responses=not_found_response("draw")
+    | conflict_response(
+        "One of the debates is not in the draw or has a ballot, the round cannot use "
+        "one of the rooms, or two debates would be in the same room"
+    ),
+)
+async def patch_debate_rooms(
+    round_id: PositiveInt64,
+    debate_rooms: DebateRooms,
+    session: SessionDep,
+) -> None:
+    """Move debates to other rooms, all at the same time."""
+    if not await crud.is_round_drawn(session, round_id):
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Draw not found.")
+
+    try:
+        await room_allocation.move_debates(session, round_id, debate_rooms.room_ids)
+    except TabbitOtherDrawError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "One of these debates is not in the draw.",
+        ) from exc
+    except TabbitDebateHeldError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "One of these debates has a ballot, so it cannot move.",
+        ) from exc
+    except TabbitRoomUnavailableError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "The round cannot use one of these rooms.",
+        ) from exc
+    except TabbitRoomTakenError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "Two debates would be in the same room.",
+        ) from exc
+
+
+@rounds_router.put(
+    "/{round_id}/draw/announced-rooms",
+    status_code=http.HTTPStatus.NO_CONTENT,
+    responses=not_found_response("draw")
+    | conflict_response("These are not the debates in the draw"),
+)
+async def put_announced_rooms(
+    round_id: PositiveInt64,
+    announced_rooms: AnnouncedRooms,
+    session: SessionDep,
+) -> None:
+    """Record the room that has been announced for each debate in the draw."""
+    if not await crud.is_round_drawn(session, round_id):
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Draw not found.")
+
+    try:
+        await draw.set_announced_rooms(session, round_id, announced_rooms.room_names)
+    except TabbitOtherDrawError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "These are not the debates in the draw.",
+        ) from exc
+
+
+@rounds_router.get(
+    "/{round_id}/rooms",
+    responses=not_found_response("round"),
+)
+async def list_room_availability(
+    round_id: PositiveInt64,
+    session: SessionDep,
+) -> list[RoomAvailability]:
+    """List the tournament's rooms, and whether the round can use each one."""
+    if await crud.get_round(session, round_id) is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
+
+    availability = await room_allocation.list_room_availability(session, round_id)
+    return [
+        RoomAvailability(room_id=entry.room.id, is_available=entry.is_available)
+        for entry in availability
+    ]
+
+
+@rounds_router.put(
+    "/{round_id}/rooms/{room_id}",
+    status_code=http.HTTPStatus.NO_CONTENT,
+    responses=not_found_response("round or room")
+    | conflict_response(
+        "Every debate in the round has a ballot, or one would be left without a room"
+    ),
+)
+async def put_room_availability(
+    round_id: PositiveInt64,
+    room_id: PositiveInt64,
+    change: RoomAvailabilityChange,
+    session: SessionDep,
+) -> None:
+    """Make a room available or unavailable for a round.
+
+    If the round is drawn, a debate that has no ballot leaves a room that is no
+    longer available.
+    """
+    round_ = await crud.get_round(session, round_id)
+    if round_ is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
+    room = await room_crud.get_room(session, room_id)
+    if room is None or room.tournament_id != round_.tournament_id:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Room not found.")
+
+    try:
+        await room_allocation.change_room_availability(
+            session,
+            [round_id],
+            {room_id: change.is_available},
+        )
+    except TabbitRoundFinishedError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "Every debate in the round already has a ballot.",
+        ) from exc
+    except TabbitRoomShortageError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            f"Each debate needs a room, so {exc.missing_rooms} more must be available.",
+        ) from exc

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "macros.html" import position_name %}
+{% block title %}Draw for {{ round.name }} - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Draw for <a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a></h1>
+
+<h2>By room</h2>
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Room</th>
+            {% for position in positions %}
+            <th scope="col">{{ position_name(position) }}</th>
+            {% endfor %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for debate in debates %}
+        <tr>
+            <th scope="row">{{ debate.room.name }}</th>
+            {% for team in debate.teams.values() %}
+            <td>{{ team.name }}</td>
+            {% endfor %}
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<h2>By team</h2>
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Team</th>
+            <th scope="col">Room</th>
+            <th scope="col">Position</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for team in teams | sort(attribute="name") %}
+        <tr>
+            <th scope="row">{{ team.name }}</th>
+            <td>{{ team.room.name }}</td>
+            <td>{{ position_name(team.position) }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

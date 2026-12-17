@@ -23,7 +23,6 @@ from tabbit.http.api.schemas.tag import AddSpeakersToTag
 from tabbit.http.api.schemas.tag import ListTagsQuery
 from tabbit.http.api.schemas.tag import Tag
 from tabbit.http.api.schemas.tag import TagCreate
-from tabbit.http.api.schemas.tag import TagID
 from tabbit.http.api.schemas.tag import TagPatch
 
 tags_router: Final = APIRouter(
@@ -45,12 +44,12 @@ async def create_tag(
     response: Response,
     tag: TagCreate,
     session: SessionDep,
-) -> TagID:
+) -> Tag:
     """Create a tag."""
-    db_tag = db_schemas.TagCreate(**tag.model_dump())
-    tag_id = await crud.create_tag(session, db_tag)
-    response.headers["Location"] = str(request.url_for("get_tag", tag_id=tag_id))
-    return TagID(id=tag_id)
+    tag_create = db_schemas.TagCreate(**tag.model_dump())
+    db_tag = await crud.create_tag(session, tag_create)
+    response.headers["Location"] = str(request.url_for("get_tag", tag_id=db_tag.id))
+    return Tag.model_validate(db_tag)
 
 
 @tags_router.get(

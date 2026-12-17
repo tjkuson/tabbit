@@ -16,7 +16,7 @@ from tabbit.sentinel import Unset
 async def create_tag(
     session: AsyncSession,
     tag_create: TagCreate,
-) -> int:
+) -> Tag:
     """Create a tag in the database.
 
     Args:
@@ -24,7 +24,7 @@ async def create_tag(
         tag_create: The tag creation data.
 
     Returns:
-        The ID of the created tag.
+        The created tag.
     """
     tag_model = models.Tag(
         name=tag_create.name,
@@ -32,7 +32,7 @@ async def create_tag(
     )
     session.add(tag_model)
     await session.flush()
-    return tag_model.id
+    return tag_model.to_schema()
 
 
 async def get_tag(

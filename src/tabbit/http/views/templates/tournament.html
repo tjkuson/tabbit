@@ -7,6 +7,8 @@
 <h2>Next step</h2>
 {% if team_count == 0 %}
 <p><a href="{{ url_for('teams_page', slug=tournament.slug) }}">Add the teams</a>.</p>
+{% elif room_count == 0 %}
+<p><a href="{{ url_for('rooms_page', slug=tournament.slug) }}">Add the rooms</a>.</p>
 {% elif current is none %}
 <p>
     {% if rounds %}
@@ -55,4 +57,7 @@
 
 <h2>Teams</h2>
 <p>{{ count(team_count, "team") }}. <a href="{{ url_for('teams_page', slug=tournament.slug) }}">See or add teams</a>.</p>
+
+<h2>Rooms</h2>
+<p>{{ count(room_count, "room") }}. <a href="{{ url_for('rooms_page', slug=tournament.slug) }}">See or add rooms</a>.</p>
 {% endblock %}

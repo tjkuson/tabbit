@@ -19,7 +19,7 @@
 <script src="{{ url_for('static', path='vendor/htmx-4.0.2.js') }}" defer></script>
 {% endblock %}
 {% block content %}
-<h1>Ballot for {{ debate.round.name }}</h1>
+<h1>Ballot for {{ debate.round.name }} in {{ debate.room.name }}</h1>
 {% block refusal %}{% endblock %}
 {% set empty = debate.teams.values() | rejectattr("speakers") | list %}
 {% if empty %}

@@ -13,7 +13,7 @@ from tabbit.sentinel import Unset
 async def create_tournament(
     session: AsyncSession,
     tournament_create: TournamentCreate,
-) -> int:
+) -> Tournament:
     """Create a tournament in the database.
 
     Args:
@@ -21,7 +21,7 @@ async def create_tournament(
         tournament_create: The tournament creation data.
 
     Returns:
-        The ID of the created tournament.
+        The created tournament.
 
     Raises:
         TabbitSlugTakenError: If another tournament has the slug.
@@ -36,7 +36,7 @@ async def create_tournament(
     )
     session.add(tournament_model)
     await session.flush()
-    return tournament_model.id
+    return tournament_model.to_schema()
 
 
 async def get_tournament(

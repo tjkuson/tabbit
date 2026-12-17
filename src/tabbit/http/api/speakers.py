@@ -20,7 +20,6 @@ from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.speaker import ListSpeakersQuery
 from tabbit.http.api.schemas.speaker import Speaker
 from tabbit.http.api.schemas.speaker import SpeakerCreate
-from tabbit.http.api.schemas.speaker import SpeakerID
 from tabbit.http.api.schemas.speaker import SpeakerPatch
 from tabbit.sentinel import Unset
 
@@ -40,14 +39,14 @@ async def create_speaker(
     response: Response,
     speaker: SpeakerCreate,
     session: SessionDep,
-) -> SpeakerID:
+) -> Speaker:
     """Create a speaker."""
-    db_speaker = DBSpeakerCreate(**speaker.model_dump())
-    speaker_id = await crud.create_speaker(session, db_speaker)
+    speaker_create = DBSpeakerCreate(**speaker.model_dump())
+    db_speaker = await crud.create_speaker(session, speaker_create)
     response.headers["Location"] = str(
-        request.url_for("get_speaker", speaker_id=speaker_id)
+        request.url_for("get_speaker", speaker_id=db_speaker.id)
     )
-    return SpeakerID(id=speaker_id)
+    return Speaker.model_validate(db_speaker)
 
 
 @speakers_router.get(

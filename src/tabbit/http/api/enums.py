@@ -8,6 +8,7 @@ class Tags(enum.StrEnum):
     DEBATE = "debate"
     JUDGE = "judge"
     MOTION = "motion"
+    ROOM = "room"
     ROUND = "round"
     SPEAKER = "speaker"
     TAG = "tag"

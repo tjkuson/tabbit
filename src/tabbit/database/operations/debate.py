@@ -24,11 +24,10 @@ async def get_debate(
     Returns:
         The debate if found, None otherwise.
     """
-    debate_model = await session.get(
-        models.Debate,
-        debate_id,
-        options=[selectinload(models.Debate.teams)],
+    debate_models = await session.scalars(
+        _select_debates().where(models.Debate.id == debate_id),
     )
+    debate_model = debate_models.one_or_none()
     if debate_model is None:
         return None
     else:
@@ -49,11 +48,10 @@ async def list_debates(
         The list of debates matching the criteria.
     """
     query = (
-        select(models.Debate)
+        _select_debates()
         .order_by(models.Debate.id)
         .offset(list_debates_query.offset)
         .limit(list_debates_query.limit)
-        .options(selectinload(models.Debate.teams))
     )
     if list_debates_query.round_id is not None:
         query = query.filter(models.Debate.round_id == list_debates_query.round_id)
@@ -67,7 +65,7 @@ async def get_debate_details(
     session: AsyncSession,
     debate_id: int,
 ) -> DebateDetails | None:
-    """Get a debate with its round, teams, and ballot."""
+    """Get a debate with its round, room, teams, and ballot."""
     debate_models = await session.scalars(
         _select_debate_details().where(models.Debate.id == debate_id),
     )
@@ -82,11 +80,13 @@ async def list_debate_details_in_round(
     session: AsyncSession,
     round_id: int,
 ) -> list[DebateDetails]:
-    """List a round's debates, in the order that they were drawn."""
+    """List a round's debates, in the order of the tournament's list of rooms."""
     debate_models = await session.scalars(
         _select_debate_details()
+        .join(models.Debate.debate_room)
+        .join(models.DebateRoom.room)
         .where(models.Debate.round_id == round_id)
-        .order_by(models.Debate.id),
+        .order_by(models.Room.sequence),
     )
     return [debate_model.to_details() for debate_model in debate_models]
 
@@ -105,12 +105,20 @@ async def list_debate_details_with_team(
     return [debate_model.to_details() for debate_model in debate_models]
 
 
+def _select_debates() -> Select[models.Debate]:
+    return select(models.Debate).options(
+        joinedload(models.Debate.debate_room),
+        selectinload(models.Debate.teams),
+    )
+
+
 def _select_debate_details() -> Select[models.Debate]:
     return (
         select(models.Debate)
         .join(models.Debate.round)
         .options(
             contains_eager(models.Debate.round),
+            joinedload(models.Debate.debate_room).joinedload(models.DebateRoom.room),
             selectinload(models.Debate.teams).options(
                 joinedload(models.DebateTeam.team).selectinload(models.Team.speakers),
                 selectinload(models.DebateTeam.speeches),
