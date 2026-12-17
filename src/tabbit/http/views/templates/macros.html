@@ -49,7 +49,7 @@
 </select>
 {% endmacro %}
 
-{% macro judge_fields(institutions, roles, allowed_strengths, judge, institution_id) %}
+{% macro judge_fields(institutions, roles, allowed_base_scores, judge, institution_id) %}
 <p>
     <label for="name">Judge name</label>
     <input id="name" name="name" value="{{ judge.name if judge is not none else '' }}" autocomplete="off" required>
@@ -65,8 +65,8 @@
     </select>
 </p>
 <p>
-    <label for="strength">Strength, from {{ allowed_strengths | min }} to {{ allowed_strengths | max }} (strongest)</label>
-    <input id="strength" name="strength" type="number" min="{{ allowed_strengths | min }}" max="{{ allowed_strengths | max }}" value="{{ judge.strength if judge is not none else '' }}" required>
+    <label for="base-score">Base score, from {{ allowed_base_scores | min }} to {{ allowed_base_scores | max }} (best), before any feedback</label>
+    <input id="base-score" name="base_score" type="number" min="{{ allowed_base_scores | min }}" max="{{ allowed_base_scores | max }}" value="{{ judge.base_score if judge is not none else '' }}" required>
 </p>
 {% endmacro %}
 

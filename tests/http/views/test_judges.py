@@ -15,7 +15,7 @@ def _add_judge(client: TestClient) -> None:
             "name": "Emmeline Pankhurst",
             "institution_id": 1,
             "highest_role": "chair",
-            "strength": 8,
+            "base_score": 8,
         },
     )
     client.post(
@@ -45,7 +45,7 @@ def test_judge_is_changed() -> None:
                 "name": "Marie Stopes",
                 "institution_id": "none",
                 "highest_role": "trainee",
-                "strength": 3,
+                "base_score": 3,
             },
         )
         after = client.get("/tournaments/iv/judges")
@@ -70,7 +70,7 @@ def test_institution_has_to_be_chosen() -> None:
                 "name": "Marie Stopes",
                 "institution_id": "",
                 "highest_role": "chair",
-                "strength": 8,
+                "base_score": 8,
             },
         )
         judges = client.get("/tournaments/iv/judges")
@@ -133,7 +133,7 @@ def test_conflict_needs_a_kind() -> None:
                 "name": "Marie Stopes",
                 "institution_id": "none",
                 "highest_role": "chair",
-                "strength": 8,
+                "base_score": 8,
             },
         )
         page = client.get("/tournaments/iv/judges/1")
@@ -152,7 +152,7 @@ def test_judges_with_the_same_name_can_be_told_apart() -> None:
                 "name": "Emmeline Pankhurst",
                 "institution_id": "none",
                 "highest_role": "chair",
-                "strength": 8,
+                "base_score": 8,
             },
         )
         client.post("/tournaments/iv/rounds", data={"sequence": 1})

@@ -236,7 +236,7 @@ def test_finished_round_keeps_its_rooms_and_judges(noun: str) -> None:
                 "name": "Marie Stopes",
                 "institution_id": "none",
                 "highest_role": "chair",
-                "strength": 8,
+                "base_score": 8,
             },
         )
         before = client.get("/tournaments/iv/rounds/1")

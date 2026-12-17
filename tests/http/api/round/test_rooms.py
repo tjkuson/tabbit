@@ -240,7 +240,7 @@ def test_finished_round_keeps_its_rooms_and_judges(noun: str) -> None:
                 "tournament_id": 1,
                 "institution_id": None,
                 "highest_role": "chair",
-                "strength": 8,
+                "base_score": 8,
             },
         )
         path = f"/api/v1/rounds/1/{noun}/1"

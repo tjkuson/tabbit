@@ -32,7 +32,7 @@ def _add_tag(client: TestClient) -> None:
                 "tournament_id": tournament_id,
                 "institution_id": None,
                 "highest_role": "chair",
-                "strength": 5,
+                "base_score": 5,
             },
         )
 

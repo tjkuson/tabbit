@@ -45,7 +45,7 @@ from tabbit.database.schemas.tournament import Tournament as TournamentSchema
 from tabbit.debating import british_parliamentary
 from tabbit.debating import judges
 from tabbit.debating.british_parliamentary import DebatePosition
-from tabbit.debating.judges import ALLOWED_STRENGTHS
+from tabbit.debating.judges import ALLOWED_BASE_SCORES
 from tabbit.debating.judges import ConflictLevel
 from tabbit.debating.judges import JudgeRole
 from tabbit.debating.judges import SameInstitutionRule
@@ -218,8 +218,8 @@ class Judge(Base):
         ),
         UniqueConstraint("tournament_id", "id", name="uq_judge_tournament_id"),
         CheckConstraint(
-            f"strength IN {tuple(ALLOWED_STRENGTHS)}",
-            name="ck_judge_strength",
+            f"base_score IN {tuple(ALLOWED_BASE_SCORES)}",
+            name="ck_judge_base_score",
         ),
         {"sqlite_autoincrement": True},
     )
@@ -233,7 +233,7 @@ class Judge(Base):
     highest_role: Mapped[JudgeRole] = mapped_column(
         Enum(JudgeRole, create_constraint=True),
     )
-    strength: Mapped[int]
+    base_score: Mapped[int]
 
     institution: Mapped[Institution | None] = relationship(lazy="raise", viewonly=True)
     institution_conflicts: Mapped[list[InstitutionConflict]] = relationship(
@@ -254,7 +254,7 @@ class Judge(Base):
             institution_id=self.institution_id,
             name=self.name,
             highest_role=self.highest_role,
-            strength=self.strength,
+            base_score=self.base_score,
         )
 
     def to_details(self) -> JudgeDetails:
@@ -266,7 +266,7 @@ class Judge(Base):
             ),
             name=self.name,
             highest_role=self.highest_role,
-            strength=self.strength,
+            base_score=self.base_score,
             institution_conflicts=[
                 conflict.to_schema() for conflict in self.institution_conflicts
             ],

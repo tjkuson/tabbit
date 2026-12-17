@@ -6,7 +6,7 @@
 
 <h2>Add a judge</h2>
 <form method="post" action="{{ url_for('add_judge', slug=tournament.slug) }}">
-    {{ judge_fields(institutions, roles, allowed_strengths, none, "") }}
+    {{ judge_fields(institutions, roles, allowed_base_scores, none, "") }}
     <button>Add judge</button>
 </form>
 
@@ -18,7 +18,7 @@
             <th scope="col">Judge</th>
             <th scope="col">Institution</th>
             <th scope="col">Highest role</th>
-            <th scope="col">Strength</th>
+            <th scope="col">Base score</th>
         </tr>
     </thead>
     <tbody>
@@ -27,7 +27,7 @@
             <th scope="row"><a href="{{ url_for('judge_page', slug=tournament.slug, judge_id=judge.id) }}">{{ judge.name }}</a></th>
             <td>{{ judge.institution.name if judge.institution is not none else "None" }}</td>
             <td>{{ judge.highest_role | capitalize }}</td>
-            <td>{{ judge.strength }}</td>
+            <td>{{ judge.base_score }}</td>
         </tr>
         {% endfor %}
     </tbody>

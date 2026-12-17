@@ -81,7 +81,7 @@ def test_only_an_unused_kind_can_be_deleted() -> None:
                 "name": "Marie Stopes",
                 "institution_id": "none",
                 "highest_role": "chair",
-                "strength": 8,
+                "base_score": 8,
             },
         )
         for name in ("Close friend", "Coach", "Former teammate"):

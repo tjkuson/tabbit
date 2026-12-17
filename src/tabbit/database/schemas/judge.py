@@ -20,7 +20,7 @@ class JudgeCreate:
     institution_id: int | None
     name: str
     highest_role: JudgeRole
-    strength: int
+    base_score: int
 
 
 @final
@@ -33,7 +33,7 @@ class Judge:
     institution_id: int | None
     name: str
     highest_role: JudgeRole
-    strength: int
+    base_score: int
 
 
 @final
@@ -46,7 +46,7 @@ class JudgeDetails:
     institution: Institution | None
     name: str
     highest_role: JudgeRole
-    strength: int
+    base_score: int
     institution_conflicts: Sequence[InstitutionConflict]
     speaker_conflicts: Sequence[SpeakerConflict]
 
@@ -59,7 +59,7 @@ class JudgePatch:
     institution_id: int | Unset | None = Unset
     name: str | Unset = Unset
     highest_role: JudgeRole | Unset = Unset
-    strength: int | Unset = Unset
+    base_score: int | Unset = Unset
 
 
 @final

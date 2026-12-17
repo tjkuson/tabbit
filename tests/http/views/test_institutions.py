@@ -74,7 +74,7 @@ def test_only_an_unused_institution_can_be_deleted() -> None:
                 "name": "Marie Stopes",
                 "institution_id": 2,
                 "highest_role": "chair",
-                "strength": 8,
+                "base_score": 8,
             },
         )
         client.post(

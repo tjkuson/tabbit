@@ -20,11 +20,11 @@ from tabbit.database.schemas.judge import JudgeCreate
 from tabbit.database.schemas.judge import JudgeDetails
 from tabbit.database.schemas.judge import JudgePatch
 from tabbit.database.session import SessionDep
-from tabbit.debating.judges import ALLOWED_STRENGTHS
+from tabbit.debating.judges import ALLOWED_BASE_SCORES
 from tabbit.debating.judges import JudgeRole
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import PositiveInt64
-from tabbit.http.api.schemas.judge import Strength
+from tabbit.http.api.schemas.judge import BaseScore
 from tabbit.http.views.dependencies import ConflictKindsDep
 from tabbit.http.views.dependencies import InstitutionsDep
 from tabbit.http.views.dependencies import TournamentDep
@@ -56,7 +56,7 @@ class JudgeForm(BaseModel):
     name: NonBlankStr
     institution_id: InstitutionChoice
     highest_role: JudgeRole
-    strength: Strength
+    base_score: BaseScore
 
 
 @final
@@ -92,7 +92,7 @@ async def judges_page(
             "judges": judges,
             "institutions": institutions,
             "roles": list(JudgeRole),
-            "allowed_strengths": ALLOWED_STRENGTHS,
+            "allowed_base_scores": ALLOWED_BASE_SCORES,
         },
     )
 
@@ -112,7 +112,7 @@ async def add_judge(
             institution_id=form.institution_id,
             name=form.name,
             highest_role=form.highest_role,
-            strength=form.strength,
+            base_score=form.base_score,
         ),
     )
     return RedirectResponse(
@@ -142,7 +142,7 @@ async def judge_page(
             "institutions": institutions,
             "kinds": kinds,
             "roles": list(JudgeRole),
-            "allowed_strengths": ALLOWED_STRENGTHS,
+            "allowed_base_scores": ALLOWED_BASE_SCORES,
         },
     )
 
@@ -163,7 +163,7 @@ async def change_judge(
             institution_id=form.institution_id,
             name=form.name,
             highest_role=form.highest_role,
-            strength=form.strength,
+            base_score=form.base_score,
         ),
     )
     return RedirectResponse(

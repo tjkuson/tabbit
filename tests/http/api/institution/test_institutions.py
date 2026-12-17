@@ -15,7 +15,7 @@ from tabbit.testing import http_client
                 "name": "Ada Lovelace",
                 "tournament_id": 1,
                 "highest_role": "chair",
-                "strength": 8,
+                "base_score": 8,
             },
         ),
     ],

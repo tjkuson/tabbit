@@ -36,7 +36,7 @@ async def create_judge(
         institution_id=judge_create.institution_id,
         name=judge_create.name,
         highest_role=judge_create.highest_role,
-        strength=judge_create.strength,
+        base_score=judge_create.base_score,
     )
     session.add(judge_model)
     await session.flush()
@@ -114,8 +114,8 @@ async def patch_judge(
         judge_model.name = judge_patch.name
     if judge_patch.highest_role is not Unset:
         judge_model.highest_role = judge_patch.highest_role
-    if judge_patch.strength is not Unset:
-        judge_model.strength = judge_patch.strength
+    if judge_patch.base_score is not Unset:
+        judge_model.base_score = judge_patch.base_score
 
     await session.flush()
     return judge_model.to_schema()

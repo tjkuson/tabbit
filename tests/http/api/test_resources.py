@@ -47,7 +47,7 @@ def _add_two_of_each(client: TestClient) -> None:
                 "tournament_id": tournament_id,
                 "institution_id": tournament_id,
                 "highest_role": "panellist",
-                "strength": 5,
+                "base_score": 5,
             },
         )
         client.post(
@@ -110,7 +110,7 @@ def _add_two_of_each(client: TestClient) -> None:
                 "tournament_id": 1,
                 "institution_id": None,
                 "highest_role": "chair",
-                "strength": 8,
+                "base_score": 8,
             },
         ),
         ("/api/v1/rooms", {"name": "Room 3.204", "tournament_id": 1}),
@@ -169,7 +169,7 @@ def test_created_resource_can_be_fetched(
         ("/api/v1/judges/1", {"name": "Ada"}),
         ("/api/v1/judges/1", {"institution_id": None}),
         ("/api/v1/judges/1", {"highest_role": "trainee"}),
-        ("/api/v1/judges/1", {"strength": 8}),
+        ("/api/v1/judges/1", {"base_score": 8}),
         ("/api/v1/rooms/1", {"name": "Room 3.204"}),
         ("/api/v1/rooms/1", {}),
         ("/api/v1/conflict-kinds/1", {"name": "Former teammate"}),
@@ -213,7 +213,7 @@ def test_only_the_fields_sent_are_changed(
                 "tournament_id": 1,
                 "institution_id": None,
                 "highest_role": "chair",
-                "strength": 8,
+                "base_score": 8,
             },
         ),
         ("/api/v1/rooms", {"name": "Room 3.204", "tournament_id": 1}),
@@ -452,12 +452,12 @@ def test_speaker_needs_a_team_that_exists() -> None:
     assert response.json() == {"detail": "The team does not exist."}
 
 
-@pytest.mark.parametrize("strength", [0, 11])
-def test_strength_has_limits(strength: int) -> None:
-    """A judge's strength is from 1 to 10, so that directors all use one scale."""
+@pytest.mark.parametrize("base_score", [0, 11])
+def test_base_score_has_limits(base_score: int) -> None:
+    """A judge's base score is from 1 to 10, so that directors all use one scale."""
     with http_client() as client:
         _add_two_of_each(client)
-        response = client.patch("/api/v1/judges/1", json={"strength": strength})
+        response = client.patch("/api/v1/judges/1", json={"base_score": base_score})
 
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
 
@@ -472,7 +472,7 @@ def test_strength_has_limits(strength: int) -> None:
                 "name": "Ada",
                 "tournament_id": 1,
                 "highest_role": "chair",
-                "strength": 8,
+                "base_score": 8,
             },
         ),
     ],

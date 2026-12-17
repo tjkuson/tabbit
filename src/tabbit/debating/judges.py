@@ -9,7 +9,7 @@ from typing import Final
 from typing import assert_never
 from typing import final
 
-ALLOWED_STRENGTHS: Final = range(1, 11)
+ALLOWED_BASE_SCORES: Final = range(1, 11)
 
 
 @final
