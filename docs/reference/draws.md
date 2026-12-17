@@ -7,18 +7,14 @@ reasons for the rules.
 
 ## What a draw uses
 
-A draw uses three facts about each team, taken from the rounds before the one being drawn. Nothing
-else about a team affects it (36.2.8).
+A draw uses three facts about each team in it, taken from the rounds before the one being drawn.
+Nothing else about a team affects it (36.2.8).
 
 | Fact        | Where it comes from                                      |
 | ----------- | -------------------------------------------------------- |
 | Team points | The team's total on the ballots as they now stand.       |
 | Pull-ups    | The number of draws in which the team was pulled up.     |
 | Positions   | The number of times the team was drawn in each position. |
-
-A round can be drawn once every earlier round has a draw and all of its ballots. The number of teams
-must be a multiple of four, and at least four. A drawn round keeps its place in the order of rounds,
-and no round can be created or moved before it.
 
 ## Brackets
 

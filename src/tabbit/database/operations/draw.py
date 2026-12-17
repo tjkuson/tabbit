@@ -12,6 +12,7 @@ from sqlalchemy.orm import selectinload
 from tabbit.database import models
 from tabbit.database.operations.room_allocation import list_room_availability
 from tabbit.database.operations.round import is_round_drawn
+from tabbit.database.operations.team_availability import list_team_availability
 from tabbit.database.schemas.debate import Debate
 from tabbit.debating import british_parliamentary
 from tabbit.debating.rooms import give_out_rooms
@@ -24,7 +25,7 @@ async def create_draw(
     session: AsyncSession,
     round_id: int,
 ) -> list[Debate] | None:
-    """Draw every team in the tournament into debates, using earlier results.
+    """Draw every available team into debates, using earlier results.
 
     The draw is worked out in another thread, so that the event loop is not held
     up.
@@ -40,7 +41,7 @@ async def create_draw(
         TabbitRoundDrawnError: If the round already has debates.
         TabbitRoundUnfinishedError: If an earlier round has not been drawn, or is
             missing a ballot.
-        TabbitTeamCountError: If there are no teams, or some debates would be
+        TabbitTeamCountError: If no teams are available, or some debates would be
             short of teams.
         TabbitRoomShortageError: If there are fewer available rooms than debates.
     """
@@ -48,7 +49,13 @@ async def create_draw(
     if round_model is None:
         return None
 
-    histories = await _histories(session, round_model)
+    every_history = await _histories(session, round_model)
+    teams = await list_team_availability(session, round_id)
+    histories = {
+        entry.team.id: every_history[entry.team.id]
+        for entry in teams
+        if entry.is_available
+    }
     availability = await list_room_availability(session, round_id)
     rooms = {entry.room.id: entry.room for entry in availability if entry.is_available}
     room_ids = give_out_rooms(

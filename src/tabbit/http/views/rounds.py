@@ -23,7 +23,7 @@ from tabbit.database.operations import judge_availability
 from tabbit.database.operations import motion as motion_crud
 from tabbit.database.operations import room_allocation
 from tabbit.database.operations import round as crud
-from tabbit.database.operations import team as team_crud
+from tabbit.database.operations import team_availability
 from tabbit.database.schemas.room import Room
 from tabbit.database.schemas.round import RoundCreate
 from tabbit.database.session import SessionDep
@@ -125,7 +125,7 @@ async def round_page(
     session: SessionDep,
 ) -> Response:
     """Show a round's debates and ballots, or what it needs before it is drawn."""
-    team_count = await team_crud.count_teams(session, tournament.id)
+    teams = await team_availability.list_team_availability(session, round_.id)
     motion_count = await motion_crud.count_motions(session, round_.id)
     rooms = await room_allocation.list_room_availability(session, round_.id)
     judges = await judge_availability.list_judge_availability(session, round_.id)
@@ -149,7 +149,7 @@ async def round_page(
             "tournament": tournament,
             "round": round_,
             "current": current,
-            "turnout": Turnout(team_count),
+            "turnout": Turnout(sum(team.is_available for team in teams)),
             "motion_count": motion_count,
             "available_room_count": sum(room.is_available for room in rooms),
             "available_judge_count": sum(judge.is_available for judge in judges),

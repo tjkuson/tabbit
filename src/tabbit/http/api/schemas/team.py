@@ -4,6 +4,7 @@ from pydantic import MISSING
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
+from pydantic import StrictBool
 
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import Page
@@ -74,4 +75,26 @@ class ListTeamsQuery(Page):
     tournament_id: PositiveInt64 | None = Field(
         default=None,
         description="Optional tournament ID filter to search for a team.",
+    )
+
+
+@final
+class TeamAvailability(BaseModel):
+    """Whether a team can debate in a round."""
+
+    team_id: int = Field(
+        description="The team ID.",
+        examples=[42],
+    )
+    is_available: bool = Field(
+        description="Whether the team can debate in the round.",
+    )
+
+
+@final
+class TeamAvailabilityChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    is_available: StrictBool = Field(
+        description="Whether the team can debate in the round.",
     )

@@ -59,3 +59,12 @@ class ListTeamsQuery:
     limit: int
     name: str | None = None
     tournament_id: int | None = None
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class TeamAvailability:
+    """Schema for whether a team can debate in a round."""
+
+    team: Team
+    is_available: bool

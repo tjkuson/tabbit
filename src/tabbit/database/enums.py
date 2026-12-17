@@ -24,3 +24,4 @@ class TableName(enum.StrEnum):
     TOURNAMENT = "tournament"
     UNAVAILABLE_JUDGE = "unavailable_judge"
     UNAVAILABLE_ROOM = "unavailable_room"
+    UNAVAILABLE_TEAM = "unavailable_team"

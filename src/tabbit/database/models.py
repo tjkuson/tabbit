@@ -490,6 +490,35 @@ class Round(Base):
 
 
 @final
+class UnavailableTeam(Base):
+    """A team that misses a round.
+
+    A team can debate in every round that is not listed here.
+
+    The tournament can also be found through the team or the round. It is stored
+    here too so that the database can ensure that they are in the same tournament.
+    """
+
+    __tablename__ = TableName.UNAVAILABLE_TEAM
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "round_id"],
+            [f"{TableName.ROUND}.tournament_id", f"{TableName.ROUND}.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "team_id"],
+            [f"{TableName.TEAM}.tournament_id", f"{TableName.TEAM}.id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    round_id: Mapped[int] = mapped_column(primary_key=True)
+    team_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tournament_id: Mapped[int]
+
+
+@final
 class UnavailableRoom(Base):
     """A room that a round cannot use.
 

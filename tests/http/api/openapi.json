@@ -2272,7 +2272,7 @@
       "post": {
         "tags": ["round"],
         "summary": "Create Round",
-        "description": "Create a round.",
+        "description": "Create a round, with the same availability as the one before.",
         "operationId": "create_round_api_v1_rounds_post",
         "requestBody": {
           "required": true,
@@ -2598,7 +2598,7 @@
       "post": {
         "tags": ["round"],
         "summary": "Create Draw",
-        "description": "Draw every team in the tournament into debates, using earlier results.",
+        "description": "Draw every available team into debates, using earlier results.",
         "operationId": "create_draw_api_v1_rounds__round_id__draw_post",
         "parameters": [
           {
@@ -2639,7 +2639,7 @@
             }
           },
           "409": {
-            "description": "The round already has debates, an earlier round is unfinished, the number of teams is not a multiple of four or is zero, or there are fewer available rooms than debates",
+            "description": "The round already has debates, an earlier round is unfinished, the number of available teams is not a multiple of four or is zero, or there are fewer available rooms than debates",
             "content": {
               "application/json": {
                 "schema": {
@@ -2826,6 +2826,140 @@
           },
           "409": {
             "description": "These are not the debates in the draw",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rounds/{round_id}/teams": {
+      "get": {
+        "tags": ["round"],
+        "summary": "List Team Availability",
+        "description": "List the tournament's teams, and whether each one can debate in the round.\n\nIf the round has debates, only the teams in them are available.",
+        "operationId": "list_team_availability_api_v1_rounds__round_id__teams_get",
+        "parameters": [
+          {
+            "name": "round_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Round Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TeamAvailability"
+                  },
+                  "title": "Response List Team Availability Api V1 Rounds  Round Id  Teams Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Round not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rounds/{round_id}/teams/{team_id}": {
+      "put": {
+        "tags": ["round"],
+        "summary": "Put Team Availability",
+        "description": "Make a team available or unavailable for a round, but no other.\n\nThe team keeps its points from the rounds that it was in.",
+        "operationId": "put_team_availability_api_v1_rounds__round_id__teams__team_id__put",
+        "parameters": [
+          {
+            "name": "round_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Round Id"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Team Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamAvailabilityChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Round or team not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The round has debates",
             "content": {
               "application/json": {
                 "schema": {
@@ -6273,6 +6407,38 @@
         "type": "object",
         "required": ["name", "tournament_id", "id", "abbreviation"],
         "title": "Team"
+      },
+      "TeamAvailability": {
+        "properties": {
+          "team_id": {
+            "type": "integer",
+            "title": "Team Id",
+            "description": "The team ID.",
+            "examples": [42]
+          },
+          "is_available": {
+            "type": "boolean",
+            "title": "Is Available",
+            "description": "Whether the team can debate in the round."
+          }
+        },
+        "type": "object",
+        "required": ["team_id", "is_available"],
+        "title": "TeamAvailability",
+        "description": "Whether a team can debate in a round."
+      },
+      "TeamAvailabilityChange": {
+        "properties": {
+          "is_available": {
+            "type": "boolean",
+            "title": "Is Available",
+            "description": "Whether the team can debate in the round."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["is_available"],
+        "title": "TeamAvailabilityChange"
       },
       "TeamCreate": {
         "properties": {

@@ -14,6 +14,8 @@ from tabbit.database.operations import judge_availability
 from tabbit.database.operations import room as room_crud
 from tabbit.database.operations import room_allocation
 from tabbit.database.operations import round as crud
+from tabbit.database.operations import team as team_crud
+from tabbit.database.operations import team_availability
 from tabbit.database.schemas import round as db_schemas
 from tabbit.database.session import SessionDep
 from tabbit.exceptions import TabbitDebateHeldError
@@ -43,6 +45,8 @@ from tabbit.http.api.schemas.round import ListRoundsQuery
 from tabbit.http.api.schemas.round import Round
 from tabbit.http.api.schemas.round import RoundCreate
 from tabbit.http.api.schemas.round import RoundPatch
+from tabbit.http.api.schemas.team import TeamAvailability
+from tabbit.http.api.schemas.team import TeamAvailabilityChange
 
 rounds_router: Final = APIRouter(
     prefix="/rounds",
@@ -64,7 +68,7 @@ async def create_round(
     round_: RoundCreate,
     session: SessionDep,
 ) -> Round:
-    """Create a round."""
+    """Create a round, with the same availability as the one before."""
     round_create = db_schemas.RoundCreate(
         tournament_id=round_.tournament_id,
         sequence=round_.sequence,
@@ -182,15 +186,15 @@ async def list_rounds(
     responses=not_found_response("round")
     | conflict_response(
         "The round already has debates, an earlier round is unfinished, the number "
-        "of teams is not a multiple of four or is zero, or there are fewer available "
-        "rooms than debates"
+        "of available teams is not a multiple of four or is zero, or there are fewer "
+        "available rooms than debates"
     ),
 )
 async def create_draw(
     round_id: PositiveInt64,
     session: SessionDep,
 ) -> list[Debate]:
-    """Draw every team in the tournament into debates, using earlier results."""
+    """Draw every available team into debates, using earlier results."""
     try:
         db_debates = await draw.create_draw(session, round_id)
     except TabbitRoundDrawnError as exc:
@@ -300,6 +304,64 @@ async def put_announced_rooms(
         raise HTTPException(
             http.HTTPStatus.CONFLICT,
             "These are not the debates in the draw.",
+        ) from exc
+
+
+@rounds_router.get(
+    "/{round_id}/teams",
+    responses=not_found_response("round"),
+)
+async def list_team_availability(
+    round_id: PositiveInt64,
+    session: SessionDep,
+) -> list[TeamAvailability]:
+    """List the tournament's teams, and whether each one can debate in the round.
+
+    If the round has debates, only the teams in them are available.
+    """
+    if await crud.get_round(session, round_id) is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
+
+    availability = await team_availability.list_team_availability(session, round_id)
+    return [
+        TeamAvailability(team_id=entry.team.id, is_available=entry.is_available)
+        for entry in availability
+    ]
+
+
+@rounds_router.put(
+    "/{round_id}/teams/{team_id}",
+    status_code=http.HTTPStatus.NO_CONTENT,
+    responses=not_found_response("round or team")
+    | conflict_response("The round has debates"),
+)
+async def put_team_availability(
+    round_id: PositiveInt64,
+    team_id: PositiveInt64,
+    change: TeamAvailabilityChange,
+    session: SessionDep,
+) -> None:
+    """Make a team available or unavailable for a round, but no other.
+
+    The team keeps its points from the rounds that it was in.
+    """
+    round_ = await crud.get_round(session, round_id)
+    if round_ is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
+    team = await team_crud.get_team(session, team_id)
+    if team is None or team.tournament_id != round_.tournament_id:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Team not found.")
+
+    try:
+        await team_availability.change_team_availability(
+            session,
+            [round_id],
+            {team_id: change.is_available},
+        )
+    except TabbitRoundDrawnError as exc:
+        raise HTTPException(
+            http.HTTPStatus.CONFLICT,
+            "The round already has debates.",
         ) from exc
 
 
