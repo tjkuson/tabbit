@@ -24,21 +24,19 @@ class JudgeBase(BaseModel):
     )
 
 
-class JudgeID(BaseModel):
-    id: int = Field(
-        description="The judge ID.",
-        examples=[42],
-    )
-
-
 @final
 class JudgeCreate(JudgeBase):
     model_config = ConfigDict(extra="forbid")
 
 
 @final
-class Judge(JudgeBase, JudgeID):
+class Judge(JudgeBase):
     model_config = ConfigDict(from_attributes=True)
+
+    id: int = Field(
+        description="The judge ID.",
+        examples=[42],
+    )
 
 
 @final

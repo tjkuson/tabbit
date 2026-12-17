@@ -20,7 +20,7 @@ from tabbit.sentinel import Unset
 async def create_room(
     session: AsyncSession,
     room_create: RoomCreate,
-) -> int:
+) -> Room:
     """Create a room, which is used after the tournament's other rooms.
 
     Args:
@@ -28,7 +28,7 @@ async def create_room(
         room_create: The room creation data.
 
     Returns:
-        The ID of the created room.
+        The created room.
 
     Raises:
         sqlalchemy.exc.IntegrityError: If the tournament does not exist.
@@ -45,7 +45,7 @@ async def create_room(
     )
     session.add(room_model)
     await session.flush()
-    return room_model.id
+    return room_model.to_schema()
 
 
 async def add_rooms(

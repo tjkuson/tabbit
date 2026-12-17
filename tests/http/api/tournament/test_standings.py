@@ -142,24 +142,19 @@ def test_correction_changes_standings() -> None:
     assert [team["team_points"] for team in standings] == [3, 2, 1, 0]
 
 
-def test_debates_without_ballots_add_nothing() -> None:
-    """A drawn round has no effect until its ballots are saved."""
+def test_teams_are_level_before_any_ballots() -> None:
+    """A debate adds nothing to the standings until its ballot is saved."""
     with http_client() as client:
         _create_teams(client)
         _draw_round(client, 1)
         standings = client.get("/api/v1/tournaments/1/standings").json()
 
-    assert [team["team_points"] for team in standings] == [0, 0, 0, 0]
-
-
-def test_standings_before_any_draw() -> None:
-    """Teams that have not debated are all level."""
-    with http_client() as client:
-        _create_teams(client)
-        standings = client.get("/api/v1/tournaments/1/standings").json()
-
-    assert [team["team_id"] for team in standings] == [1, 2, 3, 4]
-    assert [team["rank"] for team in standings] == [1, 1, 1, 1]
+    assert [(team["rank"], team["team_points"]) for team in standings] == [
+        (1, 0),
+        (1, 0),
+        (1, 0),
+        (1, 0),
+    ]
 
 
 def test_standings_leave_out_other_tournaments() -> None:

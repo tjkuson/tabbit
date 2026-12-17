@@ -38,7 +38,6 @@ from tabbit.http.api.schemas.round import ExpectedRooms
 from tabbit.http.api.schemas.round import ListRoundsQuery
 from tabbit.http.api.schemas.round import Round
 from tabbit.http.api.schemas.round import RoundCreate
-from tabbit.http.api.schemas.round import RoundID
 from tabbit.http.api.schemas.round import RoundPatch
 
 rounds_router: Final = APIRouter(
@@ -60,11 +59,11 @@ async def create_round(
     response: Response,
     round_: RoundCreate,
     session: SessionDep,
-) -> RoundID:
+) -> Round:
     """Create a round."""
-    db_round = db_schemas.RoundCreate(**round_.model_dump())
+    round_create = db_schemas.RoundCreate(**round_.model_dump())
     try:
-        round_id = await crud.create_round(session, db_round)
+        db_round = await crud.create_round(session, round_create)
     except TabbitRoundSequenceTakenError as exc:
         raise HTTPException(
             http.HTTPStatus.CONFLICT,
@@ -75,8 +74,10 @@ async def create_round(
             http.HTTPStatus.CONFLICT,
             "A later round already has debates.",
         ) from exc
-    response.headers["Location"] = str(request.url_for("get_round", round_id=round_id))
-    return RoundID(id=round_id)
+    response.headers["Location"] = str(
+        request.url_for("get_round", round_id=db_round.id)
+    )
+    return Round.model_validate(db_round)
 
 
 @rounds_router.get(

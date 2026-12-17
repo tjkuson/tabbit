@@ -29,21 +29,19 @@ class MotionBase(BaseModel):
     )
 
 
-class MotionID(BaseModel):
-    id: int = Field(
-        description="The motion ID.",
-        examples=[42],
-    )
-
-
 @final
 class MotionCreate(MotionBase):
     model_config = ConfigDict(extra="forbid")
 
 
 @final
-class Motion(MotionBase, MotionID):
+class Motion(MotionBase):
     model_config = ConfigDict(from_attributes=True)
+
+    id: int = Field(
+        description="The motion ID.",
+        examples=[42],
+    )
 
 
 @final

@@ -18,7 +18,7 @@ from tabbit.sentinel import Unset
 async def create_team(
     session: AsyncSession,
     team_create: TeamCreate,
-) -> int:
+) -> Team:
     """Create a team and its speakers in the database.
 
     Args:
@@ -26,7 +26,7 @@ async def create_team(
         team_create: The team creation data.
 
     Returns:
-        The ID of the created team.
+        The created team.
 
     Raises:
         sqlalchemy.exc.IntegrityError: If the tournament does not exist.
@@ -43,7 +43,7 @@ async def create_team(
     )
     session.add(team_model)
     await session.flush()
-    return team_model.id
+    return team_model.to_schema()
 
 
 async def get_team(

@@ -11,7 +11,7 @@ from tabbit.sentinel import Unset
 async def create_speaker(
     session: AsyncSession,
     speaker_create: SpeakerCreate,
-) -> int:
+) -> Speaker:
     """Create a speaker in the database.
 
     Args:
@@ -19,7 +19,7 @@ async def create_speaker(
         speaker_create: The speaker creation data.
 
     Returns:
-        The ID of the created speaker.
+        The created speaker.
     """
     speaker_model = models.Speaker(
         name=speaker_create.name,
@@ -27,7 +27,7 @@ async def create_speaker(
     )
     session.add(speaker_model)
     await session.flush()
-    return speaker_model.id
+    return speaker_model.to_schema()
 
 
 async def get_speaker(

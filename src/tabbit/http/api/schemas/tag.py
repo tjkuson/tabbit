@@ -27,21 +27,19 @@ class TagBase(BaseModel):
     )
 
 
-class TagID(BaseModel):
-    id: int = Field(
-        description="The tag ID.",
-        examples=[42],
-    )
-
-
 @final
 class TagCreate(TagBase):
     model_config = ConfigDict(extra="forbid")
 
 
 @final
-class Tag(TagBase, TagID):
+class Tag(TagBase):
     model_config = ConfigDict(from_attributes=True)
+
+    id: int = Field(
+        description="The tag ID.",
+        examples=[42],
+    )
 
 
 @final

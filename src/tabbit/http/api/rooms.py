@@ -19,7 +19,6 @@ from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.room import ListRoomsQuery
 from tabbit.http.api.schemas.room import Room
 from tabbit.http.api.schemas.room import RoomCreate
-from tabbit.http.api.schemas.room import RoomID
 from tabbit.http.api.schemas.room import RoomPatch
 
 rooms_router: Final = APIRouter(
@@ -41,18 +40,18 @@ async def create_room(
     response: Response,
     room: RoomCreate,
     session: SessionDep,
-) -> RoomID:
+) -> Room:
     """Create a room, which is used after the tournament's other rooms."""
-    db_room = db_schemas.RoomCreate(**room.model_dump())
+    room_create = db_schemas.RoomCreate(**room.model_dump())
     try:
-        room_id = await crud.create_room(session, db_room)
+        db_room = await crud.create_room(session, room_create)
     except TabbitRoomNameTakenError as exc:
         raise HTTPException(
             http.HTTPStatus.CONFLICT,
             "A room with this name already exists in this tournament.",
         ) from exc
-    response.headers["Location"] = str(request.url_for("get_room", room_id=room_id))
-    return RoomID(id=room_id)
+    response.headers["Location"] = str(request.url_for("get_room", room_id=db_room.id))
+    return Room.model_validate(db_room)
 
 
 @rooms_router.get(

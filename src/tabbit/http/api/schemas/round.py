@@ -36,21 +36,19 @@ class RoundBase(BaseModel):
     )
 
 
-class RoundID(BaseModel):
-    id: int = Field(
-        description="The round ID.",
-        examples=[42],
-    )
-
-
 @final
 class RoundCreate(RoundBase):
     model_config = ConfigDict(extra="forbid")
 
 
 @final
-class Round(RoundBase, RoundID):
+class Round(RoundBase):
     model_config = ConfigDict(from_attributes=True)
+
+    id: int = Field(
+        description="The round ID.",
+        examples=[42],
+    )
 
 
 @final

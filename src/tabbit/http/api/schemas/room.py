@@ -26,21 +26,19 @@ class RoomBase(BaseModel):
     )
 
 
-class RoomID(BaseModel):
-    id: int = Field(
-        description="The room ID.",
-        examples=[42],
-    )
-
-
 @final
 class RoomCreate(RoomBase):
     model_config = ConfigDict(extra="forbid")
 
 
 @final
-class Room(RoomBase, RoomID):
+class Room(RoomBase):
     model_config = ConfigDict(from_attributes=True)
+
+    id: int = Field(
+        description="The room ID.",
+        examples=[42],
+    )
 
 
 @final

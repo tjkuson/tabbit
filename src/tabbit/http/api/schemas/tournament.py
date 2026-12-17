@@ -27,13 +27,6 @@ class TournamentBase(BaseModel):
     )
 
 
-class TournamentID(BaseModel):
-    id: int = Field(
-        description="The tournament ID.",
-        examples=[42],
-    )
-
-
 @final
 class TournamentCreate(TournamentBase):
     model_config = ConfigDict(extra="forbid")
@@ -48,8 +41,13 @@ class TournamentCreate(TournamentBase):
 
 
 @final
-class Tournament(TournamentBase, TournamentID):
+class Tournament(TournamentBase):
     model_config = ConfigDict(from_attributes=True)
+
+    id: int = Field(
+        description="The tournament ID.",
+        examples=[42],
+    )
 
     slug: str = Field(
         description="URL-friendly identifier for the tournament.",

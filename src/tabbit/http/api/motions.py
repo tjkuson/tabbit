@@ -20,7 +20,6 @@ from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.motion import ListMotionsQuery
 from tabbit.http.api.schemas.motion import Motion
 from tabbit.http.api.schemas.motion import MotionCreate
-from tabbit.http.api.schemas.motion import MotionID
 from tabbit.http.api.schemas.motion import MotionPatch
 
 motions_router: Final = APIRouter(
@@ -39,14 +38,14 @@ async def create_motion(
     response: Response,
     motion: MotionCreate,
     session: SessionDep,
-) -> MotionID:
+) -> Motion:
     """Create a motion."""
-    db_motion = db_schemas.MotionCreate(**motion.model_dump())
-    motion_id = await crud.create_motion(session, db_motion)
+    motion_create = db_schemas.MotionCreate(**motion.model_dump())
+    db_motion = await crud.create_motion(session, motion_create)
     response.headers["Location"] = str(
-        request.url_for("get_motion", motion_id=motion_id)
+        request.url_for("get_motion", motion_id=db_motion.id)
     )
-    return MotionID(id=motion_id)
+    return Motion.model_validate(db_motion)
 
 
 @motions_router.get(

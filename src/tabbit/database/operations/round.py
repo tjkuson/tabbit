@@ -22,7 +22,7 @@ from tabbit.sentinel import Unset
 async def create_round(
     session: AsyncSession,
     round_create: RoundCreate,
-) -> int:
+) -> Round:
     """Create a round, which can use the same rooms as the round before it.
 
     Args:
@@ -30,7 +30,7 @@ async def create_round(
         round_create: The round creation data.
 
     Returns:
-        The ID of the created round.
+        The created round.
 
     Raises:
         sqlalchemy.exc.IntegrityError: If the tournament does not exist.
@@ -84,7 +84,7 @@ async def create_round(
             ).where(models.UnavailableRoom.round_id == previous_round_id),
         ),
     )
-    return round_model.id
+    return round_model.to_schema()
 
 
 async def get_round(

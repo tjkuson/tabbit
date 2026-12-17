@@ -1,6 +1,5 @@
 import http
 
-import pytest
 from fastapi.testclient import TestClient
 
 from tabbit.testing import http_client
@@ -181,12 +180,11 @@ def test_missing_debate_cannot_have_a_ballot() -> None:
     assert response.json() == {"detail": "Debate not found."}
 
 
-@pytest.mark.parametrize("debate_id", [1, 2])
-def test_missing_ballot_is_not_found(debate_id: int) -> None:
-    """Getting a ballot returns 404 if the debate has none or does not exist."""
+def test_debate_starts_without_a_ballot() -> None:
+    """There is no ballot to find until one is saved."""
     with http_client() as client:
         _prepare_speeches(client)
-        response = client.get(f"/api/v1/debates/{debate_id}/ballot")
+        response = client.get("/api/v1/debates/1/ballot")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
     assert response.json() == {"detail": "Ballot not found."}

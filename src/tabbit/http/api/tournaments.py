@@ -25,7 +25,6 @@ from tabbit.http.api.schemas.tournament import ListTournamentsQuery
 from tabbit.http.api.schemas.tournament import Slug
 from tabbit.http.api.schemas.tournament import Tournament
 from tabbit.http.api.schemas.tournament import TournamentCreate
-from tabbit.http.api.schemas.tournament import TournamentID
 from tabbit.http.api.schemas.tournament import TournamentPatch
 
 tournaments_router: Final = APIRouter(
@@ -44,11 +43,11 @@ async def create_tournament(
     response: Response,
     tournament: TournamentCreate,
     session: SessionDep,
-) -> TournamentID:
+) -> Tournament:
     """Create a tournament."""
-    db_tournament = db_schemas.TournamentCreate(**tournament.model_dump())
+    tournament_create = db_schemas.TournamentCreate(**tournament.model_dump())
     try:
-        tournament_id = await crud.create_tournament(session, db_tournament)
+        db_tournament = await crud.create_tournament(session, tournament_create)
     except TabbitSlugTakenError as exc:
         raise HTTPException(
             http.HTTPStatus.CONFLICT,
@@ -56,9 +55,9 @@ async def create_tournament(
         ) from exc
 
     response.headers["Location"] = str(
-        request.url_for("get_tournament", tournament_id=tournament_id)
+        request.url_for("get_tournament", tournament_id=db_tournament.id)
     )
-    return TournamentID(id=tournament_id)
+    return Tournament.model_validate(db_tournament)
 
 
 @tournaments_router.get(

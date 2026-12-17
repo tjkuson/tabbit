@@ -5,13 +5,12 @@ import pytest
 from tabbit.testing import http_client
 
 
-@pytest.mark.parametrize("name", ["", "   "])
-def test_name_cannot_be_blank(name: str) -> None:
+def test_name_cannot_be_blank() -> None:
     """A name needs at least one visible character."""
     with http_client() as client:
         response = client.post(
             "/api/v1/tournaments",
-            json={"name": name, "slug": "manchesteriv"},
+            json={"name": "   ", "slug": "manchesteriv"},
         )
 
     [error] = response.json()["detail"]
@@ -29,6 +28,16 @@ def test_spaces_around_a_name_are_removed() -> None:
         tournament = client.get("/api/v1/tournaments/1").json()
 
     assert tournament["name"] == "Manchester IV"
+
+
+def test_name_cannot_be_cleared() -> None:
+    """Only a field that can be left empty accepts null."""
+    with http_client() as client:
+        response = client.patch("/api/v1/tournaments/1", json={"name": None})
+
+    [error] = response.json()["detail"]
+    assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
+    assert error["loc"] == ["body", "name"]
 
 
 @pytest.mark.parametrize(
