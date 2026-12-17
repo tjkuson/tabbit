@@ -49,28 +49,28 @@
 <p><a href="{{ url_for('draw_page', slug=tournament.slug, round_id=round.id) }}">See the draw</a>.</p>
 {% if moved %}
 <h2>Debates that have moved</h2>
-<p>These teams may still expect to be in a different room.</p>
+<p>These moves have not been announced yet.</p>
 <table>
     <thead>
         <tr>
-            <th scope="col">Expected in</th>
-            <th scope="col">Now in</th>
-            <th scope="col">Teams to tell</th>
+            <th scope="col">Announced room</th>
+            <th scope="col">New room</th>
+            <th scope="col">Teams</th>
         </tr>
     </thead>
     <tbody>
         {% for details in moved %}
         <tr>
-            <td>{{ details.expected_room_name }}</td>
+            <td>{{ details.announced_room_name }}</td>
             <td>{{ details.room.name }}</td>
             <td>{{ details.teams.values() | map(attribute="name") | join(", ") }}</td>
         </tr>
         {% endfor %}
     </tbody>
 </table>
-<form method="post" action="{{ url_for('set_expected_rooms', slug=tournament.slug, round_id=round.id) }}">
+<form method="post" action="{{ url_for('set_announced_rooms', slug=tournament.slug, round_id=round.id) }}">
     <input type="hidden" name="room_names" value='{{ room_names | tojson }}'>
-    <button>These teams have been told</button>
+    <button>Mark as announced</button>
 </form>
 {% endif %}
 

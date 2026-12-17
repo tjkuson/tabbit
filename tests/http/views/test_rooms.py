@@ -150,22 +150,22 @@ def test_round_says_how_many_rooms_it_needs() -> None:
 
 
 def test_undrawn_round_has_no_draw_page() -> None:
-    """There is nothing to show or tell teams before a round is drawn."""
+    """There is nothing to show or announce before a round is drawn."""
     with http_client() as client:
         client.post("/", data={"name": "Manchester IV", "slug": "iv"})
         client.post("/tournaments/iv/rounds", data={"sequence": 1})
         page = client.get("/tournaments/iv/rounds/1/draw")
-        told = client.post(
-            "/tournaments/iv/rounds/1/draw/expected-rooms",
+        announced = client.post(
+            "/tournaments/iv/rounds/1/draw/announced-rooms",
             data={"room_names": '{"1": "Simon 3.40"}'},
         )
 
     assert page.status_code == http.HTTPStatus.NOT_FOUND
-    assert told.status_code == http.HTTPStatus.CONFLICT
+    assert announced.status_code == http.HTTPStatus.CONFLICT
 
 
-def test_round_lists_who_to_tell_about_a_new_room() -> None:
-    """A debate that moves after the draw is listed until its teams are told."""
+def test_round_lists_moves_to_announce() -> None:
+    """A debate that moves after the draw is listed until its new room is announced."""
     with http_client() as client:
         _draw_round(client, "Simon 3.40\nSimon 3.41")
         drawn = client.get("/tournaments/iv/rounds/1")
@@ -173,20 +173,20 @@ def test_round_lists_who_to_tell_about_a_new_room() -> None:
             "/tournaments/iv/rounds/1/draw/rooms",
             data={"room_ids": '{"1": 2}'},
         )
-        told = client.post(
-            "/tournaments/iv/rounds/1/draw/expected-rooms",
+        announced = client.post(
+            "/tournaments/iv/rounds/1/draw/announced-rooms",
             data={"room_names": '{"1": "Simon 3.41"}'},
         )
 
-    _, to_tell = moved.text.split("Debates that have moved")
+    _, to_announce = moved.text.split("Debates that have moved")
     assert (
-        to_tell.index("Simon 3.40")
-        < to_tell.index("Simon 3.41")
-        < to_tell.index("Manchester A")
+        to_announce.index("Simon 3.40")
+        < to_announce.index("Simon 3.41")
+        < to_announce.index("Manchester A")
     )
-    assert """value='{"1": "Simon 3.41"}'""" in to_tell
+    assert """value='{"1": "Simon 3.41"}'""" in to_announce
     assert "Debates that have moved" not in drawn.text
-    assert "Debates that have moved" not in told.text
+    assert "Debates that have moved" not in announced.text
 
 
 def test_move_page_offers_spare_rooms_and_swaps() -> None:
@@ -239,7 +239,7 @@ def test_finished_round_keeps_its_rooms() -> None:
     assert refused.status_code == http.HTTPStatus.CONFLICT
 
 
-def test_teams_are_told_about_a_renamed_room() -> None:
+def test_renamed_room_has_to_be_announced() -> None:
     """A new name counts as a new room, until the debate has been held."""
     with http_client() as client:
         _draw_round(client, "To be confirmed")

@@ -302,7 +302,7 @@ class Debate(Base):
     )
 
     ballot_revision: Mapped[int]
-    expected_room_name: Mapped[str]
+    announced_room_name: Mapped[str]
 
     round: Mapped[Round] = relationship(lazy="raise")
     debate_room: Mapped[DebateRoom] = relationship(lazy="raise")
@@ -313,7 +313,7 @@ class Debate(Base):
             id=self.id,
             round_id=self.round_id,
             room_id=self.debate_room.room_id,
-            expected_room_name=self.expected_room_name,
+            announced_room_name=self.announced_room_name,
             team_ids={team.position: team.team_id for team in self.teams},
         )
 
@@ -323,7 +323,7 @@ class Debate(Base):
             id=self.id,
             round=self.round.to_schema(),
             room=self.debate_room.room.to_schema(),
-            expected_room_name=self.expected_room_name,
+            announced_room_name=self.announced_room_name,
             teams={position: teams[position] for position in DebatePosition},
             debate=self.to_domain(),
             ballot_revision=self.ballot_revision,
@@ -339,7 +339,7 @@ class Debate(Base):
         return cls(
             round_id=round_model.id,
             ballot_revision=0,
-            expected_room_name=room.name,
+            announced_room_name=room.name,
             debate_room=DebateRoom(
                 tournament_id=round_model.tournament_id,
                 room_id=room.id,

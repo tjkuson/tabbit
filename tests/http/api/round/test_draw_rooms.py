@@ -153,8 +153,8 @@ def test_debate_from_another_draw_does_not_move() -> None:
     assert response.status_code == http.HTTPStatus.CONFLICT
 
 
-def test_teams_expect_the_room_they_were_told() -> None:
-    """A debate that moves again keeps the last room that its teams were told."""
+def test_announced_room_is_the_last_one_announced() -> None:
+    """A debate can move again before the announcement of its last move is recorded."""
     with http_client() as client:
         _draw_two_debates(client)
         drawn = client.get("/api/v1/debates/1").json()
@@ -167,23 +167,23 @@ def test_teams_expect_the_room_they_were_told() -> None:
             json={"room_ids": {"1": drawn["room_id"]}},
         )
         response = client.put(
-            "/api/v1/rounds/1/draw/expected-rooms",
+            "/api/v1/rounds/1/draw/announced-rooms",
             json={"room_names": {"1": "Room 3", "2": "Room 2"}},
         )
         debate = client.get("/api/v1/debates/1").json()
 
     assert response.status_code == http.HTTPStatus.NO_CONTENT
     assert debate["room_id"] == drawn["room_id"]
-    assert debate["expected_room_name"] == "Room 3"
+    assert debate["announced_room_name"] == "Room 3"
 
 
-def test_expected_rooms_cover_the_whole_draw() -> None:
+def test_announced_rooms_cover_the_whole_draw() -> None:
     """The rooms of other debates, such as an earlier draw's, are refused."""
     with http_client() as client:
         _draw_two_debates(client)
         before = client.get("/api/v1/debates/1").json()
         response = client.put(
-            "/api/v1/rounds/1/draw/expected-rooms",
+            "/api/v1/rounds/1/draw/announced-rooms",
             json={"room_names": {"1": "Room 3"}},
         )
         after = client.get("/api/v1/debates/1").json()
@@ -193,7 +193,7 @@ def test_expected_rooms_cover_the_whole_draw() -> None:
 
 
 def test_round_without_a_draw_has_no_debate_rooms() -> None:
-    """There are no debates to move or tell teams about until the round is drawn."""
+    """There are no debates to move or announce until the round is drawn."""
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
@@ -204,10 +204,10 @@ def test_round_without_a_draw_has_no_debate_rooms() -> None:
             json={"name": "Round 1", "sequence": 1, "tournament_id": 1},
         )
         moved = client.patch("/api/v1/rounds/1/draw/rooms", json={"room_ids": {}})
-        told = client.put(
-            "/api/v1/rounds/1/draw/expected-rooms",
+        announced = client.put(
+            "/api/v1/rounds/1/draw/announced-rooms",
             json={"room_names": {}},
         )
 
     assert moved.status_code == http.HTTPStatus.NOT_FOUND
-    assert told.status_code == http.HTTPStatus.NOT_FOUND
+    assert announced.status_code == http.HTTPStatus.NOT_FOUND

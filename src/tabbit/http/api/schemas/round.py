@@ -86,12 +86,12 @@ class DebateRooms(BaseModel):
 
 
 @final
-class ExpectedRooms(BaseModel):
+class AnnouncedRooms(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     room_names: Mapping[PositiveInt64, NonBlankStr] = Field(
         description=(
-            "The name of the room that the teams in each debate of the draw were told, "
+            "The name of the room that has been announced for each debate in the draw, "
             "by debate ID."
         ),
         examples=[{"42": "Room 3.204", "43": "Room 4.209"}],

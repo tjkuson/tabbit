@@ -19,7 +19,7 @@ class Debate:
     id: int
     round_id: int
     room_id: int
-    expected_room_name: str
+    announced_room_name: str
     team_ids: Mapping[DebatePosition, int]
 
 
@@ -28,15 +28,15 @@ class Debate:
 class DebateDetails:
     """Schema for a debate with its round, room, teams, and any ballot.
 
-    `expected_room_name` is the room that its teams expect it to be in: the one it
-    was drawn in, or the one that they have been told since. `ballot_revision`
-    counts how many times the ballot has been saved.
+    `announced_room_name` is the room that it was drawn in, or the one that has been
+    announced since. `ballot_revision` counts how many times the ballot has been
+    saved.
     """
 
     id: int
     round: Round
     room: Room
-    expected_room_name: str
+    announced_room_name: str
     teams: Mapping[DebatePosition, TeamDetails]
     debate: british_parliamentary.Debate
     ballot_revision: int
@@ -47,8 +47,8 @@ class DebateDetails:
 
     @property
     def has_moved(self) -> bool:
-        """Whether the debate is still to be held, and not where its teams expect."""
-        return not self.has_ballot and self.expected_room_name != self.room.name
+        """Whether the debate is still to be held, and not in its announced room."""
+        return not self.has_ballot and self.announced_room_name != self.room.name
 
 
 @final

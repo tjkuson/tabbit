@@ -26,10 +26,10 @@ class Debate(BaseModel):
         description="The ID of the room that the debate is in.",
         examples=[42],
     )
-    expected_room_name: str = Field(
+    announced_room_name: str = Field(
         description=(
-            "The name of the room that the teams expect: the one the debate was drawn "
-            "in, or the one they have been told since."
+            "The name of the room that the debate was drawn in, or the one that has "
+            "been announced since."
         ),
         examples=["Room 3.204"],
     )

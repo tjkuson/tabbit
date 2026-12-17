@@ -114,17 +114,17 @@ async def _histories(
     )
 
 
-async def set_expected_rooms(
+async def set_announced_rooms(
     session: AsyncSession,
     round_id: int,
     room_names: Mapping[int, str],
 ) -> None:
-    """Record the room that the teams in each debate expect, once they are told.
+    """Record the room that has been announced for each debate in a round.
 
     Args:
         session: The database session to use for the operation.
         round_id: The ID of the round.
-        room_names: The names that the teams were told, by debate ID.
+        room_names: The names of the rooms that were announced, by debate ID.
 
     Raises:
         TabbitOtherDrawError: If these are not the debates in the round.
@@ -137,7 +137,7 @@ async def set_expected_rooms(
         raise TabbitOtherDrawError
 
     for debate_id, debate_model in debates.items():
-        debate_model.expected_room_name = room_names[debate_id]
+        debate_model.announced_room_name = room_names[debate_id]
     await session.flush()
 
 

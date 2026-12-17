@@ -68,7 +68,7 @@ class RoundForm(BaseModel):
 
 
 @final
-class ExpectedRoomsForm(BaseModel):
+class AnnouncedRoomsForm(BaseModel):
     """The name of the room that the page showed for each debate, by debate ID."""
 
     model_config = ConfigDict(extra="forbid")
@@ -212,17 +212,17 @@ async def draw_page(
     )
 
 
-@rounds_router.post("/{round_id:int}/draw/expected-rooms")
-async def set_expected_rooms(
+@rounds_router.post("/{round_id:int}/draw/announced-rooms")
+async def set_announced_rooms(
     request: Request,
     tournament: TournamentDep,
     round_: RoundDep,
-    form: Annotated[ExpectedRoomsForm, Form()],
+    form: Annotated[AnnouncedRoomsForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Record that the teams have been told the rooms that the page showed."""
+    """Record that the rooms that the page showed have been announced."""
     try:
-        await draw.set_expected_rooms(session, round_.id, form.room_names)
+        await draw.set_announced_rooms(session, round_.id, form.room_names)
     except TabbitOtherDrawError as exc:
         raise HTTPException(http.HTTPStatus.CONFLICT) from exc
 
