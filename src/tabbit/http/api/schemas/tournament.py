@@ -14,8 +14,9 @@ from tabbit.http.api.schemas.fields import Page
 type Slug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9]+$")]
 
 
-class TournamentBase(BaseModel):
-    """Shared tournament properties."""
+@final
+class TournamentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
     name: NonBlankStr = Field(
         description="The name of the tournament.",
@@ -25,6 +26,13 @@ class TournamentBase(BaseModel):
         default=None,
         description="The abbreviated name of the tournament.",
         examples=["WUDC 2025"],
+    )
+    slug: Slug = Field(
+        description=(
+            "URL-friendly identifier for the tournament, using only the letters a to "
+            "z and the digits 0 to 9. Must be unique."
+        ),
+        examples=["eudc2025", "oxfordiv2025"],
     )
     same_institution_rule: SameInstitutionRule = Field(
         default=SameInstitutionRule.NEVER,
@@ -37,30 +45,31 @@ class TournamentBase(BaseModel):
 
 
 @final
-class TournamentCreate(TournamentBase):
-    model_config = ConfigDict(extra="forbid")
-
-    slug: Slug = Field(
-        description=(
-            "URL-friendly identifier for the tournament, using only the letters a to "
-            "z and the digits 0 to 9. Must be unique."
-        ),
-        examples=["eudc2025", "oxfordiv2025"],
-    )
-
-
-@final
-class Tournament(TournamentBase):
+class Tournament(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int = Field(
         description="The tournament ID.",
         examples=[42],
     )
-
+    name: str = Field(
+        description="The name of the tournament.",
+        examples=["World Universities Debating Championships 2025"],
+    )
+    abbreviation: str | None = Field(
+        description="The abbreviated name of the tournament.",
+        examples=["WUDC 2025"],
+    )
     slug: str = Field(
         description="URL-friendly identifier for the tournament.",
         examples=["eudc2025", "oxfordiv2025"],
+    )
+    same_institution_rule: SameInstitutionRule = Field(
+        description=(
+            "Whether a judge must never judge a speaker from their own institution, "
+            "it should only be avoided, or it does not matter."
+        ),
+        examples=[SameInstitutionRule.NEVER],
     )
 
 

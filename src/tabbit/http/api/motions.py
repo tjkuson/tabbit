@@ -40,7 +40,11 @@ async def create_motion(
     session: SessionDep,
 ) -> Motion:
     """Create a motion."""
-    motion_create = db_schemas.MotionCreate(**motion.model_dump())
+    motion_create = db_schemas.MotionCreate(
+        round_id=motion.round_id,
+        text=motion.text,
+        infoslide=motion.infoslide,
+    )
     db_motion = await crud.create_motion(session, motion_create)
     response.headers["Location"] = str(
         request.url_for("get_motion", motion_id=db_motion.id)

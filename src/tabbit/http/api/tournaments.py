@@ -47,7 +47,12 @@ async def create_tournament(
     session: SessionDep,
 ) -> Tournament:
     """Create a tournament."""
-    tournament_create = db_schemas.TournamentCreate(**tournament.model_dump())
+    tournament_create = db_schemas.TournamentCreate(
+        name=tournament.name,
+        abbreviation=tournament.abbreviation,
+        slug=tournament.slug,
+        same_institution_rule=tournament.same_institution_rule,
+    )
     try:
         db_tournament = await crud.create_tournament(session, tournament_create)
     except TabbitSlugTakenError as exc:

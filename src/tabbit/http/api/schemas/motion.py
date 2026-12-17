@@ -22,16 +22,17 @@ class MotionBase(BaseModel):
         description="The motion text.",
         examples=["This House would ban zoos."],
     )
-    infoslide: NonBlankStr | None = Field(
-        default=None,
-        description="The infoslide providing additional context for the motion.",
-        examples=["Zoos are facilities where animals are kept in captivity."],
-    )
 
 
 @final
 class MotionCreate(MotionBase):
     model_config = ConfigDict(extra="forbid")
+
+    infoslide: NonBlankStr | None = Field(
+        default=None,
+        description="The infoslide providing additional context for the motion.",
+        examples=["Zoos are facilities where animals are kept in captivity."],
+    )
 
 
 @final
@@ -41,6 +42,10 @@ class Motion(MotionBase):
     id: int = Field(
         description="The motion ID.",
         examples=[42],
+    )
+    infoslide: str | None = Field(
+        description="The infoslide providing additional context for the motion.",
+        examples=["Zoos are facilities where animals are kept in captivity."],
     )
 
 

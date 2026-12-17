@@ -18,11 +18,6 @@ class TeamBase(BaseModel):
         description="The full name of the team.",
         examples=["Edinburgh University Debates Union A"],
     )
-    abbreviation: NonBlankStr | None = Field(
-        default=None,
-        description="The abbreviated name of the team.",
-        examples=["EUDU A"],
-    )
     tournament_id: StrictPositiveInt64 = Field(
         description="The tournament ID.",
         examples=[42],
@@ -33,6 +28,12 @@ class TeamBase(BaseModel):
 class TeamCreate(TeamBase):
     model_config = ConfigDict(extra="forbid")
 
+    abbreviation: NonBlankStr | None = Field(
+        default=None,
+        description="The abbreviated name of the team.",
+        examples=["EUDU A"],
+    )
+
 
 @final
 class Team(TeamBase):
@@ -41,6 +42,10 @@ class Team(TeamBase):
     id: int = Field(
         description="The team ID.",
         examples=[42],
+    )
+    abbreviation: str | None = Field(
+        description="The abbreviated name of the team.",
+        examples=["EUDU A"],
     )
 
 

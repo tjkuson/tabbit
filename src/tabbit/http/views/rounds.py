@@ -98,6 +98,7 @@ async def add_round(
         tournament_id=tournament.id,
         sequence=form.sequence,
         name=f"Round {form.sequence}",
+        abbreviation=None,
     )
     try:
         await crud.create_round(session, round_)

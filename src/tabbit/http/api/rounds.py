@@ -65,7 +65,12 @@ async def create_round(
     session: SessionDep,
 ) -> Round:
     """Create a round."""
-    round_create = db_schemas.RoundCreate(**round_.model_dump())
+    round_create = db_schemas.RoundCreate(
+        tournament_id=round_.tournament_id,
+        sequence=round_.sequence,
+        name=round_.name,
+        abbreviation=round_.abbreviation,
+    )
     try:
         db_round = await crud.create_round(session, round_create)
     except TabbitRoundSequenceTakenError as exc:

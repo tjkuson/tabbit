@@ -15,7 +15,7 @@ class RoundCreate:
     tournament_id: int
     sequence: int
     name: str
-    abbreviation: str | None = None
+    abbreviation: str | None
 
 
 @final

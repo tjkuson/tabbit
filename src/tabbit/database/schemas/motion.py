@@ -13,7 +13,7 @@ class MotionCreate:
 
     round_id: int
     text: str
-    infoslide: str | None = None
+    infoslide: str | None
 
 
 @final
