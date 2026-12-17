@@ -6,7 +6,7 @@ from tabbit.testing import http_client
 def test_institutions_are_added_once() -> None:
     """A column copied from a list of teams repeats each one, not always exactly."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         client.post("/tournaments/iv/institutions", data={"names": "Zagreb"})
         client.post(
             "/tournaments/iv/institutions",
@@ -24,7 +24,7 @@ def test_institutions_are_added_once() -> None:
 def test_institution_is_renamed() -> None:
     """The list shows the new name, and refuses one that is taken."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         client.post("/tournaments/iv/institutions", data={"names": "Mancester\nOxford"})
         renamed = client.post(
             "/tournaments/iv/institutions/1",
@@ -40,8 +40,11 @@ def test_institution_is_renamed() -> None:
 def test_institution_is_only_deleted_from_its_own_tournament() -> None:
     """Another tournament's page cannot delete it."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
-        client.post("/", data={"name": "Zagreb Open", "slug": "zagrebopen"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={"name": "Zagreb Open", "slug": "zagrebopen", "rounds": 1},
+        )
         client.post("/tournaments/iv/institutions", data={"names": "Oxford"})
         refused = client.post("/tournaments/zagrebopen/institutions/1/delete")
         deleted = client.post("/tournaments/iv/institutions/1/delete")
@@ -53,7 +56,7 @@ def test_institution_is_only_deleted_from_its_own_tournament() -> None:
 def test_only_an_unused_institution_can_be_deleted() -> None:
     """The page does not offer to delete one that a speaker or judge has a link to."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         client.post(
             "/tournaments/iv/institutions",
             data={"names": "Imperial\nManchester\nOxford\nZagreb"},

@@ -7,7 +7,7 @@ from tabbit.testing import http_client
 
 def _add_judge(client: TestClient) -> None:
     """Add a judge from Manchester, a team from Zagreb, and a kind of conflict."""
-    client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+    client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
     client.post("/tournaments/iv/institutions", data={"names": "Manchester\nZagreb"})
     client.post(
         "/tournaments/iv/judges",
@@ -63,7 +63,7 @@ def test_judge_is_changed() -> None:
 def test_institution_has_to_be_chosen() -> None:
     """Forgetting it is refused, because that would hide the judge's conflicts."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         response = client.post(
             "/tournaments/iv/judges",
             data={
@@ -126,7 +126,7 @@ def test_conflict_is_removed() -> None:
 def test_conflict_needs_a_kind() -> None:
     """If the director has not added a kind yet, the page links to where they can."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         client.post(
             "/tournaments/iv/judges",
             data={
@@ -155,7 +155,6 @@ def test_judges_with_the_same_name_can_be_told_apart() -> None:
                 "base_score": 8,
             },
         )
-        client.post("/tournaments/iv/rounds", data={"sequence": 1})
         page = client.get("/tournaments/iv/rounds/1/judges")
 
     assert page.text.count("Emmeline Pankhurst") == 2
@@ -166,7 +165,6 @@ def test_judge_is_deleted_with_their_conflicts() -> None:
     """A judge who withdraws can be deleted, whatever has been recorded about them."""
     with http_client() as client:
         _add_judge(client)
-        client.post("/tournaments/iv/rounds", data={"sequence": 1})
         client.post(
             "/tournaments/iv/judges/1/institution-conflicts",
             data={"institution_id": 2, "kind_id": 1},
@@ -189,7 +187,10 @@ def test_judge_is_only_found_in_their_own_tournament() -> None:
     """Another tournament's pages do not show the judge."""
     with http_client() as client:
         _add_judge(client)
-        client.post("/", data={"name": "Zagreb Open", "slug": "zagrebopen"})
+        client.post(
+            "/",
+            data={"name": "Zagreb Open", "slug": "zagrebopen", "rounds": 1},
+        )
         response = client.get("/tournaments/zagrebopen/judges/1")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
@@ -199,7 +200,6 @@ def test_round_says_how_many_judges_are_available() -> None:
     """Unticking a judge takes them out of this round and the later ones."""
     with http_client() as client:
         _add_judge(client)
-        client.post("/tournaments/iv/rounds", data={"sequence": 1})
         client.post("/tournaments/iv/rounds", data={"sequence": 2})
         ticked = client.get("/tournaments/iv/rounds/1/judges")
         client.post(

@@ -11,7 +11,7 @@ def _draw_debates(client: TestClient, *extra_teams: str) -> None:
 
     Team 1 has speakers 1 and 2, and so on.
     """
-    client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+    client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
     for team in ("Manchester A", "Imperial A", "Oxford A", "Zagreb A", *extra_teams):
         client.post(
             "/tournaments/iv/teams",
@@ -24,7 +24,6 @@ def _draw_debates(client: TestClient, *extra_teams: str) -> None:
             },
         )
     client.post("/tournaments/iv/rooms", data={"names": "Simon 3.40\nSimon 3.41"})
-    client.post("/tournaments/iv/rounds", data={"sequence": 1})
     client.post("/tournaments/iv/rounds/1/draw")
 
 
@@ -318,7 +317,10 @@ def test_ballot_is_only_found_in_its_own_tournament() -> None:
     """A debate has no ballot under another tournament."""
     with http_client() as client:
         _draw_debates(client)
-        client.post("/", data={"name": "Zagreb Open", "slug": "zagrebopen"})
+        client.post(
+            "/",
+            data={"name": "Zagreb Open", "slug": "zagrebopen", "rounds": 1},
+        )
         response = client.get("/tournaments/zagrebopen/debates/1/ballot")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND

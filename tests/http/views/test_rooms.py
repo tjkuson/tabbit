@@ -11,7 +11,7 @@ def _draw_round(client: TestClient, rooms: str, *extra_teams: str) -> None:
 
     Team 1 has speakers 1 and 2, and so on.
     """
-    client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+    client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
     for team in ("Manchester A", "Imperial A", "Oxford A", "Zagreb A", *extra_teams):
         client.post(
             "/tournaments/iv/teams",
@@ -24,7 +24,6 @@ def _draw_round(client: TestClient, rooms: str, *extra_teams: str) -> None:
             },
         )
     client.post("/tournaments/iv/rooms", data={"names": rooms})
-    client.post("/tournaments/iv/rounds", data={"sequence": 1})
     client.post("/tournaments/iv/rounds/1/draw")
 
 
@@ -50,7 +49,7 @@ def _save_ballot(client: TestClient) -> None:
 def test_rooms_are_added_from_a_list() -> None:
     """Each line is the name of a room, and blank lines are left out."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         client.post(
             "/tournaments/iv/rooms",
             data={"names": "Simon 3.41\r\n\r\n Simon 3.40 \r\n"},
@@ -63,7 +62,7 @@ def test_rooms_are_added_from_a_list() -> None:
 def test_list_with_a_repeated_room_is_refused() -> None:
     """Two buildings can number their rooms alike, so a repeat could be a mistake."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         client.post("/tournaments/iv/rooms", data={"names": "1.01"})
         response = client.post(
             "/tournaments/iv/rooms",
@@ -79,7 +78,7 @@ def test_list_with_a_repeated_room_is_refused() -> None:
 def test_room_moves_to_a_position_in_the_list() -> None:
     """The other rooms stay in order around it."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         client.post(
             "/tournaments/iv/rooms",
             data={"names": "Simon 3.40\nSimon 3.41\nSimon 3.42\nSimon 3.43"},
@@ -93,7 +92,7 @@ def test_room_moves_to_a_position_in_the_list() -> None:
 def test_room_is_renamed() -> None:
     """A room's page shows its new name, and refuses one that is taken."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         client.post("/tournaments/iv/rooms", data={"names": "Simon 3.40\nSimon 3.41"})
         renamed = client.post("/tournaments/iv/rooms/1", data={"name": "Roscoe 1.01"})
         refused = client.post("/tournaments/iv/rooms/1", data={"name": "Simon 3.41"})
@@ -140,10 +139,9 @@ def test_draw_page_is_in_order_of_room_and_team() -> None:
 def test_round_says_how_many_rooms_it_needs() -> None:
     """A round without enough rooms cannot be drawn, and leads to adding more."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         for team in ("Manchester A", "Imperial A", "Oxford A", "Zagreb A"):
             client.post("/api/v1/teams", json={"name": team, "tournament_id": 1})
-        client.post("/tournaments/iv/rounds", data={"sequence": 1})
         refused = client.post("/tournaments/iv/rounds/1/draw")
         response = client.get("/tournaments/iv/rounds/1")
 
@@ -155,8 +153,7 @@ def test_round_says_how_many_rooms_it_needs() -> None:
 def test_undrawn_round_has_no_draw_page() -> None:
     """There is nothing to show or announce before a round is drawn."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
-        client.post("/tournaments/iv/rounds", data={"sequence": 1})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         page = client.get("/tournaments/iv/rounds/1/draw")
         announced = client.post(
             "/tournaments/iv/rounds/1/draw/announced-rooms",
@@ -269,9 +266,8 @@ def test_renamed_room_has_to_be_announced() -> None:
 def test_ticks_can_be_filled_in_together() -> None:
     """Every room can be ticked or unticked at once, which saves nothing yet."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         client.post("/tournaments/iv/rooms", data={"names": "Simon 3.40\nSimon 3.41"})
-        client.post("/tournaments/iv/rounds", data={"sequence": 1})
         client.post(
             "/tournaments/iv/rounds/1/rooms",
             data={"available_before": [1, 2], "available": [2], "rounds": "this"},
@@ -290,7 +286,7 @@ def test_ticks_can_be_filled_in_together() -> None:
 def test_change_can_include_later_rounds() -> None:
     """A room that is lost for good is lost in the rounds that already exist."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         client.post("/tournaments/iv/rooms", data={"names": "Simon 3.40"})
         for sequence in (1, 2, 3):
             client.post("/tournaments/iv/rounds", data={"sequence": sequence})
@@ -309,9 +305,8 @@ def test_change_can_include_later_rounds() -> None:
 def test_old_page_keeps_changes_to_other_rooms() -> None:
     """Saving changes only the rooms whose ticks were changed on that page."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         client.post("/tournaments/iv/rooms", data={"names": "Simon 3.40\nSimon 3.41"})
-        client.post("/tournaments/iv/rounds", data={"sequence": 1})
         client.post(
             "/tournaments/iv/rounds/1/rooms",
             data={"available_before": [1, 2], "available": [2], "rounds": "this"},

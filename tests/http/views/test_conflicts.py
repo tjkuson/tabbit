@@ -6,7 +6,7 @@ from tabbit.testing import http_client
 def test_same_institution_rule_is_changed() -> None:
     """The page shows the new rule, which applies to every judge."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         before = client.get("/tournaments/iv/conflicts")
         after = client.post(
             "/tournaments/iv/conflicts/same-institution",
@@ -20,7 +20,7 @@ def test_same_institution_rule_is_changed() -> None:
 def test_kind_is_added_and_changed() -> None:
     """A director decides which conflicts there are, and how much each one matters."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         client.post(
             "/tournaments/iv/conflicts/kinds",
             data={"name": "Teammate", "level": "never"},
@@ -39,7 +39,7 @@ def test_kind_is_added_and_changed() -> None:
 def test_kind_needs_its_own_name() -> None:
     """The page explains that the name is taken, for a new kind or a renamed one."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         for name in ("Coach", "Former teammate"):
             client.post(
                 "/tournaments/iv/conflicts/kinds",
@@ -63,7 +63,7 @@ def test_kind_needs_its_own_name() -> None:
 def test_only_an_unused_kind_can_be_deleted() -> None:
     """The page does not offer to delete a kind that a judge has a conflict of."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         client.post("/tournaments/iv/institutions", data={"names": "Manchester"})
         client.post(
             "/tournaments/iv/teams",
@@ -109,8 +109,11 @@ def test_only_an_unused_kind_can_be_deleted() -> None:
 def test_kind_is_only_found_in_its_own_tournament() -> None:
     """Another tournament's pages cannot delete it."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
-        client.post("/", data={"name": "Zagreb Open", "slug": "zagrebopen"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={"name": "Zagreb Open", "slug": "zagrebopen", "rounds": 1},
+        )
         client.post(
             "/tournaments/iv/conflicts/kinds",
             data={"name": "Coach", "level": "never"},
