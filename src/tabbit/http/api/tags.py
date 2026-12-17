@@ -47,7 +47,10 @@ async def create_tag(
     session: SessionDep,
 ) -> Tag:
     """Create a tag."""
-    tag_create = db_schemas.TagCreate(**tag.model_dump())
+    tag_create = db_schemas.TagCreate(
+        tournament_id=tag.tournament_id,
+        name=tag.name,
+    )
     db_tag = await crud.create_tag(session, tag_create)
     response.headers["Location"] = str(request.url_for("get_tag", tag_id=db_tag.id))
     return Tag.model_validate(db_tag)

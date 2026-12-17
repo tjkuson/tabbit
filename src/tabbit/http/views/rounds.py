@@ -19,11 +19,9 @@ from pydantic import Json
 
 from tabbit.database.operations import debate as debate_crud
 from tabbit.database.operations import draw
-from tabbit.database.operations import judge_availability
 from tabbit.database.operations import motion as motion_crud
-from tabbit.database.operations import room_allocation
 from tabbit.database.operations import round as crud
-from tabbit.database.operations import team as team_crud
+from tabbit.database.operations.availability import count_available
 from tabbit.database.schemas.room import Room
 from tabbit.database.schemas.round import RoundCreate
 from tabbit.database.session import SessionDep
@@ -98,6 +96,7 @@ async def add_round(
         tournament_id=tournament.id,
         sequence=form.sequence,
         name=f"Round {form.sequence}",
+        abbreviation=None,
     )
     try:
         await crud.create_round(session, round_)
@@ -124,10 +123,9 @@ async def round_page(
     session: SessionDep,
 ) -> Response:
     """Show a round's debates and ballots, or what it needs before it is drawn."""
-    team_count = await team_crud.count_teams(session, tournament.id)
+    counts = await count_available(session, tournament.id)
+    available = counts[round_.id]
     motion_count = await motion_crud.count_motions(session, round_.id)
-    rooms = await room_allocation.list_room_availability(session, round_.id)
-    judges = await judge_availability.list_judge_availability(session, round_.id)
     debates = await debate_crud.list_debate_details_in_round(session, round_.id)
     missing = []
     entered = []
@@ -148,10 +146,9 @@ async def round_page(
             "tournament": tournament,
             "round": round_,
             "current": current,
-            "turnout": Turnout(team_count),
+            "turnout": Turnout(available.teams),
             "motion_count": motion_count,
-            "available_room_count": sum(room.is_available for room in rooms),
-            "available_judge_count": sum(judge.is_available for judge in judges),
+            "available": available,
             "positions": list(DebatePosition),
             "missing": missing,
             "entered": entered,

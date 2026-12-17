@@ -19,11 +19,6 @@ class RoundBase(BaseModel):
         description="The full name of the round.",
         examples=["Round 1"],
     )
-    abbreviation: NonBlankStr | None = Field(
-        default=None,
-        description="The abbreviated name of the round.",
-        examples=["R1"],
-    )
     tournament_id: StrictPositiveInt64 = Field(
         description="The tournament ID.",
         examples=[42],
@@ -40,6 +35,12 @@ class RoundBase(BaseModel):
 class RoundCreate(RoundBase):
     model_config = ConfigDict(extra="forbid")
 
+    abbreviation: NonBlankStr | None = Field(
+        default=None,
+        description="The abbreviated name of the round.",
+        examples=["R1"],
+    )
+
 
 @final
 class Round(RoundBase):
@@ -48,6 +49,10 @@ class Round(RoundBase):
     id: int = Field(
         description="The round ID.",
         examples=[42],
+    )
+    abbreviation: str | None = Field(
+        description="The abbreviated name of the round.",
+        examples=["R1"],
     )
 
 

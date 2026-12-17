@@ -15,7 +15,7 @@ class RoundCreate:
     tournament_id: int
     sequence: int
     name: str
-    abbreviation: str | None = None
+    abbreviation: str | None
 
 
 @final
@@ -41,6 +41,20 @@ class RoundDetails:
     name: str
     abbreviation: str | None
     progress: Progress
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class AvailableCounts:
+    """Schema for how many teams, judges, and rooms are available for a round.
+
+    The chairs are the judges who can chair a debate.
+    """
+
+    teams: int
+    judges: int
+    chairs: int
+    rooms: int
 
 
 @final

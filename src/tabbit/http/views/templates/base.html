@@ -18,6 +18,7 @@
                 <li><a href="{{ url_for('judges_page', slug=tournament.slug) }}">Judges</a></li>
                 <li><a href="{{ url_for('conflicts_page', slug=tournament.slug) }}">Conflicts</a></li>
                 <li><a href="{{ url_for('rooms_page', slug=tournament.slug) }}">Rooms</a></li>
+                <li><a href="{{ url_for('availability_page', slug=tournament.slug, grid='teams') }}">Availability</a></li>
                 <li><a href="{{ url_for('standings_page', slug=tournament.slug) }}">Standings</a></li>
                 {% endif %}
             </ul>

@@ -8,18 +8,18 @@ from pydantic import Field
 from pydantic import Strict
 from pydantic import StrictBool
 
-from tabbit.debating.judges import ALLOWED_STRENGTHS
+from tabbit.debating.judges import ALLOWED_BASE_SCORES
 from tabbit.debating.judges import JudgeRole
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import Page
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
-type Strength = Annotated[
+type BaseScore = Annotated[
     int,
-    Field(ge=min(ALLOWED_STRENGTHS), le=max(ALLOWED_STRENGTHS)),
+    Field(ge=min(ALLOWED_BASE_SCORES), le=max(ALLOWED_BASE_SCORES)),
 ]
-type StrictStrength = Annotated[Strength, Strict()]
+type StrictBaseScore = Annotated[BaseScore, Strict()]
 
 
 class JudgeBase(BaseModel):
@@ -47,8 +47,8 @@ class JudgeBase(BaseModel):
         ),
         examples=[JudgeRole.CHAIR],
     )
-    strength: StrictStrength = Field(
-        description="How good the judge is. A stronger judge has a higher number.",
+    base_score: StrictBaseScore = Field(
+        description="How good the judge is, before any feedback. Higher is better.",
         examples=[8],
     )
 
@@ -89,9 +89,9 @@ class JudgePatch(BaseModel):
         description="The highest role that the judge can have; not updated if unset.",
         examples=[JudgeRole.CHAIR],
     )
-    strength: StrictStrength | MISSING = Field(
+    base_score: StrictBaseScore | MISSING = Field(
         default=MISSING,
-        description="How good the judge is; not updated if unset.",
+        description="How good the judge is, before any feedback; not updated if unset.",
         examples=[8],
     )
 

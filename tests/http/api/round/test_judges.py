@@ -16,7 +16,7 @@ def _add_judge_and_rounds(client: TestClient) -> None:
             "tournament_id": 1,
             "institution_id": None,
             "highest_role": "chair",
-            "strength": 8,
+            "base_score": 8,
         },
     )
     for sequence in (1, 2):
@@ -84,7 +84,7 @@ def test_round_only_has_judges_from_its_own_tournament() -> None:
                 "tournament_id": 2,
                 "institution_id": None,
                 "highest_role": "chair",
-                "strength": 8,
+                "base_score": 8,
             },
         )
         changed = client.put("/api/v1/rounds/1/judges/2", json={"is_available": False})

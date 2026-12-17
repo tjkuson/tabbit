@@ -42,7 +42,10 @@ async def create_room(
     session: SessionDep,
 ) -> Room:
     """Create a room, which is used after the tournament's other rooms."""
-    room_create = db_schemas.RoomCreate(**room.model_dump())
+    room_create = db_schemas.RoomCreate(
+        tournament_id=room.tournament_id,
+        name=room.name,
+    )
     try:
         db_room = await crud.create_room(session, room_create)
     except TabbitRoomNameTakenError as exc:

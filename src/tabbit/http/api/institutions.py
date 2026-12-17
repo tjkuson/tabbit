@@ -42,7 +42,10 @@ async def create_institution(
     session: SessionDep,
 ) -> Institution:
     """Create an institution."""
-    institution_create = db_schemas.InstitutionCreate(**institution.model_dump())
+    institution_create = db_schemas.InstitutionCreate(
+        tournament_id=institution.tournament_id,
+        name=institution.name,
+    )
     try:
         db_institution = await crud.create_institution(session, institution_create)
     except TabbitInstitutionNameTakenError as exc:

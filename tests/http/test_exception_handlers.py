@@ -23,7 +23,10 @@ def test_missing_page_returns_html() -> None:
 def test_incomplete_form_returns_html() -> None:
     """A name made only of spaces is refused with a page, not JSON."""
     with http_client() as client:
-        response = client.post("/", data={"name": " ", "slug": "manchesteriv"})
+        response = client.post(
+            "/",
+            data={"name": " ", "slug": "manchesteriv", "rounds": 1},
+        )
 
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
     assert "Check the form" in response.text

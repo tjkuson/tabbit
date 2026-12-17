@@ -4,7 +4,7 @@
 {% block content %}
 <h1>{{ judge.name }}</h1>
 <form method="post" action="{{ url_for('change_judge', slug=tournament.slug, judge_id=judge.id) }}">
-    {{ judge_fields(institutions, roles, allowed_strengths, judge, judge.institution.id if judge.institution is not none else none) }}
+    {{ judge_fields(institutions, roles, allowed_base_scores, judge, judge.institution.id if judge.institution is not none else none) }}
     <button>Save judge</button>
 </form>
 

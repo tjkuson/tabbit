@@ -4,6 +4,7 @@ from pydantic import MISSING
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
+from pydantic import StrictBool
 
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import Page
@@ -18,11 +19,6 @@ class TeamBase(BaseModel):
         description="The full name of the team.",
         examples=["Edinburgh University Debates Union A"],
     )
-    abbreviation: NonBlankStr | None = Field(
-        default=None,
-        description="The abbreviated name of the team.",
-        examples=["EUDU A"],
-    )
     tournament_id: StrictPositiveInt64 = Field(
         description="The tournament ID.",
         examples=[42],
@@ -33,6 +29,12 @@ class TeamBase(BaseModel):
 class TeamCreate(TeamBase):
     model_config = ConfigDict(extra="forbid")
 
+    abbreviation: NonBlankStr | None = Field(
+        default=None,
+        description="The abbreviated name of the team.",
+        examples=["EUDU A"],
+    )
+
 
 @final
 class Team(TeamBase):
@@ -41,6 +43,10 @@ class Team(TeamBase):
     id: int = Field(
         description="The team ID.",
         examples=[42],
+    )
+    abbreviation: str | None = Field(
+        description="The abbreviated name of the team.",
+        examples=["EUDU A"],
     )
 
 
@@ -69,4 +75,26 @@ class ListTeamsQuery(Page):
     tournament_id: PositiveInt64 | None = Field(
         default=None,
         description="Optional tournament ID filter to search for a team.",
+    )
+
+
+@final
+class TeamAvailability(BaseModel):
+    """Whether a team can debate in a round."""
+
+    team_id: int = Field(
+        description="The team ID.",
+        examples=[42],
+    )
+    is_available: bool = Field(
+        description="Whether the team can debate in the round.",
+    )
+
+
+@final
+class TeamAvailabilityChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    is_available: StrictBool = Field(
+        description="Whether the team can debate in the round.",
     )

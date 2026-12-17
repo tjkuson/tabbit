@@ -7,7 +7,7 @@ from tabbit.testing import http_client
 
 def _add_teams(client: TestClient, *teams: str) -> None:
     """Add a tournament with these teams. Team 1 has speakers 1 and 2, and so on."""
-    client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+    client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
     for team in teams:
         client.post(
             "/tournaments/iv/teams",
@@ -44,7 +44,7 @@ def test_refused_team_stays_in_the_form() -> None:
 def test_speakers_can_be_from_different_institutions() -> None:
     """Each speaker's own institution is saved, and it can be corrected later."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         client.post("/tournaments/iv/institutions", data={"names": "Oxford\nZagreb"})
         client.post(
             "/tournaments/iv/teams",
@@ -70,7 +70,7 @@ def test_speakers_can_be_from_different_institutions() -> None:
 def test_institution_has_to_be_chosen() -> None:
     """Forgetting it is refused, because that would hide the speakers' conflicts."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv"})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         team = {
             "name": "Manchester A",
             "first_speaker": "Alan Turing",
@@ -155,7 +155,6 @@ def test_drawn_team_is_kept() -> None:
     with http_client() as client:
         _add_teams(client, "Manchester A", "Imperial A", "Oxford A", "Zagreb A")
         client.post("/tournaments/iv/rooms", data={"names": "Simon 3.40"})
-        client.post("/tournaments/iv/rounds", data={"sequence": 1})
         client.post("/tournaments/iv/rounds/1/draw")
         response = client.post("/tournaments/iv/teams/1/delete")
         team = client.get("/tournaments/iv/teams/1")
@@ -169,7 +168,10 @@ def test_team_is_only_listed_in_its_own_tournament() -> None:
     """Another tournament does not list the team."""
     with http_client() as client:
         _add_teams(client, "Manchester A")
-        client.post("/", data={"name": "Zagreb Open", "slug": "zagrebopen"})
+        client.post(
+            "/",
+            data={"name": "Zagreb Open", "slug": "zagrebopen", "rounds": 1},
+        )
         response = client.get("/tournaments/zagrebopen/teams")
 
     assert "Manchester A" not in response.text

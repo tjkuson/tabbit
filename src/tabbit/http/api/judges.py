@@ -46,7 +46,13 @@ async def create_judge(
     session: SessionDep,
 ) -> Judge:
     """Create a judge."""
-    judge_create = db_schemas.JudgeCreate(**judge.model_dump())
+    judge_create = db_schemas.JudgeCreate(
+        tournament_id=judge.tournament_id,
+        institution_id=judge.institution_id,
+        name=judge.name,
+        highest_role=judge.highest_role,
+        base_score=judge.base_score,
+    )
     db_judge = await crud.create_judge(session, judge_create)
     response.headers["Location"] = str(
         request.url_for("get_judge", judge_id=db_judge.id)

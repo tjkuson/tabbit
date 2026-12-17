@@ -42,7 +42,11 @@ async def create_team(
     session: SessionDep,
 ) -> Team:
     """Create a team."""
-    team_create = db_schemas.TeamCreate(**team.model_dump())
+    team_create = db_schemas.TeamCreate(
+        tournament_id=team.tournament_id,
+        name=team.name,
+        abbreviation=team.abbreviation,
+    )
     try:
         db_team = await crud.create_team(session, team_create)
     except TabbitTeamNameTakenError as exc:

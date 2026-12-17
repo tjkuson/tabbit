@@ -42,7 +42,11 @@ async def create_conflict_kind(
     session: SessionDep,
 ) -> ConflictKind:
     """Create a kind of conflict."""
-    kind_create = db_schemas.ConflictKindCreate(**kind.model_dump())
+    kind_create = db_schemas.ConflictKindCreate(
+        tournament_id=kind.tournament_id,
+        name=kind.name,
+        level=kind.level,
+    )
     try:
         db_kind = await crud.create_conflict_kind(session, kind_create)
     except TabbitConflictKindNameTakenError as exc:

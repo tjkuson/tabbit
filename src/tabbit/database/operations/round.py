@@ -23,7 +23,7 @@ async def create_round(
     session: AsyncSession,
     round_create: RoundCreate,
 ) -> Round:
-    """Create a round, with the same rooms and judges available as the one before.
+    """Create a round, with the same availability as the one before.
 
     Args:
         session: The database session to use for the operation.
@@ -69,6 +69,20 @@ async def create_round(
         .order_by(models.Round.sequence.desc())
         .limit(1)
         .scalar_subquery()
+    )
+    await session.execute(
+        insert(models.UnavailableTeam).from_select(
+            [
+                models.UnavailableTeam.round_id,
+                models.UnavailableTeam.team_id,
+                models.UnavailableTeam.tournament_id,
+            ],
+            select(
+                literal(round_model.id),
+                models.UnavailableTeam.team_id,
+                models.UnavailableTeam.tournament_id,
+            ).where(models.UnavailableTeam.round_id == previous_round_id),
+        ),
     )
     await session.execute(
         insert(models.UnavailableRoom).from_select(

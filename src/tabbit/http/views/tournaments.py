@@ -11,11 +11,14 @@ from fastapi import Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from pydantic import ConfigDict
+from pydantic import Field
 
 from tabbit.database.operations import judge as judge_crud
 from tabbit.database.operations import room as room_crud
+from tabbit.database.operations import round as round_crud
 from tabbit.database.operations import team as team_crud
 from tabbit.database.operations import tournament as crud
+from tabbit.database.schemas.round import RoundCreate
 from tabbit.database.schemas.round import RoundDetails
 from tabbit.database.schemas.tournament import TournamentCreate
 from tabbit.database.session import SessionDep
@@ -37,6 +40,7 @@ class TournamentForm(BaseModel):
 
     name: NonBlankStr
     slug: Slug
+    rounds: Annotated[int, Field(ge=1, le=20)]
 
 
 @tournaments_router.get("/")
@@ -56,15 +60,15 @@ async def add_tournament(
     form: Annotated[TournamentForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Add a tournament, unless its slug is taken."""
-    tournament = TournamentCreate(
+    """Add a tournament and its rounds, unless its slug is taken."""
+    tournament_create = TournamentCreate(
         name=form.name,
         abbreviation=None,
         slug=form.slug,
         same_institution_rule=SameInstitutionRule.NEVER,
     )
     try:
-        await crud.create_tournament(session, tournament)
+        tournament = await crud.create_tournament(session, tournament_create)
     except TabbitSlugTakenError:
         tournaments = await crud.list_all_tournaments(session)
         return templates.TemplateResponse(
@@ -73,6 +77,15 @@ async def add_tournament(
             context={"tournaments": tournaments, "refused": form},
             status_code=http.HTTPStatus.CONFLICT,
         )
+
+    for sequence in range(1, form.rounds + 1):
+        round_create = RoundCreate(
+            tournament_id=tournament.id,
+            sequence=sequence,
+            name=f"Round {sequence}",
+            abbreviation=None,
+        )
+        await round_crud.create_round(session, round_create)
 
     return RedirectResponse(
         request.url_for("tournament_page", slug=form.slug),

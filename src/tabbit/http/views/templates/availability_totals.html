@@ -1,0 +1,33 @@
+{% from "macros.html" import count %}
+<tr>
+    <td></td>
+    {% for summary in rounds %}
+    <th scope="col"><a href="{{ url_for('round_page', slug=tournament.slug, round_id=summary.round.id) }}">{{ summary.round.name }}</a></th>
+    {% endfor %}
+</tr>
+<tr>
+    <th scope="row">Teams available</th>
+    {% for summary in rounds %}
+    <td>{{ summary.available.teams }}{% if summary.missing_teams > 0 %} (add {{ summary.missing_teams }}){% endif %}</td>
+    {% endfor %}
+</tr>
+<tr>
+    <th scope="row">Judges available</th>
+    {% for summary in rounds %}
+    <td>{{ summary.available.judges }}{% if summary.missing_chairs > 0 %} ({{ count(summary.missing_chairs, "chair") }} short){% endif %}</td>
+    {% endfor %}
+</tr>
+<tr>
+    <th scope="row">Rooms available</th>
+    {% for summary in rounds %}
+    <td>{{ summary.available.rooms }}{% if summary.missing_rooms > 0 %} ({{ summary.missing_rooms }} short){% endif %}</td>
+    {% endfor %}
+</tr>
+{% for summary in rounds if summary.moved_debates > 0 %}
+<tr>
+    <td colspan="{{ rounds | length + 1 }}" role="alert">
+        {{ count(summary.moved_debates, "debate") }} in {{ summary.round.name }} {{ "has" if summary.moved_debates == 1 else "have" }} moved to another room.
+        <a href="{{ url_for('round_page', slug=tournament.slug, round_id=summary.round.id) }}">See where, and tell the teams</a>.
+    </td>
+</tr>
+{% endfor %}

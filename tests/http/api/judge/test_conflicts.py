@@ -30,7 +30,7 @@ def _add_people(client: TestClient) -> None:
             "tournament_id": 1,
             "institution_id": 1,
             "highest_role": "chair",
-            "strength": 8,
+            "base_score": 8,
         },
     )
     client.post(

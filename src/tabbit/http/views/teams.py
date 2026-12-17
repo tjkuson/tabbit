@@ -124,7 +124,11 @@ async def add_team(
     try:
         team = await crud.create_team(
             session,
-            TeamCreate(tournament_id=tournament.id, name=form.name),
+            TeamCreate(
+                tournament_id=tournament.id,
+                name=form.name,
+                abbreviation=None,
+            ),
         )
     except TabbitTeamNameTakenError:
         teams = await crud.list_team_details(session, tournament.id)

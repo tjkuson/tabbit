@@ -41,7 +41,11 @@ async def create_speaker(
     session: SessionDep,
 ) -> Speaker:
     """Create a speaker."""
-    speaker_create = db_schemas.SpeakerCreate(**speaker.model_dump())
+    speaker_create = db_schemas.SpeakerCreate(
+        team_id=speaker.team_id,
+        institution_id=speaker.institution_id,
+        name=speaker.name,
+    )
     try:
         db_speaker = await crud.create_speaker(session, speaker_create)
     except TabbitTeamNotFoundError as exc:
