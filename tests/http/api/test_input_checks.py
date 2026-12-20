@@ -13,8 +13,11 @@ def test_name_cannot_be_blank() -> None:
             json={"name": "   ", "slug": "manchesteriv"},
         )
 
-    [error] = response.json()["detail"]
+    problem = response.json()
+    [error] = problem["errors"]
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
+    assert response.headers["content-type"] == "application/problem+json"
+    assert problem["type"] == "/problems/invalid-request"
     assert error["loc"] == ["body", "name"]
 
 
@@ -35,7 +38,7 @@ def test_name_cannot_be_cleared() -> None:
     with http_client() as client:
         response = client.patch("/api/v1/tournaments/1", json={"name": None})
 
-    [error] = response.json()["detail"]
+    [error] = response.json()["errors"]
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
     assert error["loc"] == ["body", "name"]
 
@@ -49,7 +52,7 @@ def test_page_must_be_in_range(field: str, value: int) -> None:
     with http_client() as client:
         response = client.get("/api/v1/teams", params={field: value})
 
-    [error] = response.json()["detail"]
+    [error] = response.json()["errors"]
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
     assert error["loc"] == ["query", field]
 
@@ -65,7 +68,7 @@ def test_id_too_large_for_the_database_is_rejected() -> None:
         )
 
     assert [
-        response.json()["detail"][0]["loc"] for response in (in_path, in_query, in_body)
+        response.json()["errors"][0]["loc"] for response in (in_path, in_query, in_body)
     ] == [
         ["path", "team_id"],
         ["query", "tournament_id"],
@@ -81,7 +84,7 @@ def test_true_is_not_an_id() -> None:
             json={"name": "Zagreb A", "tournament_id": True},
         )
 
-    [error] = response.json()["detail"]
+    [error] = response.json()["errors"]
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
     assert error["loc"] == ["body", "tournament_id"]
 
@@ -91,7 +94,7 @@ def test_misspelled_field_is_rejected() -> None:
     with http_client() as client:
         response = client.patch("/api/v1/tournaments/1", json={"nme": "Zagreb Open"})
 
-    [error] = response.json()["detail"]
+    [error] = response.json()["errors"]
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
     assert error["loc"] == ["body", "nme"]
 
@@ -101,6 +104,6 @@ def test_misspelled_filter_is_rejected() -> None:
     with http_client() as client:
         response = client.get("/api/v1/teams", params={"tournment_id": 1})
 
-    [error] = response.json()["detail"]
+    [error] = response.json()["errors"]
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
     assert error["loc"] == ["query", "tournment_id"]

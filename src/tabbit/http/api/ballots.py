@@ -13,8 +13,11 @@ from tabbit.database.session import SessionDep
 from tabbit.debating.british_parliamentary import DecidedDebate
 from tabbit.exceptions import TabbitBallotChangedError
 from tabbit.http.api.enums import Tags
-from tabbit.http.api.responses import conflict_response
-from tabbit.http.api.responses import not_found_response
+from tabbit.http.api.problems import BallotChanged
+from tabbit.http.api.problems import MissingOrInUse
+from tabbit.http.api.problems import RefusalError
+from tabbit.http.api.problems import conflict_response
+from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.ballot import Ballot
 from tabbit.http.api.schemas.fields import PositiveInt64
 
@@ -30,7 +33,9 @@ ballots_router: Final = APIRouter(
     responses=not_found_response("debate")
     | conflict_response(
         "The debate's latest ballot has a different revision, or a speaker is not on "
-        "the team that they spoke for"
+        "the team that they spoke for",
+        BallotChanged,
+        MissingOrInUse,
     )
     | {http.HTTPStatus.CREATED: {"description": "The debate had no ballot."}},
 )
@@ -55,10 +60,7 @@ async def put_ballot(
             revision=ballot.revision,
         )
     except TabbitBallotChangedError as exc:
-        raise HTTPException(
-            http.HTTPStatus.CONFLICT,
-            "This does not correct the latest revision of the ballot.",
-        ) from exc
+        raise RefusalError(BallotChanged()) from exc
     return Response(
         status_code=http.HTTPStatus.CREATED
         if details.ballot_revision == 0

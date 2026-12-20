@@ -69,9 +69,8 @@ def test_institution_is_not_added_twice(name: str, same_name: str) -> None:
         renamed = client.patch("/api/v1/institutions/2", json={"name": same_name})
         corrected = client.patch("/api/v1/institutions/1", json={"name": same_name})
 
-    detail = "An institution with this name already exists in this tournament."
-    assert repeated.json() == {"detail": detail}
-    assert renamed.json() == {"detail": detail}
+    assert repeated.json()["type"] == "/problems/name-taken"
+    assert renamed.json()["type"] == "/problems/name-taken"
     assert corrected.json()["name"] == same_name
 
 

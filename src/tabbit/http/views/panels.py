@@ -1,0 +1,573 @@
+import http
+from collections.abc import Mapping
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Annotated
+from typing import Final
+from typing import Literal
+from typing import Self
+from typing import assert_never
+from typing import final
+
+from fastapi import APIRouter
+from fastapi import Form
+from fastapi import HTTPException
+from fastapi import Request
+from fastapi import Response
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel
+from pydantic import ConfigDict
+from pydantic import Field
+from pydantic import Json
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from tabbit.database.operations import debate as debate_crud
+from tabbit.database.operations import panel as crud
+from tabbit.database.schemas.conflict_kind import ConflictKind
+from tabbit.database.schemas.debate import DebateDetails
+from tabbit.database.schemas.institution import Institution
+from tabbit.database.schemas.judge import Judge
+from tabbit.database.schemas.judge import JudgePlace
+from tabbit.database.schemas.speaker import Speaker
+from tabbit.database.schemas.team import TeamDetails
+from tabbit.database.session import SessionDep
+from tabbit.debating import judges
+from tabbit.debating import panels
+from tabbit.debating.judges import ConflictLevel
+from tabbit.debating.judges import JudgeId
+from tabbit.debating.judges import JudgeRole
+from tabbit.debating.panels import DebateId
+from tabbit.debating.panels import TabbitChairTakenError
+from tabbit.debating.panels import TabbitConflictsNotAcceptedError
+from tabbit.debating.panels import TabbitConflictsNotFoundError
+from tabbit.debating.panels import TabbitJudgesElsewhereError
+from tabbit.debating.panels import TabbitJudgesUnavailableError
+from tabbit.exceptions import TabbitJudgesNotFoundError
+from tabbit.exceptions import TabbitOtherDrawError
+from tabbit.http.api.schemas.fields import PositiveInt64
+from tabbit.http.views.dependencies import ConflictKindsDep
+from tabbit.http.views.dependencies import DebateDep
+from tabbit.http.views.dependencies import InstitutionsDep
+from tabbit.http.views.dependencies import RoundDep
+from tabbit.http.views.dependencies import TournamentDep
+from tabbit.http.views.forms import ShownSeat
+from tabbit.http.views.templating import templates
+
+panels_router: Final = APIRouter(prefix="/tournaments/{slug}")
+
+
+@final
+class SameInstitutionAcceptance(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Literal["same_institution"]
+    speaker_id: PositiveInt64
+    institution_id: PositiveInt64
+    level: ConflictLevel
+
+    def to_domain(self) -> panels.AcceptedConflict:
+        return panels.AcceptedConflict(
+            speaker_id=self.speaker_id,
+            reason=judges.SameInstitution(institution_id=self.institution_id),
+            level=self.level,
+        )
+
+
+@final
+class InstitutionConflictAcceptance(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Literal["institution_conflict"]
+    speaker_id: PositiveInt64
+    institution_id: PositiveInt64
+    kind_id: PositiveInt64
+    level: ConflictLevel
+
+    def to_domain(self) -> panels.AcceptedConflict:
+        reason = judges.InstitutionConflict(
+            institution_id=self.institution_id,
+            kind_id=self.kind_id,
+        )
+        return panels.AcceptedConflict(
+            speaker_id=self.speaker_id,
+            reason=reason,
+            level=self.level,
+        )
+
+
+@final
+class SpeakerConflictAcceptance(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Literal["speaker_conflict"]
+    speaker_id: PositiveInt64
+    kind_id: PositiveInt64
+    level: ConflictLevel
+
+    def to_domain(self) -> panels.AcceptedConflict:
+        reason = judges.SpeakerConflict(
+            speaker_id=self.speaker_id,
+            kind_id=self.kind_id,
+        )
+        return panels.AcceptedConflict(
+            speaker_id=self.speaker_id,
+            reason=reason,
+            level=self.level,
+        )
+
+
+type Acceptance = Annotated[
+    SameInstitutionAcceptance
+    | InstitutionConflictAcceptance
+    | SpeakerConflictAcceptance,
+    Field(discriminator="reason"),
+]
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class ConflictInWords:
+    """A conflict as a director reads it, and what a form sends to accept it."""
+
+    judge: Judge
+    speaker: Speaker
+    team: TeamDetails
+    reason: str
+    level: ConflictLevel
+    acceptance: Acceptance
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class Names:
+    """What a conflict's IDs stand for."""
+
+    judges: Mapping[int, Judge]
+    speakers: Mapping[int, Speaker]
+    teams: Mapping[int, TeamDetails]
+    institutions: Mapping[int, Institution]
+    kinds: Mapping[int, ConflictKind]
+
+    @classmethod
+    def in_round(
+        cls,
+        places: Sequence[JudgePlace],
+        debates: Sequence[DebateDetails],
+        institutions: Sequence[Institution],
+        kinds: Sequence[ConflictKind],
+    ) -> Self:
+        teams = [team for debate in debates for team in debate.teams.values()]
+        speakers = [speaker for team in teams for speaker in team.speakers]
+        return cls(
+            judges={judge_place.judge.id: judge_place.judge for judge_place in places},
+            speakers={speaker.id: speaker for speaker in speakers},
+            teams={team.id: team for team in teams},
+            institutions={institution.id: institution for institution in institutions},
+            kinds={kind.id: kind for kind in kinds},
+        )
+
+    def put_in_words(self, conflict: judges.Conflict) -> ConflictInWords:
+        speaker_id = conflict.speaker.id
+        match conflict.reason:
+            case judges.SameInstitution(institution_id=institution_id):
+                reason = f"both from {self.institutions[institution_id].name}"
+                acceptance = SameInstitutionAcceptance(
+                    reason="same_institution",
+                    speaker_id=speaker_id,
+                    institution_id=institution_id,
+                    level=conflict.level,
+                )
+            case judges.InstitutionConflict(
+                institution_id=institution_id,
+                kind_id=kind_id,
+            ):
+                kind = self.kinds[kind_id].name
+                reason = f"{kind}, {self.institutions[institution_id].name}"
+                acceptance = InstitutionConflictAcceptance(
+                    reason="institution_conflict",
+                    speaker_id=speaker_id,
+                    institution_id=institution_id,
+                    kind_id=kind_id,
+                    level=conflict.level,
+                )
+            case judges.SpeakerConflict(kind_id=kind_id):
+                reason = self.kinds[kind_id].name
+                acceptance = SpeakerConflictAcceptance(
+                    reason="speaker_conflict",
+                    speaker_id=speaker_id,
+                    kind_id=kind_id,
+                    level=conflict.level,
+                )
+            case _:  # pragma: no cover
+                assert_never(conflict.reason)
+        return ConflictInWords(
+            judge=self.judges[conflict.judge_id],
+            speaker=self.speakers[speaker_id],
+            team=self.teams[conflict.speaker.team_id],
+            reason=reason,
+            level=conflict.level,
+            acceptance=acceptance,
+        )
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class SeatedJudge:
+    judge: Judge
+    role: JudgeRole
+    is_available: bool
+    accepted_conflicts: Sequence[ConflictInWords]
+    unaccepted_conflicts: Sequence[ConflictInWords]
+
+    @property
+    def is_above_highest_role(self) -> bool:
+        return self.role.outranks(self.judge.highest_role)
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class Panel:
+    """A debate, its judges from the chair down, and the judges who can join them.
+
+    A judge who is not available can only join a debate that has been held.
+    """
+
+    debate: DebateDetails
+    judges: Sequence[SeatedJudge]
+    can_join: Sequence[Judge]
+
+    @classmethod
+    def of_debate(
+        cls,
+        debate: DebateDetails,
+        places: Sequence[JudgePlace],
+        names: Names,
+    ) -> Self:
+        seated_judges = [
+            SeatedJudge(
+                judge=judge_place.judge,
+                role=judge_place.place.role,
+                is_available=judge_place.is_available,
+                accepted_conflicts=[
+                    names.put_in_words(conflict)
+                    for conflict in judge_place.accepted_conflicts
+                ],
+                unaccepted_conflicts=[
+                    names.put_in_words(conflict)
+                    for conflict in judge_place.unaccepted_conflicts
+                ],
+            )
+            for judge_place in places
+            if isinstance(judge_place.place, panels.Seat)
+            and judge_place.place.debate_id == debate.id
+        ]
+        from_the_chair_down = [
+            seated
+            for role in JudgeRole
+            for seated in seated_judges
+            if seated.role == role
+        ]
+        can_join = [
+            judge_place.judge
+            for judge_place in places
+            if judge_place.place == panels.Unplaced()
+            and (judge_place.is_available or debate.has_ballot)
+        ]
+        return cls(debate=debate, judges=from_the_chair_down, can_join=can_join)
+
+    @property
+    def has_chair(self) -> bool:
+        return any(seated.role == JudgeRole.CHAIR for seated in self.judges)
+
+    @property
+    def needs_chair(self) -> bool:
+        """Say whether the debate is still to be held, and has nobody in the chair."""
+        return not self.debate.has_ballot and not self.has_chair
+
+    @property
+    def free_roles(self) -> list[JudgeRole]:
+        """List the roles that a judge can be given. A debate has one chair."""
+        return [
+            role for role in JudgeRole if role != JudgeRole.CHAIR or not self.has_chair
+        ]
+
+    @property
+    def absent_judges(self) -> list[SeatedJudge]:
+        """List the judges who cannot judge the debate, if it is still to be held."""
+        if self.debate.has_ballot:
+            return []
+        return [seated for seated in self.judges if not seated.is_available]
+
+    @property
+    def unaccepted_conflicts(self) -> list[ConflictInWords]:
+        return [
+            conflict
+            for seated in self.judges
+            for conflict in seated.unaccepted_conflicts
+        ]
+
+
+@final
+class AddJudgeForm(BaseModel):
+    """The judge and role that the user chose, and the conflicts that they accepted."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    judge_id: PositiveInt64
+    role: JudgeRole
+    accepting: list[Json[Acceptance]] = []
+
+
+@final
+class RoleForm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: JudgeRole
+
+
+@final
+class AcceptConflictsForm(BaseModel):
+    """The conflicts that the page showed for a seat, which the user accepted."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    accepting: list[Json[Acceptance]]
+
+
+@final
+class TakeEveryJudgeOffForm(BaseModel):
+    """The seats that the page showed on the round's debates."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    seats: list[Json[ShownSeat]]
+
+
+@panels_router.get("/rounds/{round_id:int}/draw/judges")
+async def panels_page(
+    request: Request,
+    tournament: TournamentDep,
+    round_: RoundDep,
+    institutions: InstitutionsDep,
+    kinds: ConflictKindsDep,
+    session: SessionDep,
+) -> Response:
+    """Show the judges on each of a round's debates, with forms to move them."""
+    debates = await debate_crud.list_debate_details_in_round(session, round_.id)
+    if len(debates) == 0:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND)
+
+    places = await crud.list_judge_places(session, round_.id)
+    names = Names.in_round(places, debates, institutions, kinds)
+    return templates.TemplateResponse(
+        request=request,
+        name="panels.html",
+        context={
+            "tournament": tournament,
+            "round": round_,
+            "panels": [Panel.of_debate(debate, places, names) for debate in debates],
+            "spare_judges": [
+                judge_place.judge
+                for judge_place in places
+                if judge_place.place == panels.Unplaced() and judge_place.is_available
+            ],
+        },
+    )
+
+
+@panels_router.post("/rounds/{round_id:int}/draw/judges/delete")
+async def take_every_judge_off(
+    request: Request,
+    tournament: TournamentDep,
+    round_: RoundDep,
+    form: Annotated[TakeEveryJudgeOffForm, Form()],
+    session: SessionDep,
+) -> Response:
+    """Take every judge off a round's debates, so that its draw can be deleted.
+
+    They stay if a seat is not as the page showed it. They also stay once a debate
+    has been held, because its panel records who judged.
+    """
+    seats = await crud.list_seats(session, round_.id)
+    shown = {JudgeId(seat.judge_id): seat.to_domain() for seat in form.seats}
+    if shown != seats or round_.progress.ballots > 0:
+        raise HTTPException(http.HTTPStatus.CONFLICT)
+
+    moves = {
+        judge_id: panels.Move(origin=seat, destination=panels.Unplaced(), accepting=[])
+        for judge_id, seat in seats.items()
+    }
+    await _move_judges(session, round_.id, moves)
+    return RedirectResponse(
+        request.url_for("round_page", slug=tournament.slug, round_id=round_.id),
+        status_code=http.HTTPStatus.SEE_OTHER,
+    )
+
+
+@panels_router.post("/debates/{debate_id:int}/judges")
+async def add_judge(
+    request: Request,
+    tournament: TournamentDep,
+    debate: DebateDep,
+    institutions: InstitutionsDep,
+    kinds: ConflictKindsDep,
+    form: Annotated[AddJudgeForm, Form()],
+    session: SessionDep,
+) -> Response:
+    """Put a judge who is on no debate on to this one, or ask about their conflicts."""
+    move = panels.Move(
+        origin=panels.Unplaced(),
+        destination=panels.Seat(debate_id=DebateId(debate.id), role=form.role),
+        accepting=[acceptance.to_domain() for acceptance in form.accepting],
+    )
+    round_id = debate.round.id
+    try:
+        await _move_judges(session, round_id, {JudgeId(form.judge_id): move})
+    except TabbitConflictsNotAcceptedError as exc:
+        debates = await debate_crud.list_debate_details_in_round(session, round_id)
+        places = await crud.list_judge_places(session, round_id)
+        names = Names.in_round(places, debates, institutions, kinds)
+        return templates.TemplateResponse(
+            request=request,
+            name="accept_conflicts.html",
+            context={
+                "tournament": tournament,
+                "debate": debate,
+                "judge_id": form.judge_id,
+                "role": form.role,
+                "conflicts": [
+                    names.put_in_words(conflict) for conflict in exc.conflicts
+                ],
+            },
+            status_code=http.HTTPStatus.CONFLICT,
+        )
+
+    return RedirectResponse(
+        request.url_for("panels_page", slug=tournament.slug, round_id=round_id),
+        status_code=http.HTTPStatus.SEE_OTHER,
+    )
+
+
+@panels_router.post("/debates/{debate_id:int}/judges/{judge_id:int}/role")
+async def change_role(
+    request: Request,
+    tournament: TournamentDep,
+    debate: DebateDep,
+    judge_id: PositiveInt64,
+    form: Annotated[RoleForm, Form()],
+    session: SessionDep,
+) -> Response:
+    """Give a judge another role in their debate."""
+    seat = panels.Seat(debate_id=DebateId(debate.id), role=form.role)
+    await _move_seated_judge(session, debate, JudgeId(judge_id), seat)
+    return RedirectResponse(
+        request.url_for(
+            "panels_page",
+            slug=tournament.slug,
+            round_id=debate.round.id,
+        ),
+        status_code=http.HTTPStatus.SEE_OTHER,
+    )
+
+
+@panels_router.post("/debates/{debate_id:int}/judges/{judge_id:int}/delete")
+async def take_judge_off(
+    request: Request,
+    tournament: TournamentDep,
+    debate: DebateDep,
+    judge_id: PositiveInt64,
+    session: SessionDep,
+) -> Response:
+    """Take a judge off their debate."""
+    await _move_seated_judge(session, debate, JudgeId(judge_id), panels.Unplaced())
+    return RedirectResponse(
+        request.url_for(
+            "panels_page",
+            slug=tournament.slug,
+            round_id=debate.round.id,
+        ),
+        status_code=http.HTTPStatus.SEE_OTHER,
+    )
+
+
+@panels_router.post("/debates/{debate_id:int}/judges/{judge_id:int}/accepted-conflicts")
+async def accept_seated_conflicts(
+    request: Request,
+    tournament: TournamentDep,
+    debate: DebateDep,
+    judge_id: PositiveInt64,
+    form: Annotated[AcceptConflictsForm, Form()],
+    session: SessionDep,
+) -> Response:
+    """Accept conflicts that came about after a judge was put on a debate."""
+    try:
+        accepted_id = await crud.accept_conflicts(
+            session,
+            DebateId(debate.id),
+            JudgeId(judge_id),
+            [acceptance.to_domain() for acceptance in form.accepting],
+        )
+    except TabbitConflictsNotFoundError as exc:
+        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
+    if accepted_id is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND)
+
+    return RedirectResponse(
+        request.url_for(
+            "panels_page",
+            slug=tournament.slug,
+            round_id=debate.round.id,
+        ),
+        status_code=http.HTTPStatus.SEE_OTHER,
+    )
+
+
+async def _move_seated_judge(
+    session: AsyncSession,
+    debate: DebateDetails,
+    judge_id: JudgeId,
+    destination: panels.Place,
+) -> None:
+    """Move a judge who is on a debate to another role in it, or off it.
+
+    Nobody else moves, so a judge takes the chair only while the debate has none.
+    """
+    seats = await crud.list_seats(session, debate.round.id)
+    on_debate = {
+        seated_id: seat
+        for seated_id, seat in seats.items()
+        if seat.debate_id == debate.id
+    }
+    if judge_id not in on_debate:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND)
+
+    origin = on_debate[judge_id]
+    if origin == destination:
+        return
+
+    move = panels.Move(origin=origin, destination=destination, accepting=[])
+    await _move_judges(session, debate.round.id, {judge_id: move})
+
+
+async def _move_judges(
+    session: AsyncSession,
+    round_id: int,
+    moves: Mapping[JudgeId, panels.Move],
+) -> None:
+    """Move judges, unless the page that asked was out of date.
+
+    Raises:
+        TabbitConflictsNotAcceptedError: If a judge would join a debate without
+            every conflict that they have with it being accepted.
+    """
+    try:
+        await crud.move_judges(session, round_id, moves)
+    except (
+        TabbitJudgesNotFoundError,
+        TabbitOtherDrawError,
+        TabbitJudgesElsewhereError,
+        TabbitChairTakenError,
+        TabbitJudgesUnavailableError,
+        TabbitConflictsNotFoundError,
+    ) as exc:
+        raise HTTPException(http.HTTPStatus.CONFLICT) from exc

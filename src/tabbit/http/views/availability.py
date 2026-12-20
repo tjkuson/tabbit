@@ -26,6 +26,7 @@ from tabbit.database.operations import debate as debate_crud
 from tabbit.database.operations import institution as institution_crud
 from tabbit.database.operations import judge as judge_crud
 from tabbit.database.operations import judge_availability
+from tabbit.database.operations import panel
 from tabbit.database.operations import room as room_crud
 from tabbit.database.operations import room_allocation
 from tabbit.database.operations import team as team_crud
@@ -52,7 +53,7 @@ _OUT_OF_DATE: Final = "The tournament has changed since you opened the page."
 
 
 @final
-class Grid(enum.StrEnum):
+class Grid(enum.Enum):
     """Who or what each row of a grid is for."""
 
     TEAMS = "teams"
@@ -92,6 +93,8 @@ class RoundSummary:
     round: RoundDetails
     available: AvailableCounts
     moved_debates: int
+    debates_without_chair: int
+    absent_judges: int
 
     @property
     def missing_teams(self) -> int:
@@ -99,7 +102,9 @@ class RoundSummary:
 
     @property
     def missing_chairs(self) -> int:
-        return max(self._debates_to_hold - self.available.chairs, 0)
+        """Count the chairs that the round is short of, before it is drawn."""
+        debates = Turnout(self.available.teams).full_debates
+        return max(debates - self.available.chairs, 0)
 
     @property
     def missing_rooms(self) -> int:
@@ -193,7 +198,11 @@ async def change_many(
         changes = dict.fromkeys(form.row_ids, form.is_available)
         refusal = await _change(session, grid, round_ids, changes)
     if refusal is None:
-        url = request.url_for("availability_page", slug=tournament.slug, grid=grid)
+        url = request.url_for(
+            "availability_page",
+            slug=tournament.slug,
+            grid=grid.value,
+        )
         return RedirectResponse(
             url.include_query_params(search=form.search),
             status_code=http.HTTPStatus.SEE_OTHER,
@@ -318,10 +327,14 @@ async def _summarise_rounds(
     summaries = []
     for round_ in open_rounds:
         moved_debates = await _count_moved_debates(session, round_)
+        without_chair = await panel.count_debates_without_chair(session, round_.id)
+        absent_judges = await panel.count_absent_judges(session, round_.id)
         summary = RoundSummary(
             round=round_,
             available=counts[round_.id],
             moved_debates=moved_debates,
+            debates_without_chair=without_chair,
+            absent_judges=absent_judges,
         )
         summaries.append(summary)
     return summaries
@@ -390,5 +403,5 @@ async def _list_rows(
 def _describe_judge(judge: Judge, institution_names: Mapping[int, str]) -> str:
     """Give a judge's institution and role, as two judges can have the same name."""
     if judge.institution_id is None:
-        return str(judge.highest_role)
-    return f"{institution_names[judge.institution_id]}, {judge.highest_role}"
+        return judge.highest_role.value
+    return f"{institution_names[judge.institution_id]}, {judge.highest_role.value}"

@@ -19,6 +19,7 @@ from tabbit.debating.rooms import give_out_rooms
 from tabbit.exceptions import TabbitOtherDrawError
 from tabbit.exceptions import TabbitRoundDrawnError
 from tabbit.exceptions import TabbitRoundHasBallotsError
+from tabbit.exceptions import TabbitRoundHasJudgesError
 
 
 async def create_draw(
@@ -163,6 +164,7 @@ async def delete_draw(
 
     Raises:
         TabbitRoundHasBallotsError: If any of the debates has a ballot.
+        TabbitRoundHasJudgesError: If any of the debates has a judge on it.
     """
     round_model = await session.get(models.Round, round_id)
     if round_model is None:
@@ -170,6 +172,8 @@ async def delete_draw(
 
     if await _has_ballots(session, round_id):
         raise TabbitRoundHasBallotsError(f"Round {round_id} has ballots.")
+    if await _has_judges(session, round_id):
+        raise TabbitRoundHasJudgesError
 
     await session.execute(
         delete(models.Debate).where(models.Debate.round_id == round_id),
@@ -188,3 +192,11 @@ async def _has_ballots(session: AsyncSession, round_id: int) -> bool:
         ),
     )
     return is_any_saved.one()
+
+
+async def _has_judges(session: AsyncSession, round_id: int) -> bool:
+    """Say whether any of a round's debates has a judge on it."""
+    is_any_placed = await session.scalars(
+        select(exists().where(models.DebateJudge.round_id == round_id)),
+    )
+    return is_any_placed.one()

@@ -74,6 +74,7 @@ def test_person_has_a_tag_once(role: str) -> None:
         response = client.post(f"/api/v1/tags/1/{role}s", json={f"{role}_ids": [1]})
 
     assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json()["type"] == "/problems/already-exists"
 
 
 @pytest.mark.parametrize("role", ["speaker", "judge"])
@@ -84,9 +85,8 @@ def test_tag_stays_in_its_own_tournament(role: str) -> None:
         response = client.post(f"/api/v1/tags/1/{role}s", json={f"{role}_ids": [1, 3]})
         tagged = client.get(f"/api/v1/tags/1/{role}s").json()
 
-    detail = f"{role.capitalize()}s not found in the tag's tournament: [3]."
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": detail}
+    assert response.json()[f"{role}_ids"] == [3]
     assert tagged == []
 
 

@@ -134,9 +134,7 @@ def test_draw_needs_a_room_for_every_debate() -> None:
         debates = client.get("/api/v1/debates").json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {
-        "detail": "Each debate needs a room, so 1 more must be available.",
-    }
+    assert response.json()["missing_rooms"] == 1
     assert debates == []
 
 
@@ -251,6 +249,7 @@ def test_finished_round_keeps_its_rooms_and_judges(noun: str) -> None:
 
     assert before.status_code == http.HTTPStatus.NO_CONTENT
     assert after.status_code == http.HTTPStatus.CONFLICT
+    assert after.json()["type"] == "/problems/round-finished"
 
 
 def test_round_only_has_rooms_from_its_own_tournament() -> None:
@@ -285,5 +284,5 @@ def test_missing_round_has_no_rooms(
     with http_client() as client:
         response = client.request(method, path, json=body)
 
-    assert response.json() == {"detail": "Round not found."}
+    assert response.json()["detail"] == "Round not found."
     assert response.status_code == http.HTTPStatus.NOT_FOUND

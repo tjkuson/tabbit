@@ -13,8 +13,11 @@ from tabbit.database.schemas import institution as db_schemas
 from tabbit.database.session import SessionDep
 from tabbit.exceptions import TabbitInstitutionNameTakenError
 from tabbit.http.api.enums import Tags
-from tabbit.http.api.responses import conflict_response
-from tabbit.http.api.responses import not_found_response
+from tabbit.http.api.problems import MissingOrInUse
+from tabbit.http.api.problems import NameTaken
+from tabbit.http.api.problems import RefusalError
+from tabbit.http.api.problems import conflict_response
+from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.institution import Institution
 from tabbit.http.api.schemas.institution import InstitutionCreate
@@ -32,7 +35,9 @@ institutions_router: Final = APIRouter(
     status_code=http.HTTPStatus.CREATED,
     responses=conflict_response(
         "An institution with this name already exists in this tournament, "
-        "or the tournament does not exist"
+        "or the tournament does not exist",
+        NameTaken,
+        MissingOrInUse,
     ),
 )
 async def create_institution(
@@ -49,10 +54,7 @@ async def create_institution(
     try:
         db_institution = await crud.create_institution(session, institution_create)
     except TabbitInstitutionNameTakenError as exc:
-        raise HTTPException(
-            http.HTTPStatus.CONFLICT,
-            "An institution with this name already exists in this tournament.",
-        ) from exc
+        raise RefusalError(NameTaken()) from exc
     response.headers["Location"] = str(
         request.url_for("get_institution", institution_id=db_institution.id)
     )
@@ -80,7 +82,8 @@ async def get_institution(
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("institution")
     | conflict_response(
-        "A speaker or judge is from the institution, or a judge has a conflict with it"
+        "A speaker or judge is from the institution, or a judge has a conflict with it",
+        MissingOrInUse,
     ),
 )
 async def delete_institution(
@@ -97,7 +100,8 @@ async def delete_institution(
     "/{institution_id}",
     responses=not_found_response("institution")
     | conflict_response(
-        "An institution with this name already exists in this tournament"
+        "An institution with this name already exists in this tournament",
+        NameTaken,
     ),
 )
 async def patch_institution(
@@ -110,10 +114,7 @@ async def patch_institution(
     try:
         db_institution = await crud.patch_institution(session, institution_id, db_patch)
     except TabbitInstitutionNameTakenError as exc:
-        raise HTTPException(
-            http.HTTPStatus.CONFLICT,
-            "An institution with this name already exists in this tournament.",
-        ) from exc
+        raise RefusalError(NameTaken()) from exc
     if db_institution is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Institution not found.")
 

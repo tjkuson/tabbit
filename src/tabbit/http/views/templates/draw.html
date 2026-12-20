@@ -12,6 +12,7 @@
             {% for position in positions %}
             <th scope="col">{{ position_name(position) }}</th>
             {% endfor %}
+            <th scope="col">Judges</th>
         </tr>
     </thead>
     <tbody>
@@ -21,6 +22,11 @@
             {% for team in debate.teams.values() %}
             <td>{{ team.name }}</td>
             {% endfor %}
+            <td>
+                {%- for judge in panel_of[debate.id] -%}
+                {{ judge.name }} ({{ judge.role.value }}){{ ", " if not loop.last }}
+                {%- endfor -%}
+            </td>
         </tr>
         {% endfor %}
     </tbody>
@@ -45,4 +51,26 @@
         {% endfor %}
     </tbody>
 </table>
+
+{% if judges %}
+<h2>By judge</h2>
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Judge</th>
+            <th scope="col">Room</th>
+            <th scope="col">Role</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for judge in judges | sort(attribute="name") %}
+        <tr>
+            <th scope="row">{{ judge.name }}</th>
+            <td>{{ judge.room.name }}</td>
+            <td>{{ judge.role.value | capitalize }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
 {% endblock %}

@@ -10,7 +10,7 @@ from tabbit.database.operations import debate as crud
 from tabbit.database.schemas.debate import ListDebatesQuery as DBListDebatesQuery
 from tabbit.database.session import SessionDep
 from tabbit.http.api.enums import Tags
-from tabbit.http.api.responses import not_found_response
+from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.debate import Debate
 from tabbit.http.api.schemas.debate import ListDebatesQuery
 from tabbit.http.api.schemas.fields import PositiveInt64

@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% from "macros.html" import conflict_in_words, take_off_form %}
+{% block title %}Judges for {{ round.name }} - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Judges for <a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a></h1>
+
+{% set without_chair = panels | selectattr("needs_chair") | list %}
+{% if without_chair %}
+<h2>Debates without a chair</h2>
+<ul>
+    {% for panel in without_chair %}
+    <li>{{ panel.debate.room.name }}</li>
+    {% endfor %}
+</ul>
+{% endif %}
+
+{% set with_unaccepted = panels | selectattr("unaccepted_conflicts") | list %}
+{% if with_unaccepted %}
+<h2>Conflicts that have not been accepted</h2>
+<p>These came about after the judge was put on the debate. Accept each one, or take the judge off.</p>
+<ul>
+    {% for panel in with_unaccepted %}
+    {% for conflict in panel.unaccepted_conflicts %}
+    <li>
+        {{ panel.debate.room.name }}: {{ conflict_in_words(conflict) }}
+        <form method="post" action="{{ url_for('accept_seated_conflicts', slug=tournament.slug, debate_id=panel.debate.id, judge_id=conflict.judge.id) }}">
+            <input type="hidden" name="accepting" value="{{ conflict.acceptance.model_dump_json() }}">
+            <button>Accept for {{ conflict.judge.name }} and {{ conflict.speaker.name }}</button>
+        </form>
+    </li>
+    {% endfor %}
+    {% endfor %}
+</ul>
+{% endif %}
+
+{% set with_absent = panels | selectattr("absent_judges") | list %}
+{% if with_absent %}
+<h2>Judges who are not available</h2>
+<p>Take them off their debates, or <a href="{{ url_for('availability_page', slug=tournament.slug, grid='judges') }}">make them available</a>.</p>
+<ul>
+    {% for panel in with_absent %}
+    {% for seated in panel.absent_judges %}
+    <li>
+        {{ seated.judge.name }}, {{ seated.role.value }} in {{ panel.debate.room.name }}
+        {{ take_off_form(url_for('take_judge_off', slug=tournament.slug, debate_id=panel.debate.id, judge_id=seated.judge.id), seated.judge) }}
+    </li>
+    {% endfor %}
+    {% endfor %}
+</ul>
+{% endif %}
+
+{% for panel in panels %}
+<h2>{{ panel.debate.room.name }}</h2>
+<p>{{ panel.debate.teams.values() | map(attribute="name") | join(", ") }}</p>
+{% if panel.judges %}
+<ul>
+    {% for seated in panel.judges %}
+    <li>
+        {{ seated.judge.name }}: {{ seated.role.value }}{% if seated.is_above_highest_role %} (above their highest role, {{ seated.judge.highest_role.value }}){% endif %}
+        {% for conflict in seated.accepted_conflicts %}
+        <br>Accepted: {{ conflict_in_words(conflict) }}
+        {% endfor %}
+        <form method="post" action="{{ url_for('change_role', slug=tournament.slug, debate_id=panel.debate.id, judge_id=seated.judge.id) }}">
+            {% for role in panel.free_roles if role != seated.role %}
+            <button name="role" value="{{ role.value }}">Make {{ seated.judge.name }} {{ role.value }}</button>
+            {% endfor %}
+        </form>
+        {{ take_off_form(url_for('take_judge_off', slug=tournament.slug, debate_id=panel.debate.id, judge_id=seated.judge.id), seated.judge) }}
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p>No judges yet.</p>
+{% endif %}
+{% if panel.can_join %}
+<form method="post" action="{{ url_for('add_judge', slug=tournament.slug, debate_id=panel.debate.id) }}">
+    <label for="judge-{{ panel.debate.id }}">Judge</label>
+    <select id="judge-{{ panel.debate.id }}" name="judge_id" required>
+        <option value="">Choose a judge</option>
+        {% for judge in panel.can_join %}
+        <option value="{{ judge.id }}">{{ judge.name }} ({{ judge.highest_role.value }}, {{ judge.base_score }})</option>
+        {% endfor %}
+    </select>
+    <label for="role-{{ panel.debate.id }}">Role</label>
+    <select id="role-{{ panel.debate.id }}" name="role" required>
+        {% for role in panel.free_roles %}
+        <option value="{{ role.value }}">{{ role.value | capitalize }}</option>
+        {% endfor %}
+    </select>
+    <button>Add to {{ panel.debate.room.name }}</button>
+</form>
+{% endif %}
+{% endfor %}
+
+<h2>Judges without a debate</h2>
+{% if spare_judges %}
+<ul>
+    {% for judge in spare_judges %}
+    <li>{{ judge.name }} ({{ judge.highest_role.value }}, {{ judge.base_score }})</li>
+    {% endfor %}
+</ul>
+{% else %}
+<p>Every available judge is on a debate.</p>
+{% endif %}
+{% endblock %}

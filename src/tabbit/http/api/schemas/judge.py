@@ -42,7 +42,7 @@ class JudgeBase(BaseModel):
     )
     highest_role: JudgeRole = Field(
         description=(
-            "The highest role that the judge can have in a debate. A chair is "
+            "The highest role that the judge should be given in a debate. A chair is "
             "higher than a panellist, who is higher than a trainee."
         ),
         examples=[JudgeRole.CHAIR],
@@ -86,7 +86,9 @@ class JudgePatch(BaseModel):
     )
     highest_role: JudgeRole | MISSING = Field(
         default=MISSING,
-        description="The highest role that the judge can have; not updated if unset.",
+        description=(
+            "The highest role that the judge should be given; not updated if unset."
+        ),
         examples=[JudgeRole.CHAIR],
     )
     base_score: StrictBaseScore | MISSING = Field(

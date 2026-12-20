@@ -29,6 +29,10 @@ class TabbitTeamNameTakenError(TabbitError):
     pass
 
 
+class TabbitTagNameTakenError(TabbitError):
+    pass
+
+
 class TabbitTeamNotFoundError(TabbitError):
     pass
 
@@ -69,14 +73,21 @@ class TabbitRoundHasBallotsError(TabbitError):
     pass
 
 
+class TabbitRoundHasJudgesError(TabbitError):
+    pass
+
+
 class TabbitOtherDrawError(TabbitError):
     pass
 
 
 class TabbitTeamCountError(TabbitError):
-    def __init__(self, team_count: int) -> None:
-        super().__init__(f"Debates cannot be filled with {team_count} teams.")
+    def __init__(self, team_count: int, teams_per_debate: int) -> None:
+        super().__init__(
+            f"Debates of {teams_per_debate} cannot be filled with {team_count} teams.",
+        )
         self.team_count = team_count
+        self.teams_per_debate = teams_per_debate
 
 
 class TabbitSpeakersNotFoundError(TabbitError):
@@ -89,6 +100,10 @@ class TabbitJudgesNotFoundError(TabbitError):
     def __init__(self, judge_ids: set[int]) -> None:
         super().__init__(f"Judges {sorted(judge_ids)} were not found.")
         self.judge_ids = judge_ids
+
+
+class TabbitJudgeOnDebateError(TabbitError):
+    pass
 
 
 class TabbitDebateError(TabbitError):

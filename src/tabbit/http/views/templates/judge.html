@@ -11,12 +11,12 @@
 <h2>Conflicts</h2>
 <ul>
     {% if judge.institution is not none %}
-    <li>The tournament's rule for people from {{ judge.institution.name }}: {{ tournament.same_institution_rule }}. <a href="{{ url_for('conflicts_page', slug=tournament.slug) }}">Change this for every judge</a>.</li>
+    <li>The tournament's rule for people from {{ judge.institution.name }}: {{ tournament.same_institution_rule.value }}. <a href="{{ url_for('conflicts_page', slug=tournament.slug) }}">Change this for every judge</a>.</li>
     {% endif %}
     {% for conflict in judge.institution_conflicts %}
     <li>
         <form method="post" action="{{ url_for('remove_institution_conflict', slug=tournament.slug, judge_id=judge.id, institution_id=conflict.institution.id, kind_id=conflict.kind.id) }}">
-            Everyone from {{ conflict.institution.name }}: {{ conflict.kind.name }} ({{ conflict.kind.level }})
+            Everyone from {{ conflict.institution.name }}: {{ conflict.kind.name }} ({{ conflict.kind.level.value }})
             <button>Remove {{ conflict.kind.name }}: {{ conflict.institution.name }}</button>
         </form>
     </li>
@@ -24,7 +24,7 @@
     {% for conflict in judge.speaker_conflicts %}
     <li>
         <form method="post" action="{{ url_for('remove_speaker_conflict', slug=tournament.slug, judge_id=judge.id, speaker_id=conflict.speaker.id, kind_id=conflict.kind.id) }}">
-            {{ conflict.speaker.name }} ({{ conflict.team.name }}): {{ conflict.kind.name }} ({{ conflict.kind.level }})
+            {{ conflict.speaker.name }} ({{ conflict.team.name }}): {{ conflict.kind.name }} ({{ conflict.kind.level.value }})
             <button>Remove {{ conflict.kind.name }}: {{ conflict.speaker.name }} ({{ conflict.team.name }})</button>
         </form>
     </li>
@@ -74,9 +74,19 @@
 <p>To record a conflict, <a href="{{ url_for('conflicts_page', slug=tournament.slug) }}">add a kind of conflict</a> first.</p>
 {% endif %}
 
+{% if rounds_judged %}
+<h2>Debates</h2>
+<p>{{ judge.name }} is on a debate in each of these rounds, so cannot be deleted. Take them off first.</p>
+<ul>
+    {% for round in rounds_judged %}
+    <li><a href="{{ url_for('panels_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a></li>
+    {% endfor %}
+</ul>
+{% else %}
 {{ delete_form(
     url_for("remove_judge", slug=tournament.slug, judge_id=judge.id),
     "Delete " ~ judge.name,
     "This also deletes the judge's conflicts, and cannot be undone."
 ) }}
+{% endif %}
 {% endblock %}

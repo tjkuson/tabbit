@@ -53,7 +53,7 @@ def test_missing_debate_is_not_found() -> None:
         response = client.get("/api/v1/debates/1")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
-    assert response.json() == {"detail": "Debate not found."}
+    assert response.json()["detail"] == "Debate not found."
 
 
 def test_list_debates_by_page() -> None:

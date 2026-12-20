@@ -4,10 +4,12 @@ from typing import assert_never
 from typing import final
 
 from pydantic import BaseModel
+from pydantic import ConfigDict
 from pydantic import Field
 
 from tabbit.debating import judges
 from tabbit.debating.judges import ConflictLevel
+from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
 @final
@@ -42,8 +44,10 @@ class SpeakerConflict(BaseModel):
 class SameInstitutionReason(BaseModel):
     """They are from the same institution, so the tournament's rule applies."""
 
+    model_config = ConfigDict(extra="forbid")
+
     type: Literal["same_institution"]
-    institution_id: int = Field(
+    institution_id: StrictPositiveInt64 = Field(
         description="The ID of the institution that they are both from.",
         examples=[42],
     )
@@ -53,12 +57,14 @@ class SameInstitutionReason(BaseModel):
 class InstitutionConflictReason(BaseModel):
     """A conflict was recorded between the judge and the speaker's institution."""
 
+    model_config = ConfigDict(extra="forbid")
+
     type: Literal["institution_conflict"]
-    institution_id: int = Field(
+    institution_id: StrictPositiveInt64 = Field(
         description="The ID of the speaker's institution.",
         examples=[42],
     )
-    kind_id: int = Field(
+    kind_id: StrictPositiveInt64 = Field(
         description="The ID of the kind of conflict.",
         examples=[42],
     )
@@ -68,8 +74,10 @@ class InstitutionConflictReason(BaseModel):
 class SpeakerConflictReason(BaseModel):
     """A conflict was recorded between the judge and the speaker."""
 
+    model_config = ConfigDict(extra="forbid")
+
     type: Literal["speaker_conflict"]
-    kind_id: int = Field(
+    kind_id: StrictPositiveInt64 = Field(
         description="The ID of the kind of conflict.",
         examples=[42],
     )
@@ -99,8 +107,8 @@ class Conflict(BaseModel):
     )
     level: ConflictLevel = Field(
         description=(
-            "Whether the judge must never judge the speaker, or it should only be "
-            "avoided."
+            "Whether the judge should not judge the speaker at all, or only if "
+            "nobody better is free."
         ),
         examples=[ConflictLevel.NEVER],
     )
@@ -131,6 +139,6 @@ class Conflict(BaseModel):
             judge_id=conflict.judge_id,
             speaker_id=conflict.speaker.id,
             team_id=conflict.speaker.team_id,
-            level=conflict.reason.level,
+            level=conflict.level,
             reason=reason,
         )

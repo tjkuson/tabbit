@@ -1,17 +1,17 @@
 {% extends "base.html" %}
 {% from "macros.html" import ordinal, position_name %}
 {% macro speech_fields(position, sequence, speakers, speech) %}
-{% set id = position ~ "-" ~ sequence %}
+{% set id = position.value ~ "-" ~ sequence %}
 <p>
     <label for="{{ id }}-speaker">{{ ordinal(sequence) }} speaker</label>
-    <select id="{{ id }}-speaker" name="{{ position }}_speakers" required>
+    <select id="{{ id }}-speaker" name="{{ position.value }}_speakers" required>
         <option value="">Choose a speaker</option>
         {% for speaker in speakers %}
         <option value="{{ speaker.id }}"{% if speaker.id | string == speech.speaker_id %} selected{% endif %}>{{ speaker.name }}</option>
         {% endfor %}
     </select>
     <label for="{{ id }}-points">{{ ordinal(sequence) }} speaker's points</label>
-    <input id="{{ id }}-points" name="{{ position }}_points" value="{{ speech.points }}" size="3" inputmode="numeric" autocomplete="off" required>
+    <input id="{{ id }}-points" name="{{ position.value }}_points" value="{{ speech.points }}" size="3" inputmode="numeric" autocomplete="off" required>
 </p>
 {% endmacro %}
 {% block title %}Ballot - {{ debate.round.name }} - {{ tournament.name }}{% endblock %}

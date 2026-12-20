@@ -37,8 +37,9 @@ class TournamentCreate(BaseModel):
     same_institution_rule: SameInstitutionRule = Field(
         default=SameInstitutionRule.NEVER,
         description=(
-            "Whether a judge must never judge a speaker from their own institution, "
-            "it should only be avoided, or it does not matter."
+            "Whether a judge should not judge a speaker from their own institution "
+            "at all, should judge them only if nobody better is free, or it does not "
+            "matter."
         ),
         examples=[SameInstitutionRule.NEVER],
     )
@@ -66,8 +67,9 @@ class Tournament(BaseModel):
     )
     same_institution_rule: SameInstitutionRule = Field(
         description=(
-            "Whether a judge must never judge a speaker from their own institution, "
-            "it should only be avoided, or it does not matter."
+            "Whether a judge should not judge a speaker from their own institution "
+            "at all, should judge them only if nobody better is free, or it does not "
+            "matter."
         ),
         examples=[SameInstitutionRule.NEVER],
     )

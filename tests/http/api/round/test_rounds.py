@@ -15,7 +15,7 @@ def test_rounds_start_from_one() -> None:
             },
         )
 
-    [error] = response.json()["detail"]
+    [error] = response.json()["errors"]
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
     assert error["loc"] == ["body", "sequence"]
 

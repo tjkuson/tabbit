@@ -197,7 +197,7 @@ def test_conflict_stays_in_its_own_tournament(path: str, detail: str) -> None:
     assert speaker.json()["id"] == 3
     assert kind.json()["id"] == 2
     assert response.status_code == http.HTTPStatus.NOT_FOUND
-    assert response.json() == {"detail": detail}
+    assert response.json()["detail"] == detail
 
 
 @pytest.mark.parametrize(
@@ -215,7 +215,7 @@ def test_missing_judge_has_no_conflicts(method: http.HTTPMethod, path: str) -> N
         response = client.request(method, path)
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
-    assert response.json() == {"detail": "Judge not found."}
+    assert response.json()["detail"] == "Judge not found."
 
 
 def test_conflicts_are_listed_for_one_tournament() -> None:

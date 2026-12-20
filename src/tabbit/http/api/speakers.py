@@ -13,8 +13,11 @@ from tabbit.database.schemas import speaker as db_schemas
 from tabbit.database.session import SessionDep
 from tabbit.exceptions import TabbitTeamNotFoundError
 from tabbit.http.api.enums import Tags
-from tabbit.http.api.responses import conflict_response
-from tabbit.http.api.responses import not_found_response
+from tabbit.http.api.problems import MissingOrInUse
+from tabbit.http.api.problems import RefusalError
+from tabbit.http.api.problems import TeamNotFound
+from tabbit.http.api.problems import conflict_response
+from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.speaker import ListSpeakersQuery
 from tabbit.http.api.schemas.speaker import Speaker
@@ -31,7 +34,9 @@ speakers_router: Final = APIRouter(
     "",
     status_code=http.HTTPStatus.CREATED,
     responses=conflict_response(
-        "The team does not exist, or the institution is not in the team's tournament"
+        "The team does not exist, or the institution is not in the team's tournament",
+        TeamNotFound,
+        MissingOrInUse,
     ),
 )
 async def create_speaker(
@@ -49,10 +54,7 @@ async def create_speaker(
     try:
         db_speaker = await crud.create_speaker(session, speaker_create)
     except TabbitTeamNotFoundError as exc:
-        raise HTTPException(
-            http.HTTPStatus.CONFLICT,
-            "The team does not exist.",
-        ) from exc
+        raise RefusalError(TeamNotFound()) from exc
     response.headers["Location"] = str(
         request.url_for("get_speaker", speaker_id=db_speaker.id)
     )
@@ -79,7 +81,7 @@ async def get_speaker(
     "/{speaker_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("speaker")
-    | conflict_response("The speaker has given a speech"),
+    | conflict_response("The speaker has given a speech", MissingOrInUse),
 )
 async def delete_speaker(
     speaker_id: PositiveInt64,
@@ -94,7 +96,10 @@ async def delete_speaker(
 @speakers_router.patch(
     "/{speaker_id}",
     responses=not_found_response("speaker")
-    | conflict_response("The institution is not in the speaker's tournament"),
+    | conflict_response(
+        "The institution is not in the speaker's tournament",
+        MissingOrInUse,
+    ),
 )
 async def patch_speaker(
     speaker_id: PositiveInt64,

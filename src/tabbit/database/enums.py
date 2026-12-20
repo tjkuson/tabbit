@@ -4,8 +4,12 @@ from typing import final
 
 @final
 class TableName(enum.StrEnum):
+    ACCEPTED_INSTITUTION_CONFLICT = "accepted_institution_conflict"
+    ACCEPTED_SAME_INSTITUTION = "accepted_same_institution"
+    ACCEPTED_SPEAKER_CONFLICT = "accepted_speaker_conflict"
     CONFLICT_KIND = "conflict_kind"
     DEBATE = "debate"
+    DEBATE_JUDGE = "debate_judge"
     DEBATE_ROOM = "debate_room"
     DEBATE_TEAM = "debate_team"
     INSTITUTION = "institution"

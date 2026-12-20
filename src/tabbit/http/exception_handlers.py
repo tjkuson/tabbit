@@ -3,22 +3,32 @@ import logging
 import sqlite3
 
 from fastapi import Request
-from fastapi.exception_handlers import http_exception_handler
-from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException
 
+from tabbit.http.api.problems import AlreadyExists
+from tabbit.http.api.problems import InvalidInput
+from tabbit.http.api.problems import InvalidRequest
+from tabbit.http.api.problems import MissingOrInUse
+from tabbit.http.api.problems import Problem
+from tabbit.http.api.problems import ProblemResponse
+from tabbit.http.api.problems import RefusalError
 from tabbit.http.views.templating import templates
 
 logger = logging.getLogger(__name__)
 
 
 async def http_error_handler(request: Request, exc: HTTPException) -> Response:
-    """Respond with a page, or with JSON under the API."""
+    """Respond with a page, or with problem details under the API."""
     if _is_for_api(request):
-        return await http_exception_handler(request, exc)
+        problem = Problem(
+            title=http.HTTPStatus(exc.status_code).phrase,
+            status=exc.status_code,
+            detail=exc.detail,
+        )
+        return ProblemResponse(problem, exc.headers)
 
     match exc.status_code:
         case http.HTTPStatus.NOT_FOUND:
@@ -46,9 +56,13 @@ async def validation_error_handler(
     request: Request,
     exc: RequestValidationError,
 ) -> Response:
-    """Respond with a page, or with JSON under the API."""
+    """Respond with a page, or with problem details under the API."""
     if _is_for_api(request):
-        return await request_validation_exception_handler(request, exc)
+        errors = [
+            InvalidInput(loc=error["loc"], msg=error["msg"], type=error["type"])
+            for error in exc.errors()
+        ]
+        return ProblemResponse(InvalidRequest(errors=errors))
 
     return templates.TemplateResponse(
         request=request,
@@ -64,6 +78,11 @@ async def validation_error_handler(
     )
 
 
+async def refusal_handler(_request: Request, exc: RefusalError) -> Response:
+    """Respond with the problem details of a request that the API refused."""
+    return ProblemResponse(exc.refusal)
+
+
 async def integrity_error_handler(request: Request, exc: IntegrityError) -> Response:
     """Explain a constraint violation that the user can resolve.
 
@@ -75,20 +94,20 @@ async def integrity_error_handler(request: Request, exc: IntegrityError) -> Resp
         case sqlite3.IntegrityError(
             sqlite_errorcode=sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY,
         ):
-            detail = "A related resource is missing or in use"
+            refusal = MissingOrInUse()
         case sqlite3.IntegrityError(
             sqlite_errorcode=sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY
             | sqlite3.SQLITE_CONSTRAINT_UNIQUE,
         ):
-            detail = "Resource already exists"
+            refusal = AlreadyExists()
         case _:
             raise exc
 
     logger.info("Constraint violation.", extra={"violation": exc.orig})
-    return await http_error_handler(
-        request,
-        HTTPException(http.HTTPStatus.CONFLICT, detail),
-    )
+    if _is_for_api(request):
+        return ProblemResponse(refusal)
+
+    return await http_error_handler(request, HTTPException(refusal.status))
 
 
 def _is_for_api(request: Request) -> bool:

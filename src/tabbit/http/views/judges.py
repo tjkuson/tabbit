@@ -22,6 +22,7 @@ from tabbit.database.schemas.judge import JudgePatch
 from tabbit.database.session import SessionDep
 from tabbit.debating.judges import ALLOWED_BASE_SCORES
 from tabbit.debating.judges import JudgeRole
+from tabbit.exceptions import TabbitJudgeOnDebateError
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.judge import BaseScore
@@ -132,12 +133,14 @@ async def judge_page(
 ) -> Response:
     """Show a judge's details and conflicts, with forms to change them."""
     teams = await team_crud.list_team_details(session, tournament.id)
+    rounds_judged = await crud.list_rounds_judged(session, judge.id)
     return templates.TemplateResponse(
         request=request,
         name="judge.html",
         context={
             "tournament": tournament,
             "judge": judge,
+            "rounds_judged": rounds_judged,
             "teams": teams,
             "institutions": institutions,
             "kinds": kinds,
@@ -179,8 +182,12 @@ async def remove_judge(
     judge: JudgeDep,
     session: SessionDep,
 ) -> Response:
-    """Delete a judge."""
-    await crud.delete_judge(session, judge.id)
+    """Delete a judge who is not on any debate."""
+    try:
+        await crud.delete_judge(session, judge.id)
+    except TabbitJudgeOnDebateError as exc:
+        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
+
     return RedirectResponse(
         request.url_for("judges_page", slug=tournament.slug),
         status_code=http.HTTPStatus.SEE_OTHER,

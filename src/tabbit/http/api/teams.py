@@ -13,8 +13,11 @@ from tabbit.database.schemas import team as db_schemas
 from tabbit.database.session import SessionDep
 from tabbit.exceptions import TabbitTeamNameTakenError
 from tabbit.http.api.enums import Tags
-from tabbit.http.api.responses import conflict_response
-from tabbit.http.api.responses import not_found_response
+from tabbit.http.api.problems import MissingOrInUse
+from tabbit.http.api.problems import NameTaken
+from tabbit.http.api.problems import RefusalError
+from tabbit.http.api.problems import conflict_response
+from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.team import ListTeamsQuery
 from tabbit.http.api.schemas.team import Team
@@ -32,7 +35,9 @@ teams_router: Final = APIRouter(
     status_code=http.HTTPStatus.CREATED,
     responses=conflict_response(
         "A team with this name already exists in this tournament, "
-        "or the tournament does not exist"
+        "or the tournament does not exist",
+        NameTaken,
+        MissingOrInUse,
     ),
 )
 async def create_team(
@@ -50,10 +55,7 @@ async def create_team(
     try:
         db_team = await crud.create_team(session, team_create)
     except TabbitTeamNameTakenError as exc:
-        raise HTTPException(
-            http.HTTPStatus.CONFLICT,
-            "A team with this name already exists in this tournament.",
-        ) from exc
+        raise RefusalError(NameTaken()) from exc
     response.headers["Location"] = str(request.url_for("get_team", team_id=db_team.id))
     return Team.model_validate(db_team)
 
@@ -77,7 +79,8 @@ async def get_team(
 @teams_router.delete(
     "/{team_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("team") | conflict_response("The team is in a draw"),
+    responses=not_found_response("team")
+    | conflict_response("The team is in a draw", MissingOrInUse),
 )
 async def delete_team(
     team_id: PositiveInt64,
@@ -92,7 +95,10 @@ async def delete_team(
 @teams_router.patch(
     "/{team_id}",
     responses=not_found_response("team")
-    | conflict_response("A team with this name already exists in this tournament"),
+    | conflict_response(
+        "A team with this name already exists in this tournament",
+        NameTaken,
+    ),
 )
 async def patch_team(
     team_id: PositiveInt64,
@@ -105,10 +111,7 @@ async def patch_team(
     try:
         db_team = await crud.patch_team(session, team_id, db_patch)
     except TabbitTeamNameTakenError as exc:
-        raise HTTPException(
-            http.HTTPStatus.CONFLICT,
-            "A team with this name already exists in this tournament.",
-        ) from exc
+        raise RefusalError(NameTaken()) from exc
     if db_team is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Team not found.")
 

@@ -13,8 +13,11 @@ from tabbit.database.schemas import conflict_kind as db_schemas
 from tabbit.database.session import SessionDep
 from tabbit.exceptions import TabbitConflictKindNameTakenError
 from tabbit.http.api.enums import Tags
-from tabbit.http.api.responses import conflict_response
-from tabbit.http.api.responses import not_found_response
+from tabbit.http.api.problems import MissingOrInUse
+from tabbit.http.api.problems import NameTaken
+from tabbit.http.api.problems import RefusalError
+from tabbit.http.api.problems import conflict_response
+from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.conflict_kind import ConflictKind
 from tabbit.http.api.schemas.conflict_kind import ConflictKindCreate
 from tabbit.http.api.schemas.conflict_kind import ConflictKindPatch
@@ -32,7 +35,9 @@ conflict_kinds_router: Final = APIRouter(
     status_code=http.HTTPStatus.CREATED,
     responses=conflict_response(
         "A kind of conflict with this name already exists in this tournament, "
-        "or the tournament does not exist"
+        "or the tournament does not exist",
+        NameTaken,
+        MissingOrInUse,
     ),
 )
 async def create_conflict_kind(
@@ -50,10 +55,7 @@ async def create_conflict_kind(
     try:
         db_kind = await crud.create_conflict_kind(session, kind_create)
     except TabbitConflictKindNameTakenError as exc:
-        raise HTTPException(
-            http.HTTPStatus.CONFLICT,
-            "A kind of conflict with this name already exists in this tournament.",
-        ) from exc
+        raise RefusalError(NameTaken()) from exc
     response.headers["Location"] = str(
         request.url_for("get_conflict_kind", kind_id=db_kind.id)
     )
@@ -80,7 +82,7 @@ async def get_conflict_kind(
     "/{kind_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("kind of conflict")
-    | conflict_response("A judge has a conflict of this kind"),
+    | conflict_response("A judge has a conflict of this kind", MissingOrInUse),
 )
 async def delete_conflict_kind(
     kind_id: PositiveInt64,
@@ -96,7 +98,8 @@ async def delete_conflict_kind(
     "/{kind_id}",
     responses=not_found_response("kind of conflict")
     | conflict_response(
-        "A kind of conflict with this name already exists in this tournament"
+        "A kind of conflict with this name already exists in this tournament",
+        NameTaken,
     ),
 )
 async def patch_conflict_kind(
@@ -109,10 +112,7 @@ async def patch_conflict_kind(
     try:
         db_kind = await crud.patch_conflict_kind(session, kind_id, db_patch)
     except TabbitConflictKindNameTakenError as exc:
-        raise HTTPException(
-            http.HTTPStatus.CONFLICT,
-            "A kind of conflict with this name already exists in this tournament.",
-        ) from exc
+        raise RefusalError(NameTaken()) from exc
     if db_kind is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Kind of conflict not found.")
 

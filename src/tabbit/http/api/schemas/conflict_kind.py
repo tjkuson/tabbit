@@ -25,8 +25,9 @@ class ConflictKindBase(BaseModel):
     )
     level: ConflictLevel = Field(
         description=(
-            "Whether a judge must never judge a speaker that they have this kind of "
-            "conflict with, or it should only be avoided."
+            "Whether a judge who has this kind of conflict with a speaker should not "
+            "judge them at all, or only if nobody better is free. Either way, the "
+            "judge can be put on the speaker's debate if the conflict is accepted."
         ),
         examples=[ConflictLevel.AVOID],
     )

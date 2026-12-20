@@ -271,7 +271,7 @@ def test_missing_resource_is_not_found(
         response = client.request(method, path, json={})
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
-    assert response.json() == {"detail": detail}
+    assert response.json()["detail"] == detail
 
 
 @pytest.mark.parametrize(
@@ -349,49 +349,49 @@ def test_search_treats_symbols_as_text() -> None:
 
 
 @pytest.mark.parametrize(
-    ("path", "fields", "change", "detail"),
+    ("path", "fields", "change", "problem"),
     [
         (
             "/api/v1/tournaments",
             {"name": "Imperial IV", "slug": "imperialiv"},
             {"slug": "imperialiv"},
-            "A tournament with this slug already exists.",
+            "/problems/slug-taken",
         ),
         (
             "/api/v1/teams",
             {"name": "Imperial A", "tournament_id": 1},
             {"name": "Imperial A"},
-            "A team with this name already exists in this tournament.",
+            "/problems/name-taken",
         ),
         (
             "/api/v1/institutions",
             {"name": "Imperial", "tournament_id": 1},
             {"name": "Imperial"},
-            "An institution with this name already exists in this tournament.",
+            "/problems/name-taken",
         ),
         (
             "/api/v1/conflict-kinds",
             {"name": "Coach", "level": "never", "tournament_id": 1},
             {"name": "Coach"},
-            "A kind of conflict with this name already exists in this tournament.",
+            "/problems/name-taken",
         ),
         (
             "/api/v1/rooms",
             {"name": "Room 3.204", "tournament_id": 1},
             {"name": "Room 3.204"},
-            "A room with this name already exists in this tournament.",
+            "/problems/name-taken",
         ),
         (
             "/api/v1/rounds",
             {"name": "Round 2", "sequence": 2, "tournament_id": 1},
             {"sequence": 2},
-            "A round with this sequence already exists in this tournament.",
+            "/problems/sequence-taken",
         ),
         (
             "/api/v1/tags",
             {"name": "ESL", "tournament_id": 1},
             {"name": "ESL"},
-            "Resource already exists",
+            "/problems/name-taken",
         ),
     ],
 )
@@ -399,7 +399,7 @@ def test_duplicate_is_refused(
     path: str,
     fields: dict[str, str | int],
     change: dict[str, str | int],
-    detail: str,
+    problem: str,
 ) -> None:
     """A resource cannot become a duplicate, when it is created or later."""
     with http_client() as client:
@@ -410,8 +410,8 @@ def test_duplicate_is_refused(
 
     assert created.status_code == http.HTTPStatus.CONFLICT
     assert changed.status_code == http.HTTPStatus.CONFLICT
-    assert created.json() == {"detail": detail}
-    assert changed.json() == {"detail": detail}
+    assert created.json()["type"] == problem
+    assert changed.json()["type"] == problem
 
 
 @pytest.mark.parametrize(
@@ -437,7 +437,7 @@ def test_resource_needs_a_parent_that_exists() -> None:
         )
 
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "A related resource is missing or in use"}
+    assert response.json()["type"] == "/problems/missing-or-in-use"
 
 
 def test_speaker_needs_a_team_that_exists() -> None:
@@ -449,7 +449,7 @@ def test_speaker_needs_a_team_that_exists() -> None:
         )
 
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "The team does not exist."}
+    assert response.json()["type"] == "/problems/team-not-found"
 
 
 @pytest.mark.parametrize("base_score", [0, 11])

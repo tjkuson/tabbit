@@ -58,12 +58,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Debate not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -73,23 +83,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/BallotChanged"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MissingOrInUse"
+                    }
+                  ],
+                  "title": "Response 409 Put Ballot Api V1 Debates  Debate Id  Ballot Put"
                 }
               }
             }
           },
           "201": {
             "description": "The debate had no ballot."
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
           }
         }
       },
@@ -122,22 +130,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Ballot not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -172,22 +180,30 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "409": {
             "description": "A kind of conflict with this name already exists in this tournament, or the tournament does not exist",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NameTaken"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MissingOrInUse"
+                    }
+                  ],
+                  "title": "Response 409 Create Conflict Kind Api V1 Conflict Kinds Post"
                 }
               }
             }
@@ -281,14 +297,14 @@
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/InvalidRequest"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -323,22 +339,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Kind of conflict not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -367,12 +383,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Kind of conflict not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -382,17 +408,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/MissingOrInUse"
                 }
               }
             }
@@ -438,12 +454,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Kind of conflict not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -453,17 +479,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/NameTaken"
                 }
               }
             }
@@ -501,22 +517,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Debate not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -594,14 +610,14 @@
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/InvalidRequest"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -633,22 +649,30 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "409": {
             "description": "An institution with this name already exists in this tournament, or the tournament does not exist",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NameTaken"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MissingOrInUse"
+                    }
+                  ],
+                  "title": "Response 409 Create Institution Api V1 Institutions Post"
                 }
               }
             }
@@ -742,14 +766,14 @@
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/InvalidRequest"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -784,22 +808,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Institution not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -828,12 +852,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Institution not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -843,17 +877,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/MissingOrInUse"
                 }
               }
             }
@@ -899,12 +923,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Institution not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -914,17 +948,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/NameTaken"
                 }
               }
             }
@@ -959,22 +983,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "409": {
             "description": "The tournament does not exist, or the institution is not in it",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/MissingOrInUse"
                 }
               }
             }
@@ -1068,14 +1092,14 @@
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/InvalidRequest"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -1110,22 +1134,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Judge not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1135,7 +1159,7 @@
       "delete": {
         "tags": ["judge"],
         "summary": "Delete Judge",
-        "description": "Delete an existing judge.",
+        "description": "Delete a judge who is not on any debate.",
         "operationId": "delete_judge_api_v1_judges__judge_id__delete",
         "parameters": [
           {
@@ -1154,22 +1178,32 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Judge not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
+          "409": {
+            "description": "The judge is on a debate",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/JudgeOnDebate"
                 }
               }
             }
@@ -1215,12 +1249,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Judge not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1230,17 +1274,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/MissingOrInUse"
                 }
               }
             }
@@ -1282,22 +1316,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Judge not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1350,28 +1384,28 @@
           "201": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Judge, institution, or kind of conflict not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
           },
           "204": {
             "description": "Already recorded"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
           }
         }
       },
@@ -1419,22 +1453,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Conflict not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1476,22 +1510,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Judge not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1544,28 +1578,28 @@
           "201": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Judge, speaker, or kind of conflict not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
           },
           "204": {
             "description": "Already recorded"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
           }
         }
       },
@@ -1613,22 +1647,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Conflict not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1663,22 +1697,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "409": {
             "description": "The round does not exist",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/MissingOrInUse"
                 }
               }
             }
@@ -1772,14 +1806,14 @@
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/InvalidRequest"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -1814,22 +1848,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Motion not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1858,22 +1892,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Motion not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1919,22 +1953,254 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Motion not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rounds/{round_id}/draw/judges": {
+      "get": {
+        "tags": ["panel"],
+        "summary": "List Judge Places",
+        "description": "List the tournament's judges, and where each one is in the round's draw.",
+        "operationId": "list_judge_places_api_v1_rounds__round_id__draw_judges_get",
+        "parameters": [
+          {
+            "name": "round_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Round Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JudgePlace"
+                  },
+                  "title": "Response List Judge Places Api V1 Rounds  Round Id  Draw Judges Get"
                 }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Draw not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["panel"],
+        "summary": "Move Judges",
+        "description": "Move judges on to, off, and between debates, all at the same time.\n\nIf any judge cannot move, nobody does. A judge can have a role above their\nhighest one, and a debate can be left without a chair. A judge who is not\navailable can join only a debate that has a ballot.",
+        "operationId": "move_judges_api_v1_rounds__round_id__draw_judges_patch",
+        "parameters": [
+          {
+            "name": "round_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Round Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JudgeMoves"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JudgePlace"
+                  },
+                  "title": "Response Move Judges Api V1 Rounds  Round Id  Draw Judges Patch"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Draw not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A judge is not in the tournament, is not where their move starts, or is not available; a debate is not in the draw, or would have more than one chair; or the conflicts that the request accepts are not the ones that the judges have with the debates that they would join",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/JudgesNotFound"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DebatesNotInDraw"
+                    },
+                    {
+                      "$ref": "#/components/schemas/JudgesElsewhere"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ChairTaken"
+                    },
+                    {
+                      "$ref": "#/components/schemas/JudgesUnavailable"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConflictsNotAccepted"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConflictsNotFound"
+                    }
+                  ],
+                  "title": "Response 409 Move Judges Api V1 Rounds  Round Id  Draw Judges Patch"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/debates/{debate_id}/judges/{judge_id}/accepted-conflicts": {
+      "post": {
+        "tags": ["panel"],
+        "summary": "Accept Conflicts",
+        "description": "Accept conflicts between a judge and speakers in a debate that they are on.\n\nThis is for a conflict that came about after the judge was put on the debate.\nOne that is already accepted can be accepted again.",
+        "operationId": "accept_conflicts_api_v1_debates__debate_id__judges__judge_id__accepted_conflicts_post",
+        "parameters": [
+          {
+            "name": "debate_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Debate Id"
+            }
+          },
+          {
+            "name": "judge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Judge Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptedConflicts"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Seat not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The judge does not have one of the conflicts with the debate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictsNotFound"
                 }
               }
             }
@@ -1969,22 +2235,30 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "409": {
             "description": "A room with this name already exists in this tournament, or the tournament does not exist",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NameTaken"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MissingOrInUse"
+                    }
+                  ],
+                  "title": "Response 409 Create Room Api V1 Rooms Post"
                 }
               }
             }
@@ -2078,14 +2352,14 @@
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/InvalidRequest"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -2120,22 +2394,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Room not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -2164,12 +2438,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Room not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -2179,17 +2463,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/MissingOrInUse"
                 }
               }
             }
@@ -2235,12 +2509,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Room not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -2250,17 +2534,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/NameTaken"
                 }
               }
             }
@@ -2295,22 +2569,33 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "409": {
             "description": "A round with this sequence already exists in this tournament, a later round has debates, or the tournament does not exist",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SequenceTaken"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LaterRoundDrawn"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MissingOrInUse"
+                    }
+                  ],
+                  "title": "Response 409 Create Round Api V1 Rounds Post"
                 }
               }
             }
@@ -2404,14 +2689,14 @@
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/InvalidRequest"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -2446,22 +2731,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Round not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -2490,12 +2775,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Round not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -2505,17 +2800,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/RoundDrawn"
                 }
               }
             }
@@ -2561,12 +2846,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Round not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -2576,17 +2871,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoundDrawn"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SequenceTaken"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LaterRoundDrawn"
+                    }
+                  ],
+                  "title": "Response 409 Patch Round Api V1 Rounds  Round Id  Patch"
                 }
               }
             }
@@ -2628,32 +2924,46 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Round not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
           },
           "409": {
-            "description": "The round already has debates, an earlier round is unfinished, the number of available teams is not a multiple of four or is zero, or there are fewer available rooms than debates",
+            "description": "The round already has debates, an earlier round is unfinished, the available teams do not fill a whole number of debates, or there are fewer available rooms than debates",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoundDrawn"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EarlierRoundUnfinished"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TeamsDoNotFillDebates"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RoomShortage"
+                    }
+                  ],
+                  "title": "Response 409 Create Draw Api V1 Rounds  Round Id  Draw Post"
                 }
               }
             }
@@ -2663,7 +2973,7 @@
       "delete": {
         "tags": ["round"],
         "summary": "Delete Draw",
-        "description": "Delete every debate in a round, so that it can be drawn again.",
+        "description": "Delete every debate in a round, so that it can be drawn again.\n\nTake the judges off its debates first, so that no panel is lost by mistake.",
         "operationId": "delete_draw_api_v1_rounds__round_id__draw_delete",
         "parameters": [
           {
@@ -2682,32 +2992,40 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Round not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
           },
           "409": {
-            "description": "The round has ballots",
+            "description": "The round has ballots, or judges on its debates",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoundHasBallots"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RoundHasJudges"
+                    }
+                  ],
+                  "title": "Response 409 Delete Draw Api V1 Rounds  Round Id  Draw Delete"
                 }
               }
             }
@@ -2748,12 +3066,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Draw not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -2763,17 +3091,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DebatesNotInDraw"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DebateHeld"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RoomUnavailable"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RoomTaken"
+                    }
+                  ],
+                  "title": "Response 409 Patch Debate Rooms Api V1 Rounds  Round Id  Draw Rooms Patch"
                 }
               }
             }
@@ -2814,12 +3146,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Draw not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -2829,17 +3171,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/DebatesNotInDraw"
                 }
               }
             }
@@ -2881,22 +3213,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Round not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -2948,12 +3280,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Round or team not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -2963,17 +3305,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/RoundDrawn"
                 }
               }
             }
@@ -3015,22 +3347,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Round not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -3082,12 +3414,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Round or room not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -3097,17 +3439,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoundFinished"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RoomShortage"
+                    }
+                  ],
+                  "title": "Response 409 Put Room Availability Api V1 Rounds  Round Id  Rooms  Room Id  Put"
                 }
               }
             }
@@ -3149,22 +3489,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Round not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -3216,12 +3556,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Round or judge not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -3231,17 +3581,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/RoundFinished"
                 }
               }
             }
@@ -3276,22 +3616,30 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "409": {
             "description": "The team does not exist, or the institution is not in the team's tournament",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TeamNotFound"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MissingOrInUse"
+                    }
+                  ],
+                  "title": "Response 409 Create Speaker Api V1 Speakers Post"
                 }
               }
             }
@@ -3403,14 +3751,14 @@
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/InvalidRequest"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -3445,22 +3793,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Speaker not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -3489,12 +3837,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Speaker not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -3504,17 +3862,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/MissingOrInUse"
                 }
               }
             }
@@ -3560,12 +3908,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Speaker not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -3575,17 +3933,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/MissingOrInUse"
                 }
               }
             }
@@ -3620,22 +3968,30 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "409": {
             "description": "A tag with this name already exists in this tournament, or the tournament does not exist",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NameTaken"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MissingOrInUse"
+                    }
+                  ],
+                  "title": "Response 409 Create Tag Api V1 Tags Post"
                 }
               }
             }
@@ -3765,14 +4121,14 @@
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/InvalidRequest"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -3807,22 +4163,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Tag not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -3851,22 +4207,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Tag not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -3912,12 +4268,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Tag not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -3927,17 +4293,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/NameTaken"
                 }
               }
             }
@@ -3978,12 +4334,30 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "409": {
             "description": "A speaker already has this tag, or is not in the same tournament",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SpeakersNotFound"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AlreadyExists"
+                    }
+                  ],
+                  "title": "Response 409 Add Speakers To Tag Api V1 Tags  Tag Id  Speakers Post"
                 }
               }
             }
@@ -3993,17 +4367,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4044,14 +4408,14 @@
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/InvalidRequest"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -4090,22 +4454,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Speaker-tag association not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4146,12 +4510,30 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "409": {
             "description": "A judge already has this tag, or is not in the same tournament",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/JudgesNotFound"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AlreadyExists"
+                    }
+                  ],
+                  "title": "Response 409 Add Judges To Tag Api V1 Tags  Tag Id  Judges Post"
                 }
               }
             }
@@ -4161,17 +4543,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4212,14 +4584,14 @@
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/InvalidRequest"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -4258,22 +4630,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Judge-tag association not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4308,22 +4680,30 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "409": {
             "description": "A team with this name already exists in this tournament, or the tournament does not exist",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NameTaken"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MissingOrInUse"
+                    }
+                  ],
+                  "title": "Response 409 Create Team Api V1 Teams Post"
                 }
               }
             }
@@ -4417,14 +4797,14 @@
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/InvalidRequest"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -4459,22 +4839,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Team not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4503,12 +4883,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Team not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4518,17 +4908,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/MissingOrInUse"
                 }
               }
             }
@@ -4574,12 +4954,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Team not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4589,17 +4979,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/NameTaken"
                 }
               }
             }
@@ -4634,22 +5014,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "409": {
             "description": "A tournament with this slug already exists",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SlugTaken"
                 }
               }
             }
@@ -4725,14 +5105,14 @@
             }
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/InvalidRequest"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -4766,22 +5146,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Tournament not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4819,22 +5199,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Tournament not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4863,22 +5243,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Tournament not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4924,12 +5304,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Tournament not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4939,17 +5329,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SlugTaken"
                 }
               }
             }
@@ -4991,22 +5371,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Tournament not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -5048,22 +5428,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Tournament not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -5101,22 +5481,22 @@
               }
             }
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Tournament not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -5155,12 +5535,22 @@
           "204": {
             "description": "Successful Response"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
           "404": {
             "description": "Tournament not found.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -5170,17 +5560,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/RoomOrderMismatch"
                 }
               }
             }
@@ -5191,6 +5571,46 @@
   },
   "components": {
     "schemas": {
+      "AcceptedConflict": {
+        "properties": {
+          "speaker_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The speaker ID.",
+            "examples": [42]
+          },
+          "level": {
+            "$ref": "#/components/schemas/ConflictLevel",
+            "description": "The level of the conflict that is accepted.",
+            "examples": ["never"]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ConflictReason",
+            "description": "Where the conflict comes from."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["speaker_id", "level", "reason"],
+        "title": "AcceptedConflict",
+        "description": "A conflict that a judge is allowed to sit in spite of."
+      },
+      "AcceptedConflicts": {
+        "properties": {
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptedConflict"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Conflicts",
+            "description": "Conflicts that the judge has with speakers in the debate, as they are now."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["conflicts"],
+        "title": "AcceptedConflicts"
+      },
       "AddJudgesToTag": {
         "properties": {
           "judge_ids": {
@@ -5226,6 +5646,30 @@
         "type": "object",
         "required": ["speaker_ids"],
         "title": "AddSpeakersToTag"
+      },
+      "AlreadyExists": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/already-exists",
+            "title": "Type",
+            "default": "/problems/already-exists"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The resource already exists."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "AlreadyExists"
       },
       "AnnouncedRooms": {
         "properties": {
@@ -5286,6 +5730,63 @@
         "required": ["revision", "speeches"],
         "title": "Ballot"
       },
+      "BallotChanged": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/ballot-changed",
+            "title": "Type",
+            "default": "/problems/ballot-changed"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "This does not correct the latest revision of the ballot."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "BallotChanged"
+      },
+      "ChairTaken": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/chair-taken",
+            "title": "Type",
+            "default": "/problems/chair-taken"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A debate would have more than one chair."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "debate_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Debate Ids",
+            "description": "The IDs of the debates that would have more than one chair.",
+            "examples": [[1, 2]]
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "debate_ids"],
+        "title": "ChairTaken"
+      },
       "Conflict": {
         "properties": {
           "judge_id": {
@@ -5308,7 +5809,7 @@
           },
           "level": {
             "$ref": "#/components/schemas/ConflictLevel",
-            "description": "Whether the judge must never judge the speaker, or it should only be avoided.",
+            "description": "Whether the judge should not judge the speaker at all, or only if nobody better is free.",
             "examples": ["never"]
           },
           "reason": {
@@ -5335,7 +5836,7 @@
           },
           "level": {
             "$ref": "#/components/schemas/ConflictLevel",
-            "description": "Whether a judge must never judge a speaker that they have this kind of conflict with, or it should only be avoided.",
+            "description": "Whether a judge who has this kind of conflict with a speaker should not judge them at all, or only if nobody better is free. Either way, the judge can be put on the speaker's debate if the conflict is accepted.",
             "examples": ["avoid"]
           },
           "id": {
@@ -5363,7 +5864,7 @@
           },
           "level": {
             "$ref": "#/components/schemas/ConflictLevel",
-            "description": "Whether a judge must never judge a speaker that they have this kind of conflict with, or it should only be avoided.",
+            "description": "Whether a judge who has this kind of conflict with a speaker should not judge them at all, or only if nobody better is free. Either way, the judge can be put on the speaker's debate if the conflict is accepted.",
             "examples": ["avoid"]
           }
         },
@@ -5416,6 +5917,89 @@
           }
         }
       },
+      "ConflictsNotAccepted": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/conflicts-not-accepted",
+            "title": "Type",
+            "default": "/problems/conflicts-not-accepted"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A judge would join a debate without their conflicts accepted."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/Conflict"
+            },
+            "type": "array",
+            "title": "Conflicts",
+            "description": "Every conflict that the request has to accept, between the judges and the speakers in the debates that they would join."
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "conflicts"],
+        "title": "ConflictsNotAccepted"
+      },
+      "ConflictsNotFound": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/conflicts-not-found",
+            "title": "Type",
+            "default": "/problems/conflicts-not-found"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A judge does not have one of the conflicts that the request accepts."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "judge_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Judge Ids",
+            "description": "The IDs of the judges who do not have one of those conflicts.",
+            "examples": [[1, 2]]
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "judge_ids"],
+        "title": "ConflictsNotFound"
+      },
+      "CurrentPlace": {
+        "properties": {
+          "judge_id": {
+            "type": "integer",
+            "title": "Judge Id",
+            "description": "The judge ID.",
+            "examples": [42]
+          },
+          "place": {
+            "$ref": "#/components/schemas/Place",
+            "description": "Where the judge is."
+          }
+        },
+        "type": "object",
+        "required": ["judge_id", "place"],
+        "title": "CurrentPlace",
+        "description": "Where a judge is, when that is not where a move said."
+      },
       "Debate": {
         "properties": {
           "id": {
@@ -5465,6 +6049,30 @@
         "required": ["id", "round_id", "room_id", "announced_room_name", "team_ids"],
         "title": "Debate"
       },
+      "DebateHeld": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/debate-held",
+            "title": "Type",
+            "default": "/problems/debate-held"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "One of these debates has a ballot, so it cannot move."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "DebateHeld"
+      },
       "DebatePosition": {
         "type": "string",
         "enum": [
@@ -5500,29 +6108,53 @@
         "required": ["room_ids"],
         "title": "DebateRooms"
       },
-      "ErrorResponse": {
+      "DebatesNotInDraw": {
         "properties": {
-          "detail": {
+          "type": {
             "type": "string",
-            "title": "Detail"
+            "const": "/problems/debates-not-in-draw",
+            "title": "Type",
+            "default": "/problems/debates-not-in-draw"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "These are not the debates in the round's draw."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
           }
         },
         "type": "object",
-        "required": ["detail"],
-        "title": "ErrorResponse"
+        "required": ["type", "title", "status"],
+        "title": "DebatesNotInDraw"
       },
-      "HTTPValidationError": {
+      "EarlierRoundUnfinished": {
         "properties": {
-          "detail": {
-            "items": {
-              "$ref": "#/components/schemas/ValidationError"
-            },
-            "type": "array",
-            "title": "Detail"
+          "type": {
+            "type": "string",
+            "const": "/problems/earlier-round-unfinished",
+            "title": "Type",
+            "default": "/problems/earlier-round-unfinished"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "Every earlier round needs a draw and all of its ballots."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
           }
         },
         "type": "object",
-        "title": "HTTPValidationError"
+        "required": ["type", "title", "status"],
+        "title": "EarlierRoundUnfinished"
       },
       "Institution": {
         "properties": {
@@ -5575,18 +6207,17 @@
             "title": "Type"
           },
           "institution_id": {
-            "type": "integer",
-            "title": "Institution Id",
+            "$ref": "#/components/schemas/StrictPositiveInt64",
             "description": "The ID of the speaker's institution.",
             "examples": [42]
           },
           "kind_id": {
-            "type": "integer",
-            "title": "Kind Id",
+            "$ref": "#/components/schemas/StrictPositiveInt64",
             "description": "The ID of the kind of conflict.",
             "examples": [42]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": ["type", "institution_id", "kind_id"],
         "title": "InstitutionConflictReason",
@@ -5622,6 +6253,74 @@
         "type": "object",
         "title": "InstitutionPatch"
       },
+      "InvalidInput": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Loc",
+            "description": "Where it is: the part of the request, then the path to the value in it.",
+            "examples": [["body", "name"]]
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "description": "What is wrong, for a person to read.",
+            "examples": ["Field required"]
+          },
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "The kind of error.",
+            "examples": ["missing"]
+          }
+        },
+        "type": "object",
+        "required": ["loc", "msg", "type"],
+        "title": "InvalidInput",
+        "description": "One thing that is wrong with a request."
+      },
+      "InvalidRequest": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/invalid-request",
+            "title": "Type",
+            "default": "/problems/invalid-request"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The request is missing something, or has something that is not allowed."
+          },
+          "status": {
+            "type": "integer",
+            "const": 422,
+            "title": "Status",
+            "default": 422
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/InvalidInput"
+            },
+            "type": "array",
+            "title": "Errors",
+            "description": "Everything that is wrong."
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "errors"],
+        "title": "InvalidRequest"
+      },
       "Judge": {
         "properties": {
           "name": {
@@ -5648,7 +6347,7 @@
           },
           "highest_role": {
             "$ref": "#/components/schemas/JudgeRole",
-            "description": "The highest role that the judge can have in a debate. A chair is higher than a panellist, who is higher than a trainee.",
+            "description": "The highest role that the judge should be given in a debate. A chair is higher than a panellist, who is higher than a trainee.",
             "examples": ["chair"]
           },
           "base_score": {
@@ -5725,7 +6424,7 @@
           },
           "highest_role": {
             "$ref": "#/components/schemas/JudgeRole",
-            "description": "The highest role that the judge can have in a debate. A chair is higher than a panellist, who is higher than a trainee.",
+            "description": "The highest role that the judge should be given in a debate. A chair is higher than a panellist, who is higher than a trainee.",
             "examples": ["chair"]
           },
           "base_score": {
@@ -5738,6 +6437,78 @@
         "type": "object",
         "required": ["name", "tournament_id", "institution_id", "highest_role", "base_score"],
         "title": "JudgeCreate"
+      },
+      "JudgeMove": {
+        "properties": {
+          "judge_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The judge ID.",
+            "examples": [42]
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Place",
+            "description": "Where the judge is. If they are somewhere else, nobody is moved."
+          },
+          "destination": {
+            "$ref": "#/components/schemas/Place",
+            "description": "Where the judge goes."
+          },
+          "accepting": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptedConflict"
+            },
+            "type": "array",
+            "title": "Accepting",
+            "description": "Every conflict that the judge has with speakers in the debate that they join, as it is now. A judge who stays on their debate, or goes to none, accepts nothing.",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["judge_id", "origin", "destination"],
+        "title": "JudgeMove",
+        "description": "A judge leaving one place for another."
+      },
+      "JudgeMoves": {
+        "properties": {
+          "moves": {
+            "items": {
+              "$ref": "#/components/schemas/JudgeMove"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Moves",
+            "description": "The move of each judge who moves. Two judges swap if each is given the other's place."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["moves"],
+        "title": "JudgeMoves"
+      },
+      "JudgeOnDebate": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/judge-on-debate",
+            "title": "Type",
+            "default": "/problems/judge-on-debate"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The judge is on a debate."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "JudgeOnDebate"
       },
       "JudgePatch": {
         "properties": {
@@ -5760,7 +6531,7 @@
           },
           "highest_role": {
             "$ref": "#/components/schemas/JudgeRole",
-            "description": "The highest role that the judge can have; not updated if unset.",
+            "description": "The highest role that the judge should be given; not updated if unset.",
             "examples": ["chair"]
           },
           "base_score": {
@@ -5773,11 +6544,202 @@
         "type": "object",
         "title": "JudgePatch"
       },
+      "JudgePlace": {
+        "properties": {
+          "judge_id": {
+            "type": "integer",
+            "title": "Judge Id",
+            "description": "The judge ID.",
+            "examples": [42]
+          },
+          "is_available": {
+            "type": "boolean",
+            "title": "Is Available",
+            "description": "Whether the judge can judge in the round."
+          },
+          "place": {
+            "$ref": "#/components/schemas/Place",
+            "description": "Where the judge is."
+          },
+          "accepted_conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/Conflict"
+            },
+            "type": "array",
+            "title": "Accepted Conflicts",
+            "description": "The conflicts that were accepted for the judge's seat."
+          },
+          "unaccepted_conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/Conflict"
+            },
+            "type": "array",
+            "title": "Unaccepted Conflicts",
+            "description": "The conflicts that have not been accepted, such as one that was recorded after the judge was put on the debate."
+          }
+        },
+        "type": "object",
+        "required": [
+          "judge_id",
+          "is_available",
+          "place",
+          "accepted_conflicts",
+          "unaccepted_conflicts"
+        ],
+        "title": "JudgePlace",
+        "description": "Where a judge is in a round, and their conflicts with speakers in that debate."
+      },
       "JudgeRole": {
         "type": "string",
         "enum": ["chair", "panellist", "trainee"],
         "title": "JudgeRole",
         "description": "What a judge does in a debate. A trainee does not have a vote."
+      },
+      "JudgesElsewhere": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/judges-elsewhere",
+            "title": "Type",
+            "default": "/problems/judges-elsewhere"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "Some of the judges are not where their moves start."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentPlace"
+            },
+            "type": "array",
+            "title": "Places",
+            "description": "Where each of those judges is."
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "places"],
+        "title": "JudgesElsewhere"
+      },
+      "JudgesNotFound": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/judges-not-found",
+            "title": "Type",
+            "default": "/problems/judges-not-found"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "Some of the judges are not in the tournament."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "judge_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Judge Ids",
+            "description": "The IDs of the judges that were not found.",
+            "examples": [[1, 2]]
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "judge_ids"],
+        "title": "JudgesNotFound"
+      },
+      "JudgesUnavailable": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/judges-unavailable",
+            "title": "Type",
+            "default": "/problems/judges-unavailable"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "Some of the judges are not available for the round."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "judge_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Judge Ids",
+            "description": "The IDs of the judges that are not available.",
+            "examples": [[1, 2]]
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "judge_ids"],
+        "title": "JudgesUnavailable"
+      },
+      "LaterRoundDrawn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/later-round-drawn",
+            "title": "Type",
+            "default": "/problems/later-round-drawn"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A later round already has debates."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "LaterRoundDrawn"
+      },
+      "MissingOrInUse": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/missing-or-in-use",
+            "title": "Type",
+            "default": "/problems/missing-or-in-use"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A related resource is missing or in use."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "MissingOrInUse"
       },
       "Motion": {
         "properties": {
@@ -5869,14 +6831,89 @@
         "type": "object",
         "title": "MotionPatch"
       },
+      "NameTaken": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/name-taken",
+            "title": "Type",
+            "default": "/problems/name-taken"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The name is already taken in this tournament."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "NameTaken"
+      },
       "NonBlankStr": {
         "type": "string",
         "minLength": 1
+      },
+      "Place": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Seat"
+          },
+          {
+            "$ref": "#/components/schemas/Unplaced"
+          }
+        ],
+        "title": "Place",
+        "description": "Where a judge is in a round.",
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "seat": "#/components/schemas/Seat",
+            "unplaced": "#/components/schemas/Unplaced"
+          }
+        }
       },
       "PositiveInt64": {
         "type": "integer",
         "maximum": 9.223372036854776e18,
         "minimum": 1.0
+      },
+      "Problem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "about:blank",
+            "title": "Type",
+            "default": "about:blank"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "The name of the status code.",
+            "examples": ["Not Found"]
+          },
+          "status": {
+            "type": "integer",
+            "title": "Status",
+            "description": "The HTTP status code.",
+            "examples": [404]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "What went wrong, for a person to read.",
+            "examples": ["Round not found."]
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "detail"],
+        "title": "Problem",
+        "description": "An error that the HTTP status code describes in full."
       },
       "Room": {
         "properties": {
@@ -5968,6 +7005,30 @@
         "required": ["room_ids"],
         "title": "RoomOrder"
       },
+      "RoomOrderMismatch": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/room-order-mismatch",
+            "title": "Type",
+            "default": "/problems/room-order-mismatch"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The order must have all of the tournament's rooms, and no others."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "RoomOrderMismatch"
+      },
       "RoomPatch": {
         "properties": {
           "name": {
@@ -5979,6 +7040,84 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RoomPatch"
+      },
+      "RoomShortage": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/room-shortage",
+            "title": "Type",
+            "default": "/problems/room-shortage"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "Each debate needs a room, and too few are available."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "missing_rooms": {
+            "type": "integer",
+            "title": "Missing Rooms",
+            "description": "How many more rooms must be available.",
+            "examples": [2]
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "missing_rooms"],
+        "title": "RoomShortage"
+      },
+      "RoomTaken": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/room-taken",
+            "title": "Type",
+            "default": "/problems/room-taken"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "Two debates would be in the same room."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "RoomTaken"
+      },
+      "RoomUnavailable": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/room-unavailable",
+            "title": "Type",
+            "default": "/problems/room-unavailable"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The round cannot use one of these rooms."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "RoomUnavailable"
       },
       "Round": {
         "properties": {
@@ -6056,6 +7195,102 @@
         "required": ["name", "tournament_id", "sequence"],
         "title": "RoundCreate"
       },
+      "RoundDrawn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/round-drawn",
+            "title": "Type",
+            "default": "/problems/round-drawn"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The round already has debates."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "RoundDrawn"
+      },
+      "RoundFinished": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/round-finished",
+            "title": "Type",
+            "default": "/problems/round-finished"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "Every debate in the round already has a ballot."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "RoundFinished"
+      },
+      "RoundHasBallots": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/round-has-ballots",
+            "title": "Type",
+            "default": "/problems/round-has-ballots"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The round has ballots."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "RoundHasBallots"
+      },
+      "RoundHasJudges": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/round-has-judges",
+            "title": "Type",
+            "default": "/problems/round-has-judges"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The round has judges on its debates."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "RoundHasJudges"
+      },
       "RoundPatch": {
         "properties": {
           "name": {
@@ -6093,12 +7328,12 @@
             "title": "Type"
           },
           "institution_id": {
-            "type": "integer",
-            "title": "Institution Id",
+            "$ref": "#/components/schemas/StrictPositiveInt64",
             "description": "The ID of the institution that they are both from.",
             "examples": [42]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": ["type", "institution_id"],
         "title": "SameInstitutionReason",
@@ -6110,9 +7345,81 @@
         "title": "SameInstitutionRule",
         "description": "What a tournament does if a judge and a speaker are from one institution."
       },
+      "Seat": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "seat",
+            "title": "Type"
+          },
+          "debate_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The debate ID.",
+            "examples": [42]
+          },
+          "role": {
+            "$ref": "#/components/schemas/JudgeRole",
+            "description": "What the judge does in the debate.",
+            "examples": ["chair"]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["type", "debate_id", "role"],
+        "title": "Seat",
+        "description": "A place on the panel of a debate."
+      },
+      "SequenceTaken": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/sequence-taken",
+            "title": "Type",
+            "default": "/problems/sequence-taken"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A round with this sequence already exists in this tournament."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "SequenceTaken"
+      },
       "Slug": {
         "type": "string",
         "pattern": "^[a-z0-9]+$"
+      },
+      "SlugTaken": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/slug-taken",
+            "title": "Type",
+            "default": "/problems/slug-taken"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A tournament with this slug already exists."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "SlugTaken"
       },
       "Speaker": {
         "properties": {
@@ -6177,12 +7484,12 @@
             "title": "Type"
           },
           "kind_id": {
-            "type": "integer",
-            "title": "Kind Id",
+            "$ref": "#/components/schemas/StrictPositiveInt64",
             "description": "The ID of the kind of conflict.",
             "examples": [42]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": ["type", "kind_id"],
         "title": "SpeakerConflictReason",
@@ -6241,6 +7548,39 @@
         "additionalProperties": false,
         "type": "object",
         "title": "SpeakerPatch"
+      },
+      "SpeakersNotFound": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/speakers-not-found",
+            "title": "Type",
+            "default": "/problems/speakers-not-found"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "Some of the speakers are not in the tournament."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "speaker_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Speaker Ids",
+            "description": "The IDs of the speakers that were not found.",
+            "examples": [[1, 2]]
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "speaker_ids"],
+        "title": "SpeakersNotFound"
       },
       "Speech": {
         "properties": {
@@ -6470,6 +7810,30 @@
         "required": ["name", "tournament_id"],
         "title": "TeamCreate"
       },
+      "TeamNotFound": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/team-not-found",
+            "title": "Type",
+            "default": "/problems/team-not-found"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The team does not exist."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "TeamNotFound"
+      },
       "TeamPatch": {
         "properties": {
           "name": {
@@ -6493,6 +7857,42 @@
         "additionalProperties": false,
         "type": "object",
         "title": "TeamPatch"
+      },
+      "TeamsDoNotFillDebates": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/teams-do-not-fill-debates",
+            "title": "Type",
+            "default": "/problems/teams-do-not-fill-debates"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The available teams do not fill a whole number of debates."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "team_count": {
+            "type": "integer",
+            "title": "Team Count",
+            "description": "How many teams are available for the round.",
+            "examples": [6]
+          },
+          "teams_per_debate": {
+            "type": "integer",
+            "title": "Teams Per Debate",
+            "description": "How many teams each debate needs.",
+            "examples": [4]
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "team_count", "teams_per_debate"],
+        "title": "TeamsDoNotFillDebates"
       },
       "Tournament": {
         "properties": {
@@ -6529,7 +7929,7 @@
           },
           "same_institution_rule": {
             "$ref": "#/components/schemas/SameInstitutionRule",
-            "description": "Whether a judge must never judge a speaker from their own institution, it should only be avoided, or it does not matter.",
+            "description": "Whether a judge should not judge a speaker from their own institution at all, should judge them only if nobody better is free, or it does not matter.",
             "examples": ["never"]
           }
         },
@@ -6563,7 +7963,7 @@
           },
           "same_institution_rule": {
             "$ref": "#/components/schemas/SameInstitutionRule",
-            "description": "Whether a judge must never judge a speaker from their own institution, it should only be avoided, or it does not matter.",
+            "description": "Whether a judge should not judge a speaker from their own institution at all, should judge them only if nobody better is free, or it does not matter.",
             "default": "never",
             "examples": ["never"]
           }
@@ -6607,41 +8007,19 @@
         "type": "object",
         "title": "TournamentPatch"
       },
-      "ValidationError": {
+      "Unplaced": {
         "properties": {
-          "loc": {
-            "items": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "integer"
-                }
-              ]
-            },
-            "type": "array",
-            "title": "Location"
-          },
-          "msg": {
-            "type": "string",
-            "title": "Message"
-          },
           "type": {
             "type": "string",
-            "title": "Error Type"
-          },
-          "input": {
-            "title": "Input"
-          },
-          "ctx": {
-            "type": "object",
-            "title": "Context"
+            "const": "unplaced",
+            "title": "Type"
           }
         },
+        "additionalProperties": false,
         "type": "object",
-        "required": ["loc", "msg", "type"],
-        "title": "ValidationError"
+        "required": ["type"],
+        "title": "Unplaced",
+        "description": "The place of a judge who is on no debate in the round."
       }
     }
   }
