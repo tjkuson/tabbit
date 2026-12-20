@@ -22,7 +22,7 @@ from tabbit.exceptions import TabbitTeamCountError
 
 
 @final
-class DebatePosition(enum.StrEnum):
+class DebatePosition(enum.Enum):
     OPENING_GOVERNMENT = "opening_government"
     OPENING_OPPOSITION = "opening_opposition"
     CLOSING_GOVERNMENT = "closing_government"

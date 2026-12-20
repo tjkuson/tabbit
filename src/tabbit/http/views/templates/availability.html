@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Availability: {{ grid }} - {{ tournament.name }}{% endblock %}
+{% block title %}Availability: {{ grid.value }} - {{ tournament.name }}{% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', path='vendor/htmx-4.0.2.js') }}" defer></script>
 <style>
@@ -13,14 +13,14 @@
 </style>
 {% endblock %}
 {% block content %}
-{% set page = url_for("availability_page", slug=tournament.slug, grid=grid) %}
-{% set rows_page = url_for(grid ~ "_page", slug=tournament.slug) %}
+{% set page = url_for("availability_page", slug=tournament.slug, grid=grid.value) %}
+{% set rows_page = url_for(grid.value ~ "_page", slug=tournament.slug) %}
 {% set shown_round_ids = rounds | map(attribute="round.id") | list | tojson %}
-<h1>Availability: {{ grid }}</h1>
+<h1>Availability: {{ grid.value }}</h1>
 <nav aria-label="Availability">
     <ul>
         {% for other in ("teams", "judges", "rooms") %}
-        <li><a href="{{ url_for('availability_page', slug=tournament.slug, grid=other) }}"{% if other == grid %} aria-current="page"{% endif %}>{{ other | capitalize }}</a></li>
+        <li><a href="{{ url_for('availability_page', slug=tournament.slug, grid=other) }}"{% if other == grid.value %} aria-current="page"{% endif %}>{{ other | capitalize }}</a></li>
         {% endfor %}
     </ul>
 </nav>
@@ -28,19 +28,19 @@
 <p role="alert">Nothing was changed. {{ refusal }}</p>
 {% endif %}
 {% if rounds %}
-<p>{{ "Rounds that have been drawn" if grid == "teams" else "Finished rounds" }} are not shown, as their {{ grid }} can no longer change.</p>
+<p>{{ "Rounds that have been drawn" if grid.value == "teams" else "Finished rounds" }} are not shown, as their {{ grid.value }} can no longer change.</p>
 <form>
-    <label for="search">Search for {{ grid }}</label>
+    <label for="search">Search for {{ grid.value }}</label>
     <input id="search" name="search" type="search" value="{{ search }}">
     <button>Search</button>
     {% if search != "" %}
-    <a href="{{ page }}">List all {{ grid }}</a>
+    <a href="{{ page }}">List all {{ grid.value }}</a>
     {% endif %}
 </form>
 {% if rows %}
-<form method="post" action="{{ page }}" autocomplete="off" onsubmit="return confirm('Change every one of the {{ grid }} listed ({{ rows | length }}), in all the rounds that you chose? This cannot be undone.')">
+<form method="post" action="{{ page }}" autocomplete="off" onsubmit="return confirm('Change every one of the {{ grid.value }} listed ({{ rows | length }}), in all the rounds that you chose? This cannot be undone.')">
     <fieldset>
-        <legend>Change all the {{ grid }} listed ({{ rows | length }})</legend>
+        <legend>Change all the {{ grid.value }} listed ({{ rows | length }})</legend>
         <input type="hidden" name="row_ids" value="{{ rows | map(attribute="id") | list | tojson }}">
         <input type="hidden" name="shown_round_ids" value="{{ shown_round_ids }}">
         <input type="hidden" name="search" value="{{ search }}">
@@ -124,9 +124,9 @@
     });
 </script>
 {% if not rows and search != "" %}
-<p>No {{ grid }} match "{{ search }}".</p>
+<p>No {{ grid.value }} match "{{ search }}".</p>
 {% elif not rows %}
-<p>There are no {{ grid }} yet. <a href="{{ rows_page }}">Add the {{ grid }}</a>.</p>
+<p>There are no {{ grid.value }} yet. <a href="{{ rows_page }}">Add the {{ grid.value }}</a>.</p>
 {% endif %}
 {% else %}
 <p>There is no round to plan for. <a href="{{ url_for('tournament_page', slug=tournament.slug) }}">Add a round</a>.</p>

@@ -13,7 +13,7 @@ ALLOWED_BASE_SCORES: Final = range(1, 11)
 
 
 @final
-class JudgeRole(enum.StrEnum):
+class JudgeRole(enum.Enum):
     """What a judge does in a debate. A trainee does not have a vote."""
 
     CHAIR = "chair"
@@ -22,7 +22,7 @@ class JudgeRole(enum.StrEnum):
 
 
 @final
-class ConflictLevel(enum.StrEnum):
+class ConflictLevel(enum.Enum):
     """Whether a judge with a conflict can still judge if nobody better is free."""
 
     NEVER = "never"
@@ -30,7 +30,7 @@ class ConflictLevel(enum.StrEnum):
 
 
 @final
-class SameInstitutionRule(enum.StrEnum):
+class SameInstitutionRule(enum.Enum):
     """What a tournament does if a judge and a speaker are from one institution."""
 
     NEVER = "never"

@@ -26,7 +26,7 @@
         <tr>
             <th scope="row"><a href="{{ url_for('judge_page', slug=tournament.slug, judge_id=judge.id) }}">{{ judge.name }}</a></th>
             <td>{{ judge.institution.name if judge.institution is not none else "None" }}</td>
-            <td>{{ judge.highest_role | capitalize }}</td>
+            <td>{{ judge.highest_role.value | capitalize }}</td>
             <td>{{ judge.base_score }}</td>
         </tr>
         {% endfor %}

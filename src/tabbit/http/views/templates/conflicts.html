@@ -11,7 +11,7 @@
     <label for="rule">Same institution</label>
     <select id="rule" name="rule">
         {% for rule in rules %}
-        <option value="{{ rule }}"{% if rule == tournament.same_institution_rule %} selected{% endif %}>{{ rule | capitalize }}</option>
+        <option value="{{ rule.value }}"{% if rule == tournament.same_institution_rule %} selected{% endif %}>{{ rule.value | capitalize }}</option>
         {% endfor %}
     </select>
     <button>Save</button>

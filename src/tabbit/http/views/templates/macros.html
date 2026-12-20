@@ -1,6 +1,6 @@
 {% macro count(number, noun) %}{{ number }} {{ noun }}{{ "" if number == 1 else "s" }}{% endmacro %}
 
-{% macro position_name(position) %}{{ position | replace("_", " ") | capitalize }}{% endmacro %}
+{% macro position_name(position) %}{{ position.value | replace("_", " ") | capitalize }}{% endmacro %}
 
 {% macro rank(result) %}{{ {1: "1st", 2: "2nd", 3: "3rd", 4: "4th"}[result.rank] }}{% endmacro %}
 
@@ -34,7 +34,7 @@
 <select id="{{ id }}" name="kind_id" required>
     <option value="">Choose a kind</option>
     {% for kind in kinds %}
-    <option value="{{ kind.id }}">{{ kind.name }} ({{ kind.level }})</option>
+    <option value="{{ kind.id }}">{{ kind.name }} ({{ kind.level.value }})</option>
     {% endfor %}
 </select>
 {% endmacro %}
@@ -44,7 +44,7 @@
 <select id="{{ id }}" name="level" required>
     <option value="">Choose a level</option>
     {% for level in levels %}
-    <option value="{{ level }}"{% if level == selected %} selected{% endif %}>{{ level | capitalize }}</option>
+    <option value="{{ level.value }}"{% if level == selected %} selected{% endif %}>{{ level.value | capitalize }}</option>
     {% endfor %}
 </select>
 {% endmacro %}
@@ -60,7 +60,7 @@
     <select id="highest-role" name="highest_role" required>
         <option value="">Choose a role</option>
         {% for role in roles %}
-        <option value="{{ role }}"{% if judge is not none and role == judge.highest_role %} selected{% endif %}>{{ role | capitalize }}</option>
+        <option value="{{ role.value }}"{% if judge is not none and role == judge.highest_role %} selected{% endif %}>{{ role.value | capitalize }}</option>
         {% endfor %}
     </select>
 </p>

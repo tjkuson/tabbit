@@ -3,7 +3,7 @@ from typing import final
 
 
 @final
-class Tags(enum.StrEnum):
+class Tags(enum.Enum):
     BALLOT = "ballot"
     CONFLICT_KIND = "conflict kind"
     DEBATE = "debate"

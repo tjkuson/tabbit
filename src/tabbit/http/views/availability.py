@@ -52,7 +52,7 @@ _OUT_OF_DATE: Final = "The tournament has changed since you opened the page."
 
 
 @final
-class Grid(enum.StrEnum):
+class Grid(enum.Enum):
     """Who or what each row of a grid is for."""
 
     TEAMS = "teams"
@@ -193,7 +193,11 @@ async def change_many(
         changes = dict.fromkeys(form.row_ids, form.is_available)
         refusal = await _change(session, grid, round_ids, changes)
     if refusal is None:
-        url = request.url_for("availability_page", slug=tournament.slug, grid=grid)
+        url = request.url_for(
+            "availability_page",
+            slug=tournament.slug,
+            grid=grid.value,
+        )
         return RedirectResponse(
             url.include_query_params(search=form.search),
             status_code=http.HTTPStatus.SEE_OTHER,
@@ -390,5 +394,5 @@ async def _list_rows(
 def _describe_judge(judge: Judge, institution_names: Mapping[int, str]) -> str:
     """Give a judge's institution and role, as two judges can have the same name."""
     if judge.institution_id is None:
-        return str(judge.highest_role)
-    return f"{institution_names[judge.institution_id]}, {judge.highest_role}"
+        return judge.highest_role.value
+    return f"{institution_names[judge.institution_id]}, {judge.highest_role.value}"
