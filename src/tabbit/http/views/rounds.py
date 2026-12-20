@@ -1,6 +1,7 @@
 import http
 import logging
 from collections.abc import Mapping
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Annotated
 from typing import Final
@@ -20,20 +21,27 @@ from pydantic import Json
 from tabbit.database.operations import debate as debate_crud
 from tabbit.database.operations import draw
 from tabbit.database.operations import motion as motion_crud
+from tabbit.database.operations import panel as panel_crud
 from tabbit.database.operations import round as crud
 from tabbit.database.operations.availability import count_available
+from tabbit.database.schemas.debate import DebateDetails
+from tabbit.database.schemas.judge import JudgePlace
 from tabbit.database.schemas.room import Room
 from tabbit.database.schemas.round import RoundCreate
 from tabbit.database.session import SessionDep
+from tabbit.debating import panels
 from tabbit.debating.british_parliamentary import DebatePosition
 from tabbit.debating.british_parliamentary import DecidedDebate
 from tabbit.debating.british_parliamentary import Turnout
 from tabbit.debating.british_parliamentary import UndecidedDebate
+from tabbit.debating.judges import JudgeRole
+from tabbit.debating.panels import DebateId
 from tabbit.exceptions import TabbitLaterRoundDrawnError
 from tabbit.exceptions import TabbitOtherDrawError
 from tabbit.exceptions import TabbitRoomShortageError
 from tabbit.exceptions import TabbitRoundDrawnError
 from tabbit.exceptions import TabbitRoundHasBallotsError
+from tabbit.exceptions import TabbitRoundHasJudgesError
 from tabbit.exceptions import TabbitRoundSequenceTakenError
 from tabbit.exceptions import TabbitRoundUnfinishedError
 from tabbit.exceptions import TabbitTeamCountError
@@ -42,6 +50,7 @@ from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.views.dependencies import CurrentRoundDep
 from tabbit.http.views.dependencies import RoundDep
 from tabbit.http.views.dependencies import TournamentDep
+from tabbit.http.views.forms import ShownSeat
 from tabbit.http.views.templating import templates
 
 logger = logging.getLogger(__name__)
@@ -57,6 +66,16 @@ class DrawnTeam:
     name: str
     room: Room
     position: DebatePosition
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class DrawnJudge:
+    """Where a judge has to go, and what they do there."""
+
+    name: str
+    room: Room
+    role: JudgeRole
 
 
 @final
@@ -127,6 +146,9 @@ async def round_page(
     available = counts[round_.id]
     motion_count = await motion_crud.count_motions(session, round_.id)
     debates = await debate_crud.list_debate_details_in_round(session, round_.id)
+    seats = await panel_crud.list_seats(session, round_.id)
+    without_chair = await panel_crud.count_debates_without_chair(session, round_.id)
+    absent_judges = await panel_crud.count_absent_judges(session, round_.id)
     missing = []
     entered = []
     for details in debates:
@@ -154,6 +176,12 @@ async def round_page(
             "entered": entered,
             "room_names": {details.id: details.room.name for details in debates},
             "moved": [details for details in debates if details.has_moved],
+            "debates_without_chair": without_chair,
+            "absent_judges": absent_judges,
+            "seats": [
+                ShownSeat(judge_id=judge_id, debate_id=seat.debate_id, role=seat.role)
+                for judge_id, seat in seats.items()
+            ],
         },
     )
 
@@ -195,6 +223,8 @@ async def draw_page(
     if len(debates) == 0:
         raise HTTPException(http.HTTPStatus.NOT_FOUND)
 
+    places = await panel_crud.list_judge_places(session, round_.id)
+    panel_of = {details.id: _list_drawn_judges(details, places) for details in debates}
     return templates.TemplateResponse(
         request=request,
         name="draw.html",
@@ -208,6 +238,8 @@ async def draw_page(
                 for details in debates
                 for position, team in details.teams.items()
             ],
+            "panel_of": panel_of,
+            "judges": [judge for panel in panel_of.values() for judge in panel],
         },
     )
 
@@ -240,14 +272,14 @@ async def remove_draw(
     form: Annotated[DeleteDrawForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Delete a round's draw, unless it has ballots or has been drawn again."""
+    """Delete a round's draw, unless it has ballots, judges, or a newer draw."""
     debates = await debate_crud.list_debate_details_in_round(session, round_.id)
     if set(form.debate_ids) != {debate.id for debate in debates}:
         raise HTTPException(http.HTTPStatus.CONFLICT)
 
     try:
         await draw.delete_draw(session, round_.id)
-    except TabbitRoundHasBallotsError as exc:
+    except (TabbitRoundHasBallotsError, TabbitRoundHasJudgesError) as exc:
         raise HTTPException(http.HTTPStatus.CONFLICT) from exc
 
     return RedirectResponse(
@@ -273,3 +305,16 @@ async def remove_round(
         request.url_for("tournament_page", slug=tournament.slug),
         status_code=http.HTTPStatus.SEE_OTHER,
     )
+
+
+def _list_drawn_judges(
+    details: DebateDetails,
+    places: Sequence[JudgePlace],
+) -> list[DrawnJudge]:
+    """List the judges on a debate, from the chair down."""
+    return [
+        DrawnJudge(name=judge_place.judge.name, room=details.room, role=role)
+        for role in JudgeRole
+        for judge_place in places
+        if judge_place.place == panels.Seat(debate_id=DebateId(details.id), role=role)
+    ]

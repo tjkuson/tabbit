@@ -3,14 +3,23 @@
 import functools
 import http
 import operator
+from collections.abc import Collection
 from collections.abc import Mapping
 from typing import Literal
+from typing import Self
 from typing import final
 
 from fastapi import Response
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
+
+from tabbit.debating import judges
+from tabbit.debating import panels
+from tabbit.debating.judges import JudgeId
+from tabbit.http.api.schemas.conflict import Conflict
+from tabbit.http.api.schemas.panel import CurrentPlace
+from tabbit.http.api.schemas.panel import Place
 
 # https://fastapi.tiangolo.com/advanced/additional-responses/
 type APIRouterResponses = dict[str | int, dict[str, object]]
@@ -207,6 +216,85 @@ class TeamsDoNotFillDebates(Refusal):
     teams_per_debate: int = Field(
         description="How many teams each debate needs.",
         examples=[4],
+    )
+
+
+@final
+class RoundHasJudges(Refusal):
+    type: Literal["/problems/round-has-judges"] = "/problems/round-has-judges"
+    title: str = "The round has judges on its debates."
+
+
+@final
+class JudgeOnDebate(Refusal):
+    type: Literal["/problems/judge-on-debate"] = "/problems/judge-on-debate"
+    title: str = "The judge is on a debate."
+
+
+@final
+class JudgesElsewhere(Refusal):
+    type: Literal["/problems/judges-elsewhere"] = "/problems/judges-elsewhere"
+    title: str = "Some of the judges are not where their moves start."
+    places: list[CurrentPlace] = Field(description="Where each of those judges is.")
+
+    @classmethod
+    def from_domain(cls, places: Mapping[JudgeId, panels.Place]) -> Self:
+        return cls(
+            places=[
+                CurrentPlace(
+                    judge_id=judge_id,
+                    place=Place.from_domain(places[judge_id]),
+                )
+                for judge_id in sorted(places)
+            ],
+        )
+
+
+@final
+class ChairTaken(Refusal):
+    type: Literal["/problems/chair-taken"] = "/problems/chair-taken"
+    title: str = "A debate would have more than one chair."
+    debate_ids: list[int] = Field(
+        description="The IDs of the debates that would have more than one chair.",
+        examples=[[1, 2]],
+    )
+
+
+@final
+class JudgesUnavailable(Refusal):
+    type: Literal["/problems/judges-unavailable"] = "/problems/judges-unavailable"
+    title: str = "Some of the judges are not available for the round."
+    judge_ids: list[int] = Field(
+        description="The IDs of the judges that are not available.",
+        examples=[[1, 2]],
+    )
+
+
+@final
+class ConflictsNotAccepted(Refusal):
+    type: Literal["/problems/conflicts-not-accepted"] = (
+        "/problems/conflicts-not-accepted"
+    )
+    title: str = "A judge would join a debate without their conflicts accepted."
+    conflicts: list[Conflict] = Field(
+        description=(
+            "Every conflict that the request has to accept, between the judges and "
+            "the speakers in the debates that they would join."
+        ),
+    )
+
+    @classmethod
+    def from_domain(cls, conflicts: Collection[judges.Conflict]) -> Self:
+        return cls(conflicts=[Conflict.from_domain(conflict) for conflict in conflicts])
+
+
+@final
+class ConflictsNotFound(Refusal):
+    type: Literal["/problems/conflicts-not-found"] = "/problems/conflicts-not-found"
+    title: str = "A judge does not have one of the conflicts that the request accepts."
+    judge_ids: list[int] = Field(
+        description="The IDs of the judges who do not have one of those conflicts.",
+        examples=[[1, 2]],
     )
 
 

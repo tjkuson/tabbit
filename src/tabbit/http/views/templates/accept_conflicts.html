@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "macros.html" import conflict_in_words %}
+{% block title %}Conflicts to accept - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Conflicts to accept</h1>
+<p role="alert">The judge has not been added to {{ debate.room.name }} yet. There, they would be with these speakers:</p>
+<ul>
+    {% for conflict in conflicts %}
+    <li>{{ conflict_in_words(conflict) }}</li>
+    {% endfor %}
+</ul>
+<form method="post" action="{{ url_for('add_judge', slug=tournament.slug, debate_id=debate.id) }}">
+    <input type="hidden" name="judge_id" value="{{ judge_id }}">
+    <input type="hidden" name="role" value="{{ role.value }}">
+    {% for conflict in conflicts %}
+    <input type="hidden" name="accepting" value="{{ conflict.acceptance.model_dump_json() }}">
+    {% endfor %}
+    <button>Accept and add</button>
+</form>
+<p><a href="{{ url_for('panels_page', slug=tournament.slug, round_id=debate.round.id) }}">Go back without adding</a>.</p>
+{% endblock %}

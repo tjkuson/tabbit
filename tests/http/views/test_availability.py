@@ -286,6 +286,26 @@ def test_moved_debate_is_pointed_out() -> None:
     assert "moved to another room" not in announced.text
 
 
+def test_judge_on_a_debate_who_can_no_longer_come_is_pointed_out() -> None:
+    """Their box can be unticked, but they stay on the debate until taken off it."""
+    with http_client() as client:
+        _add_tournament(client)
+        client.post("/tournaments/iv/rounds/1/draw")
+        client.post(
+            "/tournaments/iv/debates/1/judges",
+            data={"judge_id": 1, "role": "chair"},
+        )
+        box = "/tournaments/iv/availability/judges/1/rounds/1"
+        unticked = client.post(box, data={"shown_round_ids": "[1, 2, 3]"})
+        ticked = client.post(
+            box,
+            data={"is_available": "true", "shown_round_ids": "[1, 2, 3]"},
+        )
+
+    assert "1 judge on a debate in Round 1 is not available" in unticked.text
+    assert "on a debate in Round 1" not in ticked.text
+
+
 @pytest.mark.parametrize(
     ("deleted", "box"),
     [("judges/1", "Round 2"), ("rounds/2", "Marie Stopes (Manchester, chair)")],
@@ -386,7 +406,7 @@ def test_totals_show_what_a_round_is_short_of() -> None:
 
 
 def test_debates_with_ballots_need_nothing_more() -> None:
-    """Their rooms and judges can go before the other debates are over."""
+    """Their rooms can go, and only the other debates are waiting for a chair."""
     with http_client() as client:
         _add_tournament(client)
         for team in ("Manchester B", "Imperial B", "Oxford B", "Zagreb B"):
@@ -402,14 +422,13 @@ def test_debates_with_ballots_need_nothing_more() -> None:
             ).raise_for_status()
         _save_first_ballot(client)
         room_id = client.get("/api/v1/debates/1").json()["room_id"]
-        for path in (f"rooms/{room_id}", "judges/1"):
-            client.put(
-                f"/api/v1/rounds/1/{path}",
-                json={"is_available": False},
-            ).raise_for_status()
+        client.put(
+            f"/api/v1/rounds/1/rooms/{room_id}",
+            json={"is_available": False},
+        ).raise_for_status()
         page = client.get("/tournaments/iv/availability/rooms")
 
-    assert page.text.count("<td>1</td>") == 2
+    assert "1 debate without a chair" in page.text
     assert "short)" not in page.text
 
 

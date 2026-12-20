@@ -1,3 +1,4 @@
+from sqlalchemy import exists
 from sqlalchemy import func
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +12,8 @@ from tabbit.database.schemas.judge import JudgeCreate
 from tabbit.database.schemas.judge import JudgeDetails
 from tabbit.database.schemas.judge import JudgePatch
 from tabbit.database.schemas.judge import ListJudgesQuery
+from tabbit.database.schemas.round import Round
+from tabbit.exceptions import TabbitJudgeOnDebateError
 from tabbit.sentinel import Unset
 
 
@@ -75,14 +78,34 @@ async def delete_judge(
 
     Returns:
         The judge ID if deleted, None if the judge was not found.
+
+    Raises:
+        TabbitJudgeOnDebateError: If the judge is on a debate.
     """
     judge_model = await session.get(models.Judge, judge_id)
     if judge_model is None:
         return None
 
+    is_on_debate = await session.scalars(
+        select(exists().where(models.DebateJudge.judge_id == judge_id)),
+    )
+    if is_on_debate.one():
+        raise TabbitJudgeOnDebateError
+
     await session.delete(judge_model)
     await session.flush()
     return judge_id
+
+
+async def list_rounds_judged(session: AsyncSession, judge_id: int) -> list[Round]:
+    """List the rounds in which a judge is on a debate, in order."""
+    round_models = await session.scalars(
+        select(models.Round)
+        .join(models.DebateJudge, models.DebateJudge.round_id == models.Round.id)
+        .where(models.DebateJudge.judge_id == judge_id)
+        .order_by(models.Round.sequence),
+    )
+    return [round_model.to_schema() for round_model in round_models]
 
 
 async def patch_judge(

@@ -7,7 +7,9 @@ from typing import final
 from tabbit.database.schemas.conflict import InstitutionConflict
 from tabbit.database.schemas.conflict import SpeakerConflict
 from tabbit.database.schemas.institution import Institution
+from tabbit.debating.judges import Conflict
 from tabbit.debating.judges import JudgeRole
+from tabbit.debating.panels import Place
 from tabbit.sentinel import Unset
 
 
@@ -80,3 +82,15 @@ class JudgeAvailability:
 
     judge: Judge
     is_available: bool
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class JudgePlace:
+    """Schema for where a judge is in a round, and their conflicts with that debate."""
+
+    judge: Judge
+    is_available: bool
+    place: Place
+    accepted_conflicts: Sequence[Conflict]
+    unaccepted_conflicts: Sequence[Conflict]

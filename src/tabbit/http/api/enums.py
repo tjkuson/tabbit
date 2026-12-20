@@ -10,6 +10,7 @@ class Tags(enum.Enum):
     INSTITUTION = "institution"
     JUDGE = "judge"
     MOTION = "motion"
+    PANEL = "panel"
     ROOM = "room"
     ROUND = "round"
     SPEAKER = "speaker"

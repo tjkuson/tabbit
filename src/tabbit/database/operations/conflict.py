@@ -6,6 +6,7 @@ from sqlalchemy.orm import selectinload
 
 from tabbit.database import models
 from tabbit.debating.judges import Conflict
+from tabbit.debating.judges import Judge
 from tabbit.debating.judges import find_conflicts
 
 
@@ -15,6 +16,24 @@ async def list_conflicts(
 ) -> list[Conflict]:
     """List every conflict between a judge and a speaker in a tournament."""
     tournament_model = await session.get_one(models.Tournament, tournament_id)
+    judges = await list_judges_with_conflicts(session, tournament_id)
+    speaker_models = await session.scalars(
+        select(models.Speaker)
+        .where(models.Speaker.tournament_id == tournament_id)
+        .order_by(models.Speaker.id),
+    )
+    return find_conflicts(
+        judges,
+        [speaker_model.to_domain() for speaker_model in speaker_models],
+        tournament_model.same_institution_rule,
+    )
+
+
+async def list_judges_with_conflicts(
+    session: AsyncSession,
+    tournament_id: int,
+) -> list[Judge]:
+    """List a tournament's judges with their recorded conflicts, in order of ID."""
     institution_conflicts = selectinload(models.Judge.institution_conflicts)
     speaker_conflicts = selectinload(models.Judge.speaker_conflicts)
     judge_models = await session.scalars(
@@ -26,16 +45,7 @@ async def list_conflicts(
             speaker_conflicts.joinedload(models.SpeakerConflict.kind),
         ),
     )
-    speaker_models = await session.scalars(
-        select(models.Speaker)
-        .where(models.Speaker.tournament_id == tournament_id)
-        .order_by(models.Speaker.id),
-    )
-    return find_conflicts(
-        [judge_model.to_domain() for judge_model in judge_models],
-        [speaker_model.to_domain() for speaker_model in speaker_models],
-        tournament_model.same_institution_rule,
-    )
+    return [judge_model.to_domain() for judge_model in judge_models]
 
 
 async def record_institution_conflict(

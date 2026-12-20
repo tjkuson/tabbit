@@ -73,6 +73,10 @@ class TabbitRoundHasBallotsError(TabbitError):
     pass
 
 
+class TabbitRoundHasJudgesError(TabbitError):
+    pass
+
+
 class TabbitOtherDrawError(TabbitError):
     pass
 
@@ -96,6 +100,10 @@ class TabbitJudgesNotFoundError(TabbitError):
     def __init__(self, judge_ids: set[int]) -> None:
         super().__init__(f"Judges {sorted(judge_ids)} were not found.")
         self.judge_ids = judge_ids
+
+
+class TabbitJudgeOnDebateError(TabbitError):
+    pass
 
 
 class TabbitDebateError(TabbitError):

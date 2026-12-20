@@ -26,6 +26,7 @@ from tabbit.database.operations import debate as debate_crud
 from tabbit.database.operations import institution as institution_crud
 from tabbit.database.operations import judge as judge_crud
 from tabbit.database.operations import judge_availability
+from tabbit.database.operations import panel
 from tabbit.database.operations import room as room_crud
 from tabbit.database.operations import room_allocation
 from tabbit.database.operations import team as team_crud
@@ -92,6 +93,8 @@ class RoundSummary:
     round: RoundDetails
     available: AvailableCounts
     moved_debates: int
+    debates_without_chair: int
+    absent_judges: int
 
     @property
     def missing_teams(self) -> int:
@@ -99,7 +102,9 @@ class RoundSummary:
 
     @property
     def missing_chairs(self) -> int:
-        return max(self._debates_to_hold - self.available.chairs, 0)
+        """Count the chairs that the round is short of, before it is drawn."""
+        debates = Turnout(self.available.teams).full_debates
+        return max(debates - self.available.chairs, 0)
 
     @property
     def missing_rooms(self) -> int:
@@ -322,10 +327,14 @@ async def _summarise_rounds(
     summaries = []
     for round_ in open_rounds:
         moved_debates = await _count_moved_debates(session, round_)
+        without_chair = await panel.count_debates_without_chair(session, round_.id)
+        absent_judges = await panel.count_absent_judges(session, round_.id)
         summary = RoundSummary(
             round=round_,
             available=counts[round_.id],
             moved_debates=moved_debates,
+            debates_without_chair=without_chair,
+            absent_judges=absent_judges,
         )
         summaries.append(summary)
     return summaries

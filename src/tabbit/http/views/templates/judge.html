@@ -74,9 +74,19 @@
 <p>To record a conflict, <a href="{{ url_for('conflicts_page', slug=tournament.slug) }}">add a kind of conflict</a> first.</p>
 {% endif %}
 
+{% if rounds_judged %}
+<h2>Debates</h2>
+<p>{{ judge.name }} is on a debate in each of these rounds, so cannot be deleted. Take them off first.</p>
+<ul>
+    {% for round in rounds_judged %}
+    <li><a href="{{ url_for('panels_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a></li>
+    {% endfor %}
+</ul>
+{% else %}
 {{ delete_form(
     url_for("remove_judge", slug=tournament.slug, judge_id=judge.id),
     "Delete " ~ judge.name,
     "This also deletes the judge's conflicts, and cannot be undone."
 ) }}
+{% endif %}
 {% endblock %}

@@ -27,6 +27,7 @@ from tabbit.exceptions import TabbitRoomUnavailableError
 from tabbit.exceptions import TabbitRoundDrawnError
 from tabbit.exceptions import TabbitRoundFinishedError
 from tabbit.exceptions import TabbitRoundHasBallotsError
+from tabbit.exceptions import TabbitRoundHasJudgesError
 from tabbit.exceptions import TabbitRoundSequenceTakenError
 from tabbit.exceptions import TabbitRoundUnfinishedError
 from tabbit.exceptions import TabbitTeamCountError
@@ -43,6 +44,7 @@ from tabbit.http.api.problems import RoomUnavailable
 from tabbit.http.api.problems import RoundDrawn
 from tabbit.http.api.problems import RoundFinished
 from tabbit.http.api.problems import RoundHasBallots
+from tabbit.http.api.problems import RoundHasJudges
 from tabbit.http.api.problems import SequenceTaken
 from tabbit.http.api.problems import TeamsDoNotFillDebates
 from tabbit.http.api.problems import conflict_response
@@ -226,17 +228,26 @@ async def create_draw(
     "/{round_id}/draw",
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("round")
-    | conflict_response("The round has ballots", RoundHasBallots),
+    | conflict_response(
+        "The round has ballots, or judges on its debates",
+        RoundHasBallots,
+        RoundHasJudges,
+    ),
 )
 async def delete_draw(
     round_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete every debate in a round, so that it can be drawn again."""
+    """Delete every debate in a round, so that it can be drawn again.
+
+    Take the judges off its debates first, so that no panel is lost by mistake.
+    """
     try:
         deleted_id = await draw.delete_draw(session, round_id)
     except TabbitRoundHasBallotsError as exc:
         raise RefusalError(RoundHasBallots()) from exc
+    except TabbitRoundHasJudgesError as exc:
+        raise RefusalError(RoundHasJudges()) from exc
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
 

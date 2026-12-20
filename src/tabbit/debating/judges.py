@@ -3,13 +3,16 @@
 import enum
 from collections.abc import Collection
 from collections.abc import Iterable
-from collections.abc import Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final
+from typing import NewType
 from typing import assert_never
 from typing import final
 
 ALLOWED_BASE_SCORES: Final = range(1, 11)
+
+JudgeId = NewType("JudgeId", int)
 
 
 @final
@@ -20,6 +23,11 @@ class JudgeRole(enum.Enum):
     PANELLIST = "panellist"
     TRAINEE = "trainee"
 
+    def outranks(self, other: JudgeRole) -> bool:
+        """Say whether this role is above another. The roles are listed from the top."""
+        roles = list(JudgeRole)
+        return roles.index(self) < roles.index(other)
+
 
 @final
 class ConflictLevel(enum.Enum):
@@ -27,6 +35,11 @@ class ConflictLevel(enum.Enum):
 
     NEVER = "never"
     AVOID = "avoid"
+
+    def is_as_bad_as(self, other: ConflictLevel) -> bool:
+        """Say whether this level is the other, or worse. The worst is listed first."""
+        levels = list(ConflictLevel)
+        return levels.index(self) <= levels.index(other)
 
 
 @final
@@ -52,7 +65,6 @@ class SameInstitution:
     """The judge and the speaker are from the same institution."""
 
     institution_id: int
-    level: ConflictLevel
 
     def covers(self, speaker: Speaker) -> bool:
         return speaker.institution_id == self.institution_id
@@ -65,7 +77,6 @@ class InstitutionConflict:
 
     institution_id: int
     kind_id: int
-    level: ConflictLevel
 
     def covers(self, speaker: Speaker) -> bool:
         return speaker.institution_id == self.institution_id
@@ -78,7 +89,6 @@ class SpeakerConflict:
 
     speaker_id: int
     kind_id: int
-    level: ConflictLevel
 
     def covers(self, speaker: Speaker) -> bool:
         return speaker.id == self.speaker_id
@@ -91,24 +101,28 @@ type Reason = SameInstitution | RecordedConflict
 @final
 @dataclass(frozen=True, slots=True)
 class Conflict:
-    """One reason why a judge should not judge a speaker."""
+    """One reason why a judge should not judge a speaker, and how much it matters."""
 
-    judge_id: int
+    judge_id: JudgeId
     speaker: Speaker
     reason: Reason
+    level: ConflictLevel
 
 
 @final
 @dataclass(frozen=True, slots=True)
 class Judge:
-    id: int
+    id: JudgeId
     institution_id: int | None
-    recorded_conflicts: Sequence[RecordedConflict]
+    recorded_conflicts: Mapping[RecordedConflict, ConflictLevel]
 
-    def reasons(self, same_institution_rule: SameInstitutionRule) -> list[Reason]:
-        """List the judge's recorded conflicts, and any with their own institution."""
+    def reasons(
+        self,
+        same_institution_rule: SameInstitutionRule,
+    ) -> dict[Reason, ConflictLevel]:
+        """Give the level of each reason why the judge should not judge a speaker."""
         if self.institution_id is None:
-            return [*self.recorded_conflicts]
+            return {**self.recorded_conflicts}
 
         match same_institution_rule:
             case SameInstitutionRule.NEVER:
@@ -116,10 +130,10 @@ class Judge:
             case SameInstitutionRule.AVOID:
                 level = ConflictLevel.AVOID
             case SameInstitutionRule.IGNORE:
-                return [*self.recorded_conflicts]
+                return {**self.recorded_conflicts}
             case _:  # pragma: no cover
                 assert_never(same_institution_rule)
-        return [SameInstitution(self.institution_id, level), *self.recorded_conflicts]
+        return {SameInstitution(self.institution_id): level, **self.recorded_conflicts}
 
 
 def find_conflicts(
@@ -129,9 +143,9 @@ def find_conflicts(
 ) -> list[Conflict]:
     """List every conflict between a judge and a speaker, one for each reason."""
     return [
-        Conflict(judge_id=judge.id, speaker=speaker, reason=reason)
+        Conflict(judge_id=judge.id, speaker=speaker, reason=reason, level=level)
         for judge in judges
-        for reason in judge.reasons(same_institution_rule)
+        for reason, level in judge.reasons(same_institution_rule).items()
         for speaker in speakers
         if reason.covers(speaker)
     ]

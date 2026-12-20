@@ -208,7 +208,7 @@ class Speaker(Base):
 
 @final
 class Judge(Base):
-    """A judge, who can have any role in a debate up to their highest one."""
+    """A judge, who should not be given a role above their highest one."""
 
     __tablename__ = TableName.JUDGE
     __table_args__ = (
@@ -278,9 +278,11 @@ class Judge(Base):
     def to_domain(self) -> judges.Judge:
         recorded = [*self.institution_conflicts, *self.speaker_conflicts]
         return judges.Judge(
-            id=self.id,
+            id=judges.JudgeId(self.id),
             institution_id=self.institution_id,
-            recorded_conflicts=[conflict.to_domain() for conflict in recorded],
+            recorded_conflicts={
+                conflict.to_domain(): conflict.kind.level for conflict in recorded
+            },
         )
 
 
@@ -367,7 +369,6 @@ class InstitutionConflict(Base):
         return judges.InstitutionConflict(
             institution_id=self.institution_id,
             kind_id=self.kind_id,
-            level=self.kind.level,
         )
 
 
@@ -417,11 +418,7 @@ class SpeakerConflict(Base):
         )
 
     def to_domain(self) -> judges.SpeakerConflict:
-        return judges.SpeakerConflict(
-            speaker_id=self.speaker_id,
-            kind_id=self.kind_id,
-            level=self.kind.level,
-        )
+        return judges.SpeakerConflict(speaker_id=self.speaker_id, kind_id=self.kind_id)
 
 
 @final
@@ -790,6 +787,226 @@ class DebateTeam(Base):
     speeches: Mapped[list[Speech]] = relationship(
         order_by="Speech.sequence",
         lazy="raise",
+    )
+
+
+@final
+class DebateJudge(Base):
+    """A judge's seat on the panel of a debate, which has at most one chair.
+
+    The round and tournament can also be found through the debate. They are
+    stored here too so that the database can ensure that the judge and debate
+    are in the same tournament, and that the judge is on only one debate per
+    round.
+
+    A judge who has a seat cannot be deleted.
+    """
+
+    __tablename__ = TableName.DEBATE_JUDGE
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "round_id"],
+            [f"{TableName.ROUND}.tournament_id", f"{TableName.ROUND}.id"],
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "judge_id"],
+            [f"{TableName.JUDGE}.tournament_id", f"{TableName.JUDGE}.id"],
+        ),
+        ForeignKeyConstraint(
+            ["round_id", "debate_id"],
+            [f"{TableName.DEBATE}.round_id", f"{TableName.DEBATE}.id"],
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("round_id", "judge_id", name="uq_debate_judge_round_judge"),
+    )
+
+    debate_id: Mapped[int] = mapped_column(primary_key=True)
+    judge_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    round_id: Mapped[int]
+    tournament_id: Mapped[int]
+    role: Mapped[JudgeRole] = mapped_column(Enum(JudgeRole, create_constraint=True))
+
+
+Index(
+    "uq_debate_judge_chair",
+    DebateJudge.debate_id,
+    unique=True,
+    sqlite_where=DebateJudge.role == JudgeRole.CHAIR,
+)
+
+
+@final
+class AcceptedSameInstitution(Base):
+    """A conflict from a shared institution that was accepted for a seat.
+
+    The team and tournament are stored so that the database can ensure that the
+    speaker is in the debate, and that the institution is in their tournament.
+
+    The level is the one that the conflict had when it was last accepted, and it
+    has to be accepted again if it gets worse than that. The row stays while the
+    two are not from the institution, or the tournament ignores institutions, so
+    that the conflict is still accepted if it comes back.
+    """
+
+    __tablename__ = TableName.ACCEPTED_SAME_INSTITUTION
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["debate_id", "judge_id"],
+            [
+                f"{TableName.DEBATE_JUDGE}.debate_id",
+                f"{TableName.DEBATE_JUDGE}.judge_id",
+            ],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["debate_id", "team_id"],
+            [f"{TableName.DEBATE_TEAM}.debate_id", f"{TableName.DEBATE_TEAM}.team_id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["team_id", "speaker_id"],
+            [f"{TableName.SPEAKER}.team_id", f"{TableName.SPEAKER}.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "speaker_id"],
+            [f"{TableName.SPEAKER}.tournament_id", f"{TableName.SPEAKER}.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "institution_id"],
+            [f"{TableName.INSTITUTION}.tournament_id", f"{TableName.INSTITUTION}.id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    debate_id: Mapped[int] = mapped_column(primary_key=True)
+    judge_id: Mapped[int] = mapped_column(primary_key=True)
+    speaker_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    team_id: Mapped[int]
+    tournament_id: Mapped[int]
+    institution_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    level: Mapped[ConflictLevel] = mapped_column(
+        Enum(ConflictLevel, create_constraint=True),
+    )
+
+
+@final
+class AcceptedInstitutionConflict(Base):
+    """A recorded conflict with a speaker's institution that was accepted for a seat.
+
+    The team is stored so that the database can ensure that the speaker is in the
+    debate.
+
+    It goes when the recorded conflict does. The level is the one that the conflict
+    had when it was last accepted, and it has to be accepted again if it gets worse
+    than that.
+    """
+
+    __tablename__ = TableName.ACCEPTED_INSTITUTION_CONFLICT
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["debate_id", "judge_id"],
+            [
+                f"{TableName.DEBATE_JUDGE}.debate_id",
+                f"{TableName.DEBATE_JUDGE}.judge_id",
+            ],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["debate_id", "team_id"],
+            [f"{TableName.DEBATE_TEAM}.debate_id", f"{TableName.DEBATE_TEAM}.team_id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["team_id", "speaker_id"],
+            [f"{TableName.SPEAKER}.team_id", f"{TableName.SPEAKER}.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["judge_id", "institution_id", "kind_id"],
+            [
+                f"{TableName.INSTITUTION_CONFLICT}.judge_id",
+                f"{TableName.INSTITUTION_CONFLICT}.institution_id",
+                f"{TableName.INSTITUTION_CONFLICT}.kind_id",
+            ],
+            ondelete="CASCADE",
+        ),
+        Index(
+            "ix_accepted_institution_conflict_judge_id_institution_id_kind_id",
+            "judge_id",
+            "institution_id",
+            "kind_id",
+        ),
+    )
+
+    debate_id: Mapped[int] = mapped_column(primary_key=True)
+    judge_id: Mapped[int] = mapped_column(primary_key=True)
+    speaker_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    team_id: Mapped[int]
+    institution_id: Mapped[int] = mapped_column(primary_key=True)
+    kind_id: Mapped[int] = mapped_column(primary_key=True)
+    level: Mapped[ConflictLevel] = mapped_column(
+        Enum(ConflictLevel, create_constraint=True),
+    )
+
+
+@final
+class AcceptedSpeakerConflict(Base):
+    """A recorded conflict with a speaker that was accepted for a seat.
+
+    The team is stored so that the database can ensure that the speaker is in the
+    debate.
+
+    It goes when the recorded conflict does. The level is the one that the conflict
+    had when it was last accepted, and it has to be accepted again if it gets worse
+    than that.
+    """
+
+    __tablename__ = TableName.ACCEPTED_SPEAKER_CONFLICT
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["debate_id", "judge_id"],
+            [
+                f"{TableName.DEBATE_JUDGE}.debate_id",
+                f"{TableName.DEBATE_JUDGE}.judge_id",
+            ],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["debate_id", "team_id"],
+            [f"{TableName.DEBATE_TEAM}.debate_id", f"{TableName.DEBATE_TEAM}.team_id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["team_id", "speaker_id"],
+            [f"{TableName.SPEAKER}.team_id", f"{TableName.SPEAKER}.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["judge_id", "speaker_id", "kind_id"],
+            [
+                f"{TableName.SPEAKER_CONFLICT}.judge_id",
+                f"{TableName.SPEAKER_CONFLICT}.speaker_id",
+                f"{TableName.SPEAKER_CONFLICT}.kind_id",
+            ],
+            ondelete="CASCADE",
+        ),
+        Index(
+            "ix_accepted_speaker_conflict_judge_id_speaker_id_kind_id",
+            "judge_id",
+            "speaker_id",
+            "kind_id",
+        ),
+    )
+
+    debate_id: Mapped[int] = mapped_column(primary_key=True)
+    judge_id: Mapped[int] = mapped_column(primary_key=True)
+    speaker_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    team_id: Mapped[int]
+    kind_id: Mapped[int] = mapped_column(primary_key=True)
+    level: Mapped[ConflictLevel] = mapped_column(
+        Enum(ConflictLevel, create_constraint=True),
     )
 
 

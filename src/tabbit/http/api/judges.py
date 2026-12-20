@@ -15,8 +15,11 @@ from tabbit.database.operations import judge as crud
 from tabbit.database.operations import speaker as speaker_crud
 from tabbit.database.schemas import judge as db_schemas
 from tabbit.database.session import SessionDep
+from tabbit.exceptions import TabbitJudgeOnDebateError
 from tabbit.http.api.enums import Tags
+from tabbit.http.api.problems import JudgeOnDebate
 from tabbit.http.api.problems import MissingOrInUse
+from tabbit.http.api.problems import RefusalError
 from tabbit.http.api.problems import conflict_response
 from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.conflict import InstitutionConflict
@@ -81,14 +84,18 @@ async def get_judge(
 @judges_router.delete(
     "/{judge_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("judge"),
+    responses=not_found_response("judge")
+    | conflict_response("The judge is on a debate", JudgeOnDebate),
 )
 async def delete_judge(
     judge_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete an existing judge."""
-    deleted_id = await crud.delete_judge(session, judge_id)
+    """Delete a judge who is not on any debate."""
+    try:
+        deleted_id = await crud.delete_judge(session, judge_id)
+    except TabbitJudgeOnDebateError as exc:
+        raise RefusalError(JudgeOnDebate()) from exc
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Judge not found.")
 
