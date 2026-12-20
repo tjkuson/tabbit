@@ -101,6 +101,7 @@ def test_correction_is_not_undone_by_an_older_one() -> None:
         after = client.get("/api/v1/debates/1/ballot").json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json()["type"] == "/problems/ballot-changed"
     assert after == before
 
 
@@ -150,7 +151,7 @@ def test_invalid_speech_is_rejected() -> None:
         )
         missing = client.get("/api/v1/debates/1/ballot")
 
-    [error] = response.json()["detail"]
+    [error] = response.json()["errors"]
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
     assert error["loc"] == ["body", "speeches", "closing_government", 1]
     assert "Points must be a whole number from 50 to 100." in error["msg"]
@@ -167,7 +168,7 @@ def test_tied_ballot_is_rejected() -> None:
             json={"revision": 0, "speeches": speeches},
         )
 
-    [error] = response.json()["detail"]
+    [error] = response.json()["errors"]
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
     assert "Two teams cannot have the same total points." in error["msg"]
 
@@ -182,7 +183,7 @@ def test_missing_debate_cannot_have_a_ballot() -> None:
         )
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
-    assert response.json() == {"detail": "Debate not found."}
+    assert response.json()["detail"] == "Debate not found."
 
 
 def test_debate_starts_without_a_ballot() -> None:
@@ -192,7 +193,7 @@ def test_debate_starts_without_a_ballot() -> None:
         response = client.get("/api/v1/debates/1/ballot")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
-    assert response.json() == {"detail": "Ballot not found."}
+    assert response.json()["detail"] == "Ballot not found."
 
 
 def test_speaker_on_a_ballot_cannot_be_deleted() -> None:
@@ -222,7 +223,7 @@ def test_draw_with_a_ballot_cannot_be_deleted() -> None:
         saved = client.get("/api/v1/debates/1/ballot").json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "The round has ballots."}
+    assert response.json()["type"] == "/problems/round-has-ballots"
     assert saved["speeches"] == speeches
 
 

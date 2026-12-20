@@ -183,4 +183,4 @@ def test_missing_tournament_has_no_standings() -> None:
         response = client.get("/api/v1/tournaments/1/standings")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
-    assert response.json() == {"detail": "Tournament not found."}
+    assert response.json()["detail"] == "Tournament not found."

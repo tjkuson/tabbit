@@ -38,7 +38,22 @@ def test_api_returns_json_behind_a_path_prefix() -> None:
     response = client.get("/debate/api/v1/nonexistent")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
-    assert response.json() == {"detail": "Not Found"}
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.json() == {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "Not Found",
+    }
+
+
+def test_api_says_which_method_a_path_takes() -> None:
+    """Refusing a method keeps the header that names the one that would work."""
+    with http_client() as client:
+        response = client.post("/api/v1/tournaments/1/conflicts")
+
+    assert response.status_code == http.HTTPStatus.METHOD_NOT_ALLOWED
+    assert response.headers["allow"] == http.HTTPMethod.GET
 
 
 def test_unrecognized_violation_is_not_a_conflict() -> None:

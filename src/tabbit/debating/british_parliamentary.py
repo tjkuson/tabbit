@@ -257,7 +257,7 @@ def draw(
             of teams.
     """
     if not Turnout(len(histories)).can_be_drawn:
-        raise TabbitTeamCountError(len(histories))
+        raise TabbitTeamCountError(len(histories), len(DebatePosition))
 
     def lowest_team_id(debate: UndecidedDebate) -> int:
         return min(debate.team_ids.values())

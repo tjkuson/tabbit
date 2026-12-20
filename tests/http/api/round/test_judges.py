@@ -110,5 +110,5 @@ def test_missing_round_has_no_judges(
     with http_client() as client:
         response = client.request(method, path, json=body)
 
-    assert response.json() == {"detail": "Round not found."}
+    assert response.json()["detail"] == "Round not found."
     assert response.status_code == http.HTTPStatus.NOT_FOUND

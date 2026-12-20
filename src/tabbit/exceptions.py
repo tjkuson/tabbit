@@ -29,6 +29,10 @@ class TabbitTeamNameTakenError(TabbitError):
     pass
 
 
+class TabbitTagNameTakenError(TabbitError):
+    pass
+
+
 class TabbitTeamNotFoundError(TabbitError):
     pass
 
@@ -74,9 +78,12 @@ class TabbitOtherDrawError(TabbitError):
 
 
 class TabbitTeamCountError(TabbitError):
-    def __init__(self, team_count: int) -> None:
-        super().__init__(f"Debates cannot be filled with {team_count} teams.")
+    def __init__(self, team_count: int, teams_per_debate: int) -> None:
+        super().__init__(
+            f"Debates of {teams_per_debate} cannot be filled with {team_count} teams.",
+        )
         self.team_count = team_count
+        self.teams_per_debate = teams_per_debate
 
 
 class TabbitSpeakersNotFoundError(TabbitError):

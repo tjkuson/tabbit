@@ -1,4 +1,5 @@
 from sqlalchemy import delete
+from sqlalchemy import exists
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,6 +12,7 @@ from tabbit.database.schemas.tag import TagCreate
 from tabbit.database.schemas.tag import TagPatch
 from tabbit.exceptions import TabbitJudgesNotFoundError
 from tabbit.exceptions import TabbitSpeakersNotFoundError
+from tabbit.exceptions import TabbitTagNameTakenError
 from tabbit.sentinel import Unset
 
 
@@ -26,7 +28,14 @@ async def create_tag(
 
     Returns:
         The created tag.
+
+    Raises:
+        sqlalchemy.exc.IntegrityError: If the tournament does not exist.
+        TabbitTagNameTakenError: If another tag in the tournament has the name.
     """
+    if await _is_name_taken(session, tag_create.tournament_id, tag_create.name):
+        raise TabbitTagNameTakenError
+
     tag_model = models.Tag(
         name=tag_create.name,
         tournament_id=tag_create.tournament_id,
@@ -92,12 +101,17 @@ async def patch_tag(
 
     Returns:
         The updated tag, None if no tag was found with the given ID.
+
+    Raises:
+        TabbitTagNameTakenError: If another tag in the tournament has the new name.
     """
     tag_model = await session.get(models.Tag, tag_id)
     if tag_model is None:
         return None
 
-    if tag_patch.name is not Unset:
+    if tag_patch.name is not Unset and tag_patch.name != tag_model.name:
+        if await _is_name_taken(session, tag_model.tournament_id, tag_patch.name):
+            raise TabbitTagNameTakenError
         tag_model.name = tag_patch.name
 
     await session.flush()
@@ -326,3 +340,20 @@ async def list_judges_for_tag(
     result = await session.execute(query)
     judges = result.scalars().all()
     return [judge.to_schema() for judge in judges]
+
+
+async def _is_name_taken(
+    session: AsyncSession,
+    tournament_id: int,
+    name: str,
+) -> bool:
+    """Say whether a tag in the tournament has this name."""
+    is_taken = await session.scalars(
+        select(
+            exists().where(
+                models.Tag.tournament_id == tournament_id,
+                models.Tag.name == name,
+            ),
+        ),
+    )
+    return is_taken.one()

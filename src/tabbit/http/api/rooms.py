@@ -13,8 +13,11 @@ from tabbit.database.schemas import room as db_schemas
 from tabbit.database.session import SessionDep
 from tabbit.exceptions import TabbitRoomNameTakenError
 from tabbit.http.api.enums import Tags
-from tabbit.http.api.responses import conflict_response
-from tabbit.http.api.responses import not_found_response
+from tabbit.http.api.problems import MissingOrInUse
+from tabbit.http.api.problems import NameTaken
+from tabbit.http.api.problems import RefusalError
+from tabbit.http.api.problems import conflict_response
+from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.room import ListRoomsQuery
 from tabbit.http.api.schemas.room import Room
@@ -32,7 +35,9 @@ rooms_router: Final = APIRouter(
     status_code=http.HTTPStatus.CREATED,
     responses=conflict_response(
         "A room with this name already exists in this tournament, "
-        "or the tournament does not exist"
+        "or the tournament does not exist",
+        NameTaken,
+        MissingOrInUse,
     ),
 )
 async def create_room(
@@ -49,10 +54,7 @@ async def create_room(
     try:
         db_room = await crud.create_room(session, room_create)
     except TabbitRoomNameTakenError as exc:
-        raise HTTPException(
-            http.HTTPStatus.CONFLICT,
-            "A room with this name already exists in this tournament.",
-        ) from exc
+        raise RefusalError(NameTaken()) from exc
     response.headers["Location"] = str(request.url_for("get_room", room_id=db_room.id))
     return Room.model_validate(db_room)
 
@@ -76,7 +78,8 @@ async def get_room(
 @rooms_router.delete(
     "/{room_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("room") | conflict_response("The room is in a draw"),
+    responses=not_found_response("room")
+    | conflict_response("The room is in a draw", MissingOrInUse),
 )
 async def delete_room(
     room_id: PositiveInt64,
@@ -91,7 +94,10 @@ async def delete_room(
 @rooms_router.patch(
     "/{room_id}",
     responses=not_found_response("room")
-    | conflict_response("A room with this name already exists in this tournament"),
+    | conflict_response(
+        "A room with this name already exists in this tournament",
+        NameTaken,
+    ),
 )
 async def patch_room(
     room_id: PositiveInt64,
@@ -103,10 +109,7 @@ async def patch_room(
     try:
         db_room = await crud.patch_room(session, room_id, db_patch)
     except TabbitRoomNameTakenError as exc:
-        raise HTTPException(
-            http.HTTPStatus.CONFLICT,
-            "A room with this name already exists in this tournament.",
-        ) from exc
+        raise RefusalError(NameTaken()) from exc
     if db_room is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Room not found.")
 

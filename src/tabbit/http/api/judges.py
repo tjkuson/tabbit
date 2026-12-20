@@ -16,8 +16,9 @@ from tabbit.database.operations import speaker as speaker_crud
 from tabbit.database.schemas import judge as db_schemas
 from tabbit.database.session import SessionDep
 from tabbit.http.api.enums import Tags
-from tabbit.http.api.responses import conflict_response
-from tabbit.http.api.responses import not_found_response
+from tabbit.http.api.problems import MissingOrInUse
+from tabbit.http.api.problems import conflict_response
+from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.conflict import InstitutionConflict
 from tabbit.http.api.schemas.conflict import SpeakerConflict
 from tabbit.http.api.schemas.fields import PositiveInt64
@@ -36,7 +37,8 @@ judges_router: Final = APIRouter(
     "",
     status_code=http.HTTPStatus.CREATED,
     responses=conflict_response(
-        "The tournament does not exist, or the institution is not in it"
+        "The tournament does not exist, or the institution is not in it",
+        MissingOrInUse,
     ),
 )
 async def create_judge(
@@ -94,7 +96,10 @@ async def delete_judge(
 @judges_router.patch(
     "/{judge_id}",
     responses=not_found_response("judge")
-    | conflict_response("The institution is not in the judge's tournament"),
+    | conflict_response(
+        "The institution is not in the judge's tournament",
+        MissingOrInUse,
+    ),
 )
 async def patch_judge(
     judge_id: PositiveInt64,

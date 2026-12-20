@@ -47,6 +47,6 @@ def test_slug_is_plain_letters_and_digits(slug: str) -> None:
             json={"name": "Zagreb Open", "slug": slug},
         )
 
-    [error] = response.json()["detail"]
+    [error] = response.json()["errors"]
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
     assert error["loc"] == ["body", "slug"]

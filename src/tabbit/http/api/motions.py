@@ -14,8 +14,9 @@ from tabbit.database.operations import motion as crud
 from tabbit.database.schemas import motion as db_schemas
 from tabbit.database.session import SessionDep
 from tabbit.http.api.enums import Tags
-from tabbit.http.api.responses import conflict_response
-from tabbit.http.api.responses import not_found_response
+from tabbit.http.api.problems import MissingOrInUse
+from tabbit.http.api.problems import conflict_response
+from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.motion import ListMotionsQuery
 from tabbit.http.api.schemas.motion import Motion
@@ -31,7 +32,7 @@ motions_router: Final = APIRouter(
 @motions_router.post(
     "",
     status_code=http.HTTPStatus.CREATED,
-    responses=conflict_response("The round does not exist"),
+    responses=conflict_response("The round does not exist", MissingOrInUse),
 )
 async def create_motion(
     request: Request,

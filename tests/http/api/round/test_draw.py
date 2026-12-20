@@ -70,8 +70,13 @@ def test_round_with_too_few_teams_is_not_drawn() -> None:
         debates = client.get("/api/v1/debates").json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.headers["content-type"] == "application/problem+json"
     assert response.json() == {
-        "detail": "Each debate needs 4 teams, so 5 teams cannot be drawn.",
+        "type": "/problems/teams-do-not-fill-debates",
+        "title": "The available teams do not fill a whole number of debates.",
+        "status": 409,
+        "team_count": 5,
+        "teams_per_debate": 4,
     }
     assert debates == []
 
@@ -85,7 +90,7 @@ def test_drawn_round_cannot_be_deleted() -> None:
         debates = client.get("/api/v1/debates").json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "The round already has debates."}
+    assert response.json()["type"] == "/problems/round-drawn"
     assert debates == drawn
 
 
@@ -98,7 +103,7 @@ def test_round_is_drawn_once() -> None:
         debates = client.get("/api/v1/debates").json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "The round already has debates."}
+    assert response.json()["type"] == "/problems/round-drawn"
     assert debates == first
 
 
@@ -194,9 +199,7 @@ def test_next_round_waits_for_every_ballot() -> None:
         debates = client.get("/api/v1/debates", params={"round_id": next_round_id})
 
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {
-        "detail": "Every earlier round needs a draw and all of its ballots.",
-    }
+    assert response.json()["type"] == "/problems/earlier-round-unfinished"
     assert debates.json() == []
 
 
@@ -217,7 +220,7 @@ def test_round_cannot_be_created_before_a_drawn_round() -> None:
         rounds = client.get("/api/v1/rounds").json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "A later round already has debates."}
+    assert response.json()["type"] == "/problems/later-round-drawn"
     assert [debate_round["id"] for debate_round in rounds] == [round_id]
 
 
@@ -248,7 +251,7 @@ def test_drawn_round_keeps_its_place() -> None:
         debate_round = client.get(f"/api/v1/rounds/{round_id}").json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "The round already has debates."}
+    assert response.json()["type"] == "/problems/round-drawn"
     assert debate_round["sequence"] == 1
 
 
@@ -288,7 +291,7 @@ def test_round_cannot_move_before_a_drawn_round() -> None:
         later_round = client.get(f"/api/v1/rounds/{later_round_id}").json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "A later round already has debates."}
+    assert response.json()["type"] == "/problems/later-round-drawn"
     assert later_round["sequence"] == 3
 
 
@@ -299,7 +302,7 @@ def test_missing_round_has_no_draw(method: http.HTTPMethod) -> None:
         response = client.request(method, "/api/v1/rounds/1/draw")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
-    assert response.json() == {"detail": "Round not found."}
+    assert response.json()["detail"] == "Round not found."
 
 
 def test_deleted_draw_can_be_drawn_again() -> None:
@@ -352,4 +355,4 @@ def test_drawn_team_cannot_be_deleted() -> None:
         response = client.delete(f"/api/v1/teams/{team_id}")
 
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "A related resource is missing or in use"}
+    assert response.json()["type"] == "/problems/missing-or-in-use"

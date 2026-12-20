@@ -53,7 +53,7 @@ class Seatings[Team, Position: enum.Enum]:
         """
         debates, spare = divmod(len(allowed), len(positions))
         if spare != 0:
-            raise TabbitTeamCountError(len(allowed))
+            raise TabbitTeamCountError(len(allowed), len(positions))
 
         teams = collections.defaultdict[frozenset[Position], list[Team]](list)
         for team, team_positions in allowed.items():

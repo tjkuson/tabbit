@@ -17,8 +17,11 @@ from tabbit.database.session import SessionDep
 from tabbit.exceptions import TabbitRoomOrderError
 from tabbit.exceptions import TabbitSlugTakenError
 from tabbit.http.api.enums import Tags
-from tabbit.http.api.responses import conflict_response
-from tabbit.http.api.responses import not_found_response
+from tabbit.http.api.problems import RefusalError
+from tabbit.http.api.problems import RoomOrderMismatch
+from tabbit.http.api.problems import SlugTaken
+from tabbit.http.api.problems import conflict_response
+from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.conflict import Conflict
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.room import RoomOrder
@@ -38,7 +41,10 @@ tournaments_router: Final = APIRouter(
 @tournaments_router.post(
     "",
     status_code=http.HTTPStatus.CREATED,
-    responses=conflict_response("A tournament with this slug already exists"),
+    responses=conflict_response(
+        "A tournament with this slug already exists",
+        SlugTaken,
+    ),
 )
 async def create_tournament(
     request: Request,
@@ -56,10 +62,7 @@ async def create_tournament(
     try:
         db_tournament = await crud.create_tournament(session, tournament_create)
     except TabbitSlugTakenError as exc:
-        raise HTTPException(
-            http.HTTPStatus.CONFLICT,
-            "A tournament with this slug already exists.",
-        ) from exc
+        raise RefusalError(SlugTaken()) from exc
 
     response.headers["Location"] = str(
         request.url_for("get_tournament", tournament_id=db_tournament.id)
@@ -117,7 +120,7 @@ async def delete_tournament(
 @tournaments_router.patch(
     "/{tournament_id}",
     responses=not_found_response("tournament")
-    | conflict_response("A tournament with this slug already exists"),
+    | conflict_response("A tournament with this slug already exists", SlugTaken),
 )
 async def patch_tournament(
     tournament_id: PositiveInt64,
@@ -130,10 +133,7 @@ async def patch_tournament(
     try:
         db_tournament = await crud.patch_tournament(session, tournament_id, db_patch)
     except TabbitSlugTakenError as exc:
-        raise HTTPException(
-            http.HTTPStatus.CONFLICT,
-            "A tournament with this slug already exists.",
-        ) from exc
+        raise RefusalError(SlugTaken()) from exc
     if db_tournament is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
 
@@ -195,7 +195,10 @@ async def get_room_order(
     "/{tournament_id}/room-order",
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("tournament")
-    | conflict_response("The order does not have all of the tournament's rooms"),
+    | conflict_response(
+        "The order does not have all of the tournament's rooms",
+        RoomOrderMismatch,
+    ),
 )
 async def put_room_order(
     tournament_id: PositiveInt64,
@@ -209,10 +212,7 @@ async def put_room_order(
     try:
         await room_crud.order_rooms(session, tournament_id, order.room_ids)
     except TabbitRoomOrderError as exc:
-        raise HTTPException(
-            http.HTTPStatus.CONFLICT,
-            "The order must have all of the tournament's rooms, and no others.",
-        ) from exc
+        raise RefusalError(RoomOrderMismatch()) from exc
 
 
 @tournaments_router.get("")

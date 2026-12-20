@@ -94,7 +94,7 @@ def test_debate_cannot_move_to_a_room_with_a_debate_in_it() -> None:
         after = client.get("/api/v1/debates").json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {"detail": "Two debates would be in the same room."}
+    assert response.json()["type"] == "/problems/room-taken"
     assert after == before
 
 
@@ -112,6 +112,7 @@ def test_debate_cannot_move_to_an_unavailable_room() -> None:
         )
 
     assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json()["type"] == "/problems/room-unavailable"
 
 
 def test_debate_cannot_move_to_another_tournament() -> None:
@@ -129,6 +130,7 @@ def test_debate_cannot_move_to_another_tournament() -> None:
         )
 
     assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json()["type"] == "/problems/room-unavailable"
 
 
 def test_debate_with_a_ballot_does_not_move() -> None:
@@ -142,6 +144,7 @@ def test_debate_with_a_ballot_does_not_move() -> None:
         )
 
     assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json()["type"] == "/problems/debate-held"
 
 
 def test_debate_from_another_draw_does_not_move() -> None:
@@ -154,6 +157,7 @@ def test_debate_from_another_draw_does_not_move() -> None:
         )
 
     assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json()["type"] == "/problems/debates-not-in-draw"
 
 
 def test_announced_room_is_the_last_one_announced() -> None:
