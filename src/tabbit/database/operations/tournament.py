@@ -1,3 +1,5 @@
+from typing import final
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -6,8 +8,18 @@ from tabbit.database.schemas.tournament import ListTournamentsQuery
 from tabbit.database.schemas.tournament import Tournament
 from tabbit.database.schemas.tournament import TournamentCreate
 from tabbit.database.schemas.tournament import TournamentPatch
-from tabbit.exceptions import TabbitSlugTakenError
+from tabbit.exceptions import TabbitError
 from tabbit.sentinel import Unset
+
+
+@final
+class TabbitSlugTakenError(TabbitError):
+    pass
+
+
+@final
+class TabbitTournamentNotFoundError(TabbitError):
+    pass
 
 
 async def create_tournament(
@@ -34,6 +46,7 @@ async def create_tournament(
         abbreviation=tournament_create.abbreviation,
         slug=tournament_create.slug,
         same_institution_rule=tournament_create.same_institution_rule,
+        panel_institution_rule=tournament_create.panel_institution_rule,
     )
     session.add(tournament_model)
     await session.flush()
@@ -117,6 +130,10 @@ async def patch_tournament(
         tournament_model.abbreviation = tournament_patch.abbreviation
     if tournament_patch.same_institution_rule is not Unset:
         tournament_model.same_institution_rule = tournament_patch.same_institution_rule
+    if tournament_patch.panel_institution_rule is not Unset:
+        tournament_model.panel_institution_rule = (
+            tournament_patch.panel_institution_rule
+        )
 
     await session.flush()
     return tournament_model.to_schema()

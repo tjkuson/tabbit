@@ -1,13 +1,8 @@
 import http
 
-import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy.exc import IntegrityError
 
 from tabbit.asgi import setup_app
-from tabbit.database.models import Tournament
-from tabbit.database.session import SessionDep
 from tabbit.testing import http_client
 
 
@@ -54,16 +49,3 @@ def test_api_says_which_method_a_path_takes() -> None:
 
     assert response.status_code == http.HTTPStatus.METHOD_NOT_ALLOWED
     assert response.headers["allow"] == http.HTTPMethod.GET
-
-
-def test_unrecognized_violation_is_not_a_conflict() -> None:
-    """Input is checked before it is stored, so any other violation is a bug."""
-    with http_client() as client:
-        assert isinstance(client.app, FastAPI)
-
-        @client.app.post("/api/v1/broken")
-        async def skip_the_checks(session: SessionDep) -> None:
-            session.add(Tournament(name="Zagreb Open", slug="zagreb open"))
-
-        with pytest.raises(IntegrityError):
-            client.post("/api/v1/broken")

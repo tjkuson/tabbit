@@ -1,5 +1,6 @@
 import collections
 from collections.abc import Sequence
+from typing import final
 
 from sqlalchemy import delete
 from sqlalchemy import exists
@@ -8,13 +9,30 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
+from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas.room import ListRoomsQuery
 from tabbit.database.schemas.room import Room
 from tabbit.database.schemas.room import RoomCreate
 from tabbit.database.schemas.room import RoomPatch
-from tabbit.exceptions import TabbitRoomNameTakenError
-from tabbit.exceptions import TabbitRoomOrderError
+from tabbit.exceptions import TabbitError
 from tabbit.sentinel import Unset
+
+
+@final
+class TabbitRoomNameTakenError(TabbitError):
+    def __init__(self, names: Sequence[str]) -> None:
+        super().__init__(f"More than one room would be called: {', '.join(names)}.")
+        self.names = names
+
+
+@final
+class TabbitRoomOrderError(TabbitError):
+    pass
+
+
+@final
+class TabbitRoomInDrawError(TabbitError):
+    pass
 
 
 async def create_room(
@@ -31,9 +49,12 @@ async def create_room(
         The created room.
 
     Raises:
-        sqlalchemy.exc.IntegrityError: If the tournament does not exist.
+        TabbitTournamentNotFoundError: If the tournament does not exist.
         TabbitRoomNameTakenError: If another room in the tournament has the name.
     """
+    tournament_model = await session.get(models.Tournament, room_create.tournament_id)
+    if tournament_model is None:
+        raise TabbitTournamentNotFoundError
     if await _is_name_taken(session, room_create.tournament_id, room_create.name):
         raise TabbitRoomNameTakenError([room_create.name])
 
@@ -106,8 +127,11 @@ async def delete_room(
         The room ID if deleted, None if the room was not found.
 
     Raises:
-        sqlalchemy.exc.IntegrityError: If the room is in a draw.
+        TabbitRoomInDrawError: If a debate is in the room.
     """
+    if await is_room_used(session, room_id):
+        raise TabbitRoomInDrawError
+
     return await session.scalar(
         delete(models.Room).where(models.Room.id == room_id).returning(models.Room.id),
     )

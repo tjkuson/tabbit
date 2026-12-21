@@ -3,7 +3,7 @@
 {% block title %}Conflicts - {{ tournament.name }}{% endblock %}
 {% block content %}
 <h1>Conflicts</h1>
-<p>A conflict is a reason why a judge should not judge a speaker: "never" at all, or "avoid" unless nobody better is free. To put a judge on a debate in spite of a conflict, you have to accept the conflict first.</p>
+<p>A conflict is a reason why a judge should not judge a speaker, or why two judges should not be on a debate together: "never" at all, or "avoid" unless nobody better is free. To put a judge on a debate in spite of a conflict, you have to accept the conflict first.</p>
 
 <h2>Same institution</h2>
 <p>Choose what happens when a judge and a speaker are from the same institution. Choose "ignore" if it does not matter, such as when everyone is from one institution.</p>
@@ -17,8 +17,20 @@
     <button>Save</button>
 </form>
 
+<h2>Judges who share an institution</h2>
+<p>Choose what happens when two judges on a debate share an institution: each of them is from it, or has a conflict with it. Choose "ignore" if it does not matter, such as when most of the judges are from one institution.</p>
+<form method="post" action="{{ url_for('change_panel_institution_rule', slug=tournament.slug) }}">
+    <label for="panel-rule">Judges who share an institution</label>
+    <select id="panel-rule" name="rule">
+        {% for rule in panel_rules %}
+        <option value="{{ rule.value }}"{% if rule == tournament.panel_institution_rule %} selected{% endif %}>{{ rule.value | capitalize }}</option>
+        {% endfor %}
+    </select>
+    <button>Save</button>
+</form>
+
 <h2>Other kinds of conflict</h2>
-<p>Add the other reasons that matter, such as "Coach", then record them for each judge on their own page.</p>
+<p>Add the other reasons that matter, such as "Coach", then record them for each judge on their own page, and for each speaker on their team's page.</p>
 {% if refused is not none %}
 <p role="alert">There is already a kind of conflict called "{{ refused.name }}". Choose a different name.</p>
 {% endif %}

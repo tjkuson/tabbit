@@ -1,3 +1,5 @@
+from typing import final
+
 from sqlalchemy import exists
 from sqlalchemy import func
 from sqlalchemy import select
@@ -7,14 +9,22 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.interfaces import ORMOption
 
 from tabbit.database import models
+from tabbit.database.operations.institution import TabbitInstitutionNotFoundError
+from tabbit.database.operations.institution import is_institution_missing
+from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas.judge import Judge
 from tabbit.database.schemas.judge import JudgeCreate
 from tabbit.database.schemas.judge import JudgeDetails
 from tabbit.database.schemas.judge import JudgePatch
 from tabbit.database.schemas.judge import ListJudgesQuery
 from tabbit.database.schemas.round import Round
-from tabbit.exceptions import TabbitJudgeOnDebateError
+from tabbit.exceptions import TabbitError
 from tabbit.sentinel import Unset
+
+
+@final
+class TabbitJudgeOnDebateError(TabbitError):
+    pass
 
 
 async def create_judge(
@@ -31,9 +41,19 @@ async def create_judge(
         The created judge.
 
     Raises:
-        sqlalchemy.exc.IntegrityError: If the tournament does not exist, or the
-            institution is not in it.
+        TabbitTournamentNotFoundError: If the tournament does not exist.
+        TabbitInstitutionNotFoundError: If the institution is not in the tournament.
     """
+    tournament_model = await session.get(models.Tournament, judge_create.tournament_id)
+    if tournament_model is None:
+        raise TabbitTournamentNotFoundError
+    if await is_institution_missing(
+        session,
+        judge_create.tournament_id,
+        judge_create.institution_id,
+    ):
+        raise TabbitInstitutionNotFoundError
+
     judge_model = models.Judge(
         tournament_id=judge_create.tournament_id,
         institution_id=judge_create.institution_id,
@@ -124,7 +144,7 @@ async def patch_judge(
         The updated judge, None if no judge was found with the given ID.
 
     Raises:
-        sqlalchemy.exc.IntegrityError: If the institution is not in the judge's
+        TabbitInstitutionNotFoundError: If the institution is not in the judge's
             tournament.
     """
     judge_model = await session.get(models.Judge, judge_id)
@@ -132,6 +152,12 @@ async def patch_judge(
         return None
 
     if judge_patch.institution_id is not Unset:
+        if await is_institution_missing(
+            session,
+            judge_model.tournament_id,
+            judge_patch.institution_id,
+        ):
+            raise TabbitInstitutionNotFoundError
         judge_model.institution_id = judge_patch.institution_id
     if judge_patch.name is not Unset:
         judge_model.name = judge_patch.name
@@ -223,11 +249,17 @@ async def list_judge_details(
 def _load_details() -> list[ORMOption]:
     institution_conflicts = selectinload(models.Judge.institution_conflicts)
     speaker_conflicts = selectinload(models.Judge.speaker_conflicts)
-    speakers = speaker_conflicts.joinedload(models.SpeakerConflict.speaker)
+    speakers = speaker_conflicts.joinedload(models.JudgeSpeakerConflict.speaker)
+    as_first = selectinload(models.Judge.judge_conflicts_as_first)
+    as_second = selectinload(models.Judge.judge_conflicts_as_second)
     return [
         joinedload(models.Judge.institution),
-        institution_conflicts.joinedload(models.InstitutionConflict.institution),
-        institution_conflicts.joinedload(models.InstitutionConflict.kind),
+        institution_conflicts.joinedload(models.JudgeInstitutionConflict.institution),
+        institution_conflicts.joinedload(models.JudgeInstitutionConflict.kind),
         speakers.joinedload(models.Speaker.team),
-        speaker_conflicts.joinedload(models.SpeakerConflict.kind),
+        speaker_conflicts.joinedload(models.JudgeSpeakerConflict.kind),
+        as_first.joinedload(models.JudgeJudgeConflict.second_judge),
+        as_first.joinedload(models.JudgeJudgeConflict.kind),
+        as_second.joinedload(models.JudgeJudgeConflict.first_judge),
+        as_second.joinedload(models.JudgeJudgeConflict.kind),
     ]

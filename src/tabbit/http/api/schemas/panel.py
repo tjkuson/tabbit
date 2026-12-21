@@ -17,10 +17,14 @@ from tabbit.debating import panels
 from tabbit.debating.judges import ConflictLevel
 from tabbit.debating.judges import JudgeRole
 from tabbit.http.api.schemas.conflict import Conflict
-from tabbit.http.api.schemas.conflict import ConflictReason
-from tabbit.http.api.schemas.conflict import InstitutionConflictReason
+from tabbit.http.api.schemas.conflict import ConflictWithJudgeReason
+from tabbit.http.api.schemas.conflict import ConflictWithSpeakerReason
+from tabbit.http.api.schemas.conflict import JudgeInstitutionConflictReason
+from tabbit.http.api.schemas.conflict import JudgeJudgeConflictReason
+from tabbit.http.api.schemas.conflict import JudgeSpeakerConflictReason
 from tabbit.http.api.schemas.conflict import SameInstitutionReason
-from tabbit.http.api.schemas.conflict import SpeakerConflictReason
+from tabbit.http.api.schemas.conflict import SharedInstitutionReason
+from tabbit.http.api.schemas.conflict import SpeakerInstitutionConflictReason
 from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
@@ -75,11 +79,12 @@ class Place(RootModel[Annotated[Seat | Unplaced, Field(discriminator="type")]]):
 
 
 @final
-class AcceptedConflict(BaseModel):
-    """A conflict that a judge is allowed to sit in spite of."""
+class AcceptedConflictWithSpeaker(BaseModel):
+    """A conflict with a speaker that a judge is allowed to sit in spite of."""
 
     model_config = ConfigDict(extra="forbid")
 
+    type: Literal["with_speaker"]
     speaker_id: StrictPositiveInt64 = Field(
         description="The speaker ID.",
         examples=[42],
@@ -88,32 +93,88 @@ class AcceptedConflict(BaseModel):
         description="The level of the conflict that is accepted.",
         examples=[ConflictLevel.NEVER],
     )
-    reason: ConflictReason = Field(description="Where the conflict comes from.")
+    reason: ConflictWithSpeakerReason = Field(
+        description="Where the conflict comes from.",
+    )
 
-    def to_domain(self) -> panels.AcceptedConflict:
+    def to_domain(self) -> panels.AcceptedConflictWithSpeaker:
         match self.reason:
             case SameInstitutionReason(institution_id=institution_id):
                 reason = judges.SameInstitution(institution_id=institution_id)
-            case InstitutionConflictReason(
+            case JudgeInstitutionConflictReason(
                 institution_id=institution_id,
                 kind_id=kind_id,
             ):
-                reason = judges.InstitutionConflict(
+                reason = judges.JudgeInstitutionConflict(
                     institution_id=institution_id,
                     kind_id=kind_id,
                 )
-            case SpeakerConflictReason(kind_id=kind_id):
-                reason = judges.SpeakerConflict(
-                    speaker_id=self.speaker_id,
+            case JudgeSpeakerConflictReason(kind_id=kind_id):
+                reason = judges.JudgeSpeakerConflict(kind_id=kind_id)
+            case SpeakerInstitutionConflictReason(
+                institution_id=institution_id,
+                kind_id=kind_id,
+            ):
+                reason = judges.SpeakerInstitutionConflict(
+                    institution_id=institution_id,
                     kind_id=kind_id,
                 )
             case _:  # pragma: no cover
                 assert_never(self.reason)
-        return panels.AcceptedConflict(
+        return panels.AcceptedConflictWithSpeaker(
             speaker_id=self.speaker_id,
             reason=reason,
             level=self.level,
         )
+
+
+@final
+class AcceptedConflictWithJudge(BaseModel):
+    """A conflict with another judge that a judge is allowed to sit in spite of."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["with_judge"]
+    other_judge_id: StrictPositiveInt64 = Field(
+        description="The ID of the other judge.",
+        examples=[43],
+    )
+    level: ConflictLevel = Field(
+        description="The level of the conflict that is accepted.",
+        examples=[ConflictLevel.NEVER],
+    )
+    reason: ConflictWithJudgeReason = Field(
+        description="Where the conflict comes from.",
+    )
+
+    def to_domain(self) -> panels.AcceptedConflictWithJudge:
+        match self.reason:
+            case SharedInstitutionReason(institution_id=institution_id):
+                reason = judges.SharedInstitution(institution_id=institution_id)
+            case JudgeJudgeConflictReason(kind_id=kind_id):
+                reason = judges.JudgeJudgeConflict(kind_id=kind_id)
+            case _:  # pragma: no cover
+                assert_never(self.reason)
+        return panels.AcceptedConflictWithJudge(
+            other_judge_id=judges.JudgeId(self.other_judge_id),
+            reason=reason,
+            level=self.level,
+        )
+
+
+@final
+class AcceptedConflict(
+    RootModel[
+        Annotated[
+            AcceptedConflictWithSpeaker | AcceptedConflictWithJudge,
+            Field(discriminator="type"),
+        ]
+    ],
+):
+    """A conflict that a judge is allowed to sit in spite of."""
+
+    def to_domain(self) -> panels.AcceptedConflict:
+        return self.root.to_domain()
 
 
 @final
@@ -123,7 +184,8 @@ class AcceptedConflicts(BaseModel):
     conflicts: list[AcceptedConflict] = Field(
         min_length=1,
         description=(
-            "Conflicts that the judge has with speakers in the debate, as they are now."
+            "Conflicts that the judge has with speakers or other judges in the "
+            "debate, as they are now."
         ),
     )
 
@@ -147,9 +209,9 @@ class JudgeMove(BaseModel):
     accepting: list[AcceptedConflict] = Field(
         default=[],
         description=(
-            "Every conflict that the judge has with speakers in the debate that "
-            "they join, as it is now. A judge who stays on their debate, or goes to "
-            "none, accepts nothing."
+            "Every conflict that the judge would have in the debate that they join, "
+            "with its speakers and with the other judges on it, as it is now. A "
+            "judge who stays on their debate, or goes to none, accepts nothing."
         ),
     )
 
@@ -203,7 +265,7 @@ class CurrentPlace(BaseModel):
 
 @final
 class JudgePlace(BaseModel):
-    """Where a judge is in a round, and their conflicts with speakers in that debate."""
+    """Where a judge is in a round, and the conflicts that they have in that debate."""
 
     judge_id: int = Field(
         description="The judge ID.",

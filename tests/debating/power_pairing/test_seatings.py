@@ -6,7 +6,7 @@ from tabbit.debating.british_parliamentary import DebatePosition
 from tabbit.debating.power_pairing.history import History
 from tabbit.debating.power_pairing.pull_ups import PullUpChoices
 from tabbit.debating.power_pairing.seatings import Seatings
-from tabbit.exceptions import TabbitTeamCountError
+from tabbit.debating.power_pairing.seatings import TabbitTeamCountError
 
 
 class Side(enum.Enum):

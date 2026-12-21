@@ -88,7 +88,7 @@
                       "$ref": "#/components/schemas/BallotChanged"
                     },
                     {
-                      "$ref": "#/components/schemas/MissingOrInUse"
+                      "$ref": "#/components/schemas/SpeakerNotOnTeam"
                     }
                   ],
                   "title": "Response 409 Put Ballot Api V1 Debates  Debate Id  Ballot Put"
@@ -200,7 +200,7 @@
                       "$ref": "#/components/schemas/NameTaken"
                     },
                     {
-                      "$ref": "#/components/schemas/MissingOrInUse"
+                      "$ref": "#/components/schemas/TournamentNotFound"
                     }
                   ],
                   "title": "Response 409 Create Conflict Kind Api V1 Conflict Kinds Post"
@@ -364,7 +364,7 @@
       "delete": {
         "tags": ["conflict kind"],
         "summary": "Delete Conflict Kind",
-        "description": "Delete an existing kind of conflict.",
+        "description": "Delete a kind of conflict that is not in use.",
         "operationId": "delete_conflict_kind_api_v1_conflict_kinds__kind_id__delete",
         "parameters": [
           {
@@ -404,11 +404,11 @@
             }
           },
           "409": {
-            "description": "A judge has a conflict of this kind",
+            "description": "A recorded conflict is of this kind",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MissingOrInUse"
+                  "$ref": "#/components/schemas/ConflictKindInUse"
                 }
               }
             }
@@ -669,7 +669,7 @@
                       "$ref": "#/components/schemas/NameTaken"
                     },
                     {
-                      "$ref": "#/components/schemas/MissingOrInUse"
+                      "$ref": "#/components/schemas/TournamentNotFound"
                     }
                   ],
                   "title": "Response 409 Create Institution Api V1 Institutions Post"
@@ -833,7 +833,7 @@
       "delete": {
         "tags": ["institution"],
         "summary": "Delete Institution",
-        "description": "Delete an existing institution.",
+        "description": "Delete an institution that no speaker or judge has a link to.",
         "operationId": "delete_institution_api_v1_institutions__institution_id__delete",
         "parameters": [
           {
@@ -873,11 +873,11 @@
             }
           },
           "409": {
-            "description": "A speaker or judge is from the institution, or a judge has a conflict with it",
+            "description": "A speaker or judge is from the institution, or has a conflict with it",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MissingOrInUse"
+                  "$ref": "#/components/schemas/InstitutionInUse"
                 }
               }
             }
@@ -998,7 +998,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MissingOrInUse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TournamentNotFound"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InstitutionNotFound"
+                    }
+                  ],
+                  "title": "Response 409 Create Judge Api V1 Judges Post"
                 }
               }
             }
@@ -1274,7 +1282,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MissingOrInUse"
+                  "$ref": "#/components/schemas/InstitutionNotFound"
                 }
               }
             }
@@ -1286,7 +1294,7 @@
       "get": {
         "tags": ["judge"],
         "summary": "List Institution Conflicts",
-        "description": "List the conflicts that were recorded between a judge and institutions.\n\nThe tournament's rule covers the institution that they are from, so it is not here.",
+        "description": "List the conflicts that were recorded between a judge and institutions.\n\nBeing from an institution is not a recorded conflict, so it is not here. The\ntournament's rule covers it.",
         "operationId": "list_institution_conflicts_api_v1_judges__judge_id__institution_conflicts_get",
         "parameters": [
           {
@@ -1309,7 +1317,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/InstitutionConflict"
+                    "$ref": "#/components/schemas/JudgeInstitutionConflict"
                   },
                   "title": "Response List Institution Conflicts Api V1 Judges  Judge Id  Institution Conflicts Get"
                 }
@@ -1343,7 +1351,7 @@
       "put": {
         "tags": ["judge"],
         "summary": "Put Institution Conflict",
-        "description": "Record a judge's conflict with every speaker from an institution.",
+        "description": "Record a judge's conflict with an institution.\n\nIt is a conflict with every speaker who is from the institution, or who has a\nconflict with it too. The judge also shares the institution with every other judge\nwho is from it, or who has a conflict with it.",
         "operationId": "put_institution_conflict_api_v1_judges__judge_id__institution_conflicts__institution_id___kind_id__put",
         "parameters": [
           {
@@ -1412,7 +1420,7 @@
       "delete": {
         "tags": ["judge"],
         "summary": "Delete Institution Conflict",
-        "description": "Remove a judge's conflict with every speaker from an institution.",
+        "description": "Remove a judge's conflict with an institution.",
         "operationId": "delete_institution_conflict_api_v1_judges__judge_id__institution_conflicts__institution_id___kind_id__delete",
         "parameters": [
           {
@@ -1503,7 +1511,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/SpeakerConflict"
+                    "$ref": "#/components/schemas/JudgeSpeakerConflict"
                   },
                   "title": "Response List Speaker Conflicts Api V1 Judges  Judge Id  Speaker Conflicts Get"
                 }
@@ -1670,6 +1678,210 @@
         }
       }
     },
+    "/api/v1/judges/{judge_id}/judge-conflicts": {
+      "get": {
+        "tags": ["judge"],
+        "summary": "List Judge Conflicts",
+        "description": "List the conflicts that were recorded between a judge and other judges.",
+        "operationId": "list_judge_conflicts_api_v1_judges__judge_id__judge_conflicts_get",
+        "parameters": [
+          {
+            "name": "judge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Judge Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JudgeJudgeConflict"
+                  },
+                  "title": "Response List Judge Conflicts Api V1 Judges  Judge Id  Judge Conflicts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Judge not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/judges/{judge_id}/judge-conflicts/{other_judge_id}/{kind_id}": {
+      "put": {
+        "tags": ["judge"],
+        "summary": "Put Judge Conflict",
+        "description": "Record a conflict between two judges, which each of them then has.\n\nIt does not matter which of the two is given first.",
+        "operationId": "put_judge_conflict_api_v1_judges__judge_id__judge_conflicts__other_judge_id___kind_id__put",
+        "parameters": [
+          {
+            "name": "judge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Judge Id"
+            }
+          },
+          {
+            "name": "other_judge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Other Judge Id"
+            }
+          },
+          {
+            "name": "kind_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Kind Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Judge, other judge, or kind of conflict not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The two are the same judge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SameJudge"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "Already recorded"
+          }
+        }
+      },
+      "delete": {
+        "tags": ["judge"],
+        "summary": "Delete Judge Conflict",
+        "description": "Remove a conflict between two judges, which neither of them then has.",
+        "operationId": "delete_judge_conflict_api_v1_judges__judge_id__judge_conflicts__other_judge_id___kind_id__delete",
+        "parameters": [
+          {
+            "name": "judge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Judge Id"
+            }
+          },
+          {
+            "name": "other_judge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Other Judge Id"
+            }
+          },
+          {
+            "name": "kind_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Kind Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Conflict not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/motions": {
       "post": {
         "tags": ["motion"],
@@ -1712,7 +1924,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MissingOrInUse"
+                  "$ref": "#/components/schemas/RoundNotFound"
                 }
               }
             }
@@ -2135,7 +2347,7 @@
       "post": {
         "tags": ["panel"],
         "summary": "Accept Conflicts",
-        "description": "Accept conflicts between a judge and speakers in a debate that they are on.\n\nThis is for a conflict that came about after the judge was put on the debate.\nOne that is already accepted can be accepted again.",
+        "description": "Accept conflicts that a judge has with speakers or judges in their debate.\n\nThis is for a conflict that came about after the judge was put on the debate.\nOne between two judges is accepted for both of them, whichever of the two it is\naccepted through. One that is already accepted can be accepted again.",
         "operationId": "accept_conflicts_api_v1_debates__debate_id__judges__judge_id__accepted_conflicts_post",
         "parameters": [
           {
@@ -2255,7 +2467,7 @@
                       "$ref": "#/components/schemas/NameTaken"
                     },
                     {
-                      "$ref": "#/components/schemas/MissingOrInUse"
+                      "$ref": "#/components/schemas/TournamentNotFound"
                     }
                   ],
                   "title": "Response 409 Create Room Api V1 Rooms Post"
@@ -2419,7 +2631,7 @@
       "delete": {
         "tags": ["room"],
         "summary": "Delete Room",
-        "description": "Delete an existing room.",
+        "description": "Delete a room that is not in a draw.",
         "operationId": "delete_room_api_v1_rooms__room_id__delete",
         "parameters": [
           {
@@ -2463,7 +2675,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MissingOrInUse"
+                  "$ref": "#/components/schemas/RoomInDraw"
                 }
               }
             }
@@ -2592,7 +2804,7 @@
                       "$ref": "#/components/schemas/LaterRoundDrawn"
                     },
                     {
-                      "$ref": "#/components/schemas/MissingOrInUse"
+                      "$ref": "#/components/schemas/TournamentNotFound"
                     }
                   ],
                   "title": "Response 409 Create Round Api V1 Rounds Post"
@@ -3057,7 +3269,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DebateRooms"
+                "$ref": "#/components/schemas/DebateMoves"
               }
             }
           }
@@ -3636,7 +3848,7 @@
                       "$ref": "#/components/schemas/TeamNotFound"
                     },
                     {
-                      "$ref": "#/components/schemas/MissingOrInUse"
+                      "$ref": "#/components/schemas/InstitutionNotFound"
                     }
                   ],
                   "title": "Response 409 Create Speaker Api V1 Speakers Post"
@@ -3818,7 +4030,7 @@
       "delete": {
         "tags": ["speaker"],
         "summary": "Delete Speaker",
-        "description": "Delete an existing speaker.",
+        "description": "Delete a speaker who has not given a speech.",
         "operationId": "delete_speaker_api_v1_speakers__speaker_id__delete",
         "parameters": [
           {
@@ -3862,7 +4074,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MissingOrInUse"
+                  "$ref": "#/components/schemas/SpeakerHasSpoken"
                 }
               }
             }
@@ -3933,7 +4145,201 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MissingOrInUse"
+                  "$ref": "#/components/schemas/InstitutionNotFound"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/speakers/{speaker_id}/institution-conflicts": {
+      "get": {
+        "tags": ["speaker"],
+        "summary": "List Institution Conflicts",
+        "description": "List the conflicts that were recorded between a speaker and institutions.\n\nBeing from an institution is not a recorded conflict, so it is not here. The\ntournament's rule covers it.",
+        "operationId": "list_institution_conflicts_api_v1_speakers__speaker_id__institution_conflicts_get",
+        "parameters": [
+          {
+            "name": "speaker_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Speaker Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SpeakerInstitutionConflict"
+                  },
+                  "title": "Response List Institution Conflicts Api V1 Speakers  Speaker Id  Institution Conflicts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Speaker not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/speakers/{speaker_id}/institution-conflicts/{institution_id}/{kind_id}": {
+      "put": {
+        "tags": ["speaker"],
+        "summary": "Put Institution Conflict",
+        "description": "Record a speaker's conflict with an institution, such as one that they have left.\n\nIt is a conflict with every judge who is from the institution, or who has a\nconflict with it too.",
+        "operationId": "put_institution_conflict_api_v1_speakers__speaker_id__institution_conflicts__institution_id___kind_id__put",
+        "parameters": [
+          {
+            "name": "speaker_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Speaker Id"
+            }
+          },
+          {
+            "name": "institution_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Institution Id"
+            }
+          },
+          {
+            "name": "kind_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Kind Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Speaker, institution, or kind of conflict not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "Already recorded"
+          }
+        }
+      },
+      "delete": {
+        "tags": ["speaker"],
+        "summary": "Delete Institution Conflict",
+        "description": "Remove a speaker's conflict with an institution.",
+        "operationId": "delete_institution_conflict_api_v1_speakers__speaker_id__institution_conflicts__institution_id___kind_id__delete",
+        "parameters": [
+          {
+            "name": "speaker_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Speaker Id"
+            }
+          },
+          {
+            "name": "institution_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Institution Id"
+            }
+          },
+          {
+            "name": "kind_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Kind Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Conflict not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -3988,7 +4394,7 @@
                       "$ref": "#/components/schemas/NameTaken"
                     },
                     {
-                      "$ref": "#/components/schemas/MissingOrInUse"
+                      "$ref": "#/components/schemas/TournamentNotFound"
                     }
                   ],
                   "title": "Response 409 Create Tag Api V1 Tags Post"
@@ -4305,7 +4711,7 @@
       "post": {
         "tags": ["tag"],
         "summary": "Add Speakers To Tag",
-        "description": "Add speakers to a tag.",
+        "description": "Add speakers to a tag. One who already has the tag keeps it.",
         "operationId": "add_speakers_to_tag_api_v1_tags__tag_id__speakers_post",
         "parameters": [
           {
@@ -4345,19 +4751,11 @@
             "description": "Unprocessable Content"
           },
           "409": {
-            "description": "A speaker already has this tag, or is not in the same tournament",
+            "description": "A speaker is not in the same tournament",
             "content": {
               "application/json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/SpeakersNotFound"
-                    },
-                    {
-                      "$ref": "#/components/schemas/AlreadyExists"
-                    }
-                  ],
-                  "title": "Response 409 Add Speakers To Tag Api V1 Tags  Tag Id  Speakers Post"
+                  "$ref": "#/components/schemas/SpeakersNotFound"
                 }
               }
             }
@@ -4481,7 +4879,7 @@
       "post": {
         "tags": ["tag"],
         "summary": "Add Judges To Tag",
-        "description": "Add judges to a tag.",
+        "description": "Add judges to a tag. One who already has the tag keeps it.",
         "operationId": "add_judges_to_tag_api_v1_tags__tag_id__judges_post",
         "parameters": [
           {
@@ -4521,19 +4919,11 @@
             "description": "Unprocessable Content"
           },
           "409": {
-            "description": "A judge already has this tag, or is not in the same tournament",
+            "description": "A judge is not in the same tournament",
             "content": {
               "application/json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/JudgesNotFound"
-                    },
-                    {
-                      "$ref": "#/components/schemas/AlreadyExists"
-                    }
-                  ],
-                  "title": "Response 409 Add Judges To Tag Api V1 Tags  Tag Id  Judges Post"
+                  "$ref": "#/components/schemas/JudgesNotFound"
                 }
               }
             }
@@ -4700,7 +5090,7 @@
                       "$ref": "#/components/schemas/NameTaken"
                     },
                     {
-                      "$ref": "#/components/schemas/MissingOrInUse"
+                      "$ref": "#/components/schemas/TournamentNotFound"
                     }
                   ],
                   "title": "Response 409 Create Team Api V1 Teams Post"
@@ -4864,7 +5254,7 @@
       "delete": {
         "tags": ["team"],
         "summary": "Delete Team",
-        "description": "Delete an existing team.",
+        "description": "Delete a team that is not in a draw.",
         "operationId": "delete_team_api_v1_teams__team_id__delete",
         "parameters": [
           {
@@ -4908,7 +5298,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MissingOrInUse"
+                  "$ref": "#/components/schemas/TeamInDraw"
                 }
               }
             }
@@ -5398,7 +5788,7 @@
       "get": {
         "tags": ["tournament"],
         "summary": "List Conflicts",
-        "description": "List every conflict between a judge and a speaker, one for each reason.",
+        "description": "List every conflict that a judge has with a speaker or with another judge.\n\nThere is one for each reason, and a conflict between two judges is listed for\neach of them.",
         "operationId": "list_conflicts_api_v1_tournaments__tournament_id__conflicts_get",
         "parameters": [
           {
@@ -5572,7 +5962,59 @@
   "components": {
     "schemas": {
       "AcceptedConflict": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AcceptedConflictWithSpeaker"
+          },
+          {
+            "$ref": "#/components/schemas/AcceptedConflictWithJudge"
+          }
+        ],
+        "title": "AcceptedConflict",
+        "description": "A conflict that a judge is allowed to sit in spite of.",
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "with_judge": "#/components/schemas/AcceptedConflictWithJudge",
+            "with_speaker": "#/components/schemas/AcceptedConflictWithSpeaker"
+          }
+        }
+      },
+      "AcceptedConflictWithJudge": {
         "properties": {
+          "type": {
+            "type": "string",
+            "const": "with_judge",
+            "title": "Type"
+          },
+          "other_judge_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The ID of the other judge.",
+            "examples": [43]
+          },
+          "level": {
+            "$ref": "#/components/schemas/ConflictLevel",
+            "description": "The level of the conflict that is accepted.",
+            "examples": ["never"]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ConflictWithJudgeReason",
+            "description": "Where the conflict comes from."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["type", "other_judge_id", "level", "reason"],
+        "title": "AcceptedConflictWithJudge",
+        "description": "A conflict with another judge that a judge is allowed to sit in spite of."
+      },
+      "AcceptedConflictWithSpeaker": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "with_speaker",
+            "title": "Type"
+          },
           "speaker_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
             "description": "The speaker ID.",
@@ -5584,15 +6026,15 @@
             "examples": ["never"]
           },
           "reason": {
-            "$ref": "#/components/schemas/ConflictReason",
+            "$ref": "#/components/schemas/ConflictWithSpeakerReason",
             "description": "Where the conflict comes from."
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": ["speaker_id", "level", "reason"],
-        "title": "AcceptedConflict",
-        "description": "A conflict that a judge is allowed to sit in spite of."
+        "required": ["type", "speaker_id", "level", "reason"],
+        "title": "AcceptedConflictWithSpeaker",
+        "description": "A conflict with a speaker that a judge is allowed to sit in spite of."
       },
       "AcceptedConflicts": {
         "properties": {
@@ -5603,7 +6045,7 @@
             "type": "array",
             "minItems": 1,
             "title": "Conflicts",
-            "description": "Conflicts that the judge has with speakers in the debate, as they are now."
+            "description": "Conflicts that the judge has with speakers or other judges in the debate, as they are now."
           }
         },
         "additionalProperties": false,
@@ -5647,53 +6089,40 @@
         "required": ["speaker_ids"],
         "title": "AddSpeakersToTag"
       },
-      "AlreadyExists": {
+      "AnnouncedRoom": {
         "properties": {
-          "type": {
-            "type": "string",
-            "const": "/problems/already-exists",
-            "title": "Type",
-            "default": "/problems/already-exists"
+          "debate_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The debate ID.",
+            "examples": [42]
           },
-          "title": {
-            "type": "string",
-            "title": "Title",
-            "default": "The resource already exists."
-          },
-          "status": {
-            "type": "integer",
-            "const": 409,
-            "title": "Status",
-            "default": 409
-          }
-        },
-        "type": "object",
-        "required": ["type", "title", "status"],
-        "title": "AlreadyExists"
-      },
-      "AnnouncedRooms": {
-        "properties": {
-          "room_names": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/NonBlankStr"
-            },
-            "propertyNames": {
-              "$ref": "#/components/schemas/PositiveInt64"
-            },
-            "type": "object",
-            "title": "Room Names",
-            "description": "The name of the room that has been announced for each debate in the draw, by debate ID.",
-            "examples": [
-              {
-                "42": "Room 3.204",
-                "43": "Room 4.209"
-              }
-            ]
+          "room_name": {
+            "$ref": "#/components/schemas/NonBlankStr",
+            "description": "The name of the room.",
+            "examples": ["Room 3.204"]
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": ["room_names"],
+        "required": ["debate_id", "room_name"],
+        "title": "AnnouncedRoom",
+        "description": "The room that has been announced for a debate."
+      },
+      "AnnouncedRooms": {
+        "properties": {
+          "rooms": {
+            "items": {
+              "$ref": "#/components/schemas/AnnouncedRoom"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Rooms",
+            "description": "The room that has been announced for each debate in the draw."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["rooms"],
         "title": "AnnouncedRooms"
       },
       "Ballot": {
@@ -5788,39 +6217,23 @@
         "title": "ChairTaken"
       },
       "Conflict": {
-        "properties": {
-          "judge_id": {
-            "type": "integer",
-            "title": "Judge Id",
-            "description": "The judge ID.",
-            "examples": [42]
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ConflictWithSpeaker"
           },
-          "speaker_id": {
-            "type": "integer",
-            "title": "Speaker Id",
-            "description": "The speaker ID.",
-            "examples": [42]
-          },
-          "team_id": {
-            "type": "integer",
-            "title": "Team Id",
-            "description": "The ID of the speaker's team.",
-            "examples": [42]
-          },
-          "level": {
-            "$ref": "#/components/schemas/ConflictLevel",
-            "description": "Whether the judge should not judge the speaker at all, or only if nobody better is free.",
-            "examples": ["never"]
-          },
-          "reason": {
-            "$ref": "#/components/schemas/ConflictReason",
-            "description": "Where the conflict comes from."
+          {
+            "$ref": "#/components/schemas/ConflictWithJudge"
           }
-        },
-        "type": "object",
-        "required": ["judge_id", "speaker_id", "team_id", "level", "reason"],
+        ],
         "title": "Conflict",
-        "description": "One reason why a judge should not judge a speaker."
+        "description": "One reason why a judge should not be on a debate with someone who is on it.",
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "with_judge": "#/components/schemas/ConflictWithJudge",
+            "with_speaker": "#/components/schemas/ConflictWithSpeaker"
+          }
+        }
       },
       "ConflictKind": {
         "properties": {
@@ -5873,6 +6286,30 @@
         "required": ["name", "tournament_id", "level"],
         "title": "ConflictKindCreate"
       },
+      "ConflictKindInUse": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/conflict-kind-in-use",
+            "title": "Type",
+            "default": "/problems/conflict-kind-in-use"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A recorded conflict is of this kind."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "ConflictKindInUse"
+      },
       "ConflictKindPatch": {
         "properties": {
           "name": {
@@ -5896,24 +6333,119 @@
         "title": "ConflictLevel",
         "description": "Whether a judge with a conflict can still judge if nobody better is free."
       },
-      "ConflictReason": {
+      "ConflictWithJudge": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "with_judge",
+            "title": "Type"
+          },
+          "judge_id": {
+            "type": "integer",
+            "title": "Judge Id",
+            "description": "The judge ID.",
+            "examples": [42]
+          },
+          "other_judge_id": {
+            "type": "integer",
+            "title": "Other Judge Id",
+            "description": "The ID of the other judge.",
+            "examples": [43]
+          },
+          "level": {
+            "$ref": "#/components/schemas/ConflictLevel",
+            "description": "Whether the judges should not be on a debate together at all, or only if nobody better is free.",
+            "examples": ["never"]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ConflictWithJudgeReason",
+            "description": "Where the conflict comes from."
+          }
+        },
+        "type": "object",
+        "required": ["type", "judge_id", "other_judge_id", "level", "reason"],
+        "title": "ConflictWithJudge",
+        "description": "One reason why a judge should not be on a debate with another judge.\n\nEach of the two judges has the conflict with the other."
+      },
+      "ConflictWithJudgeReason": {
         "oneOf": [
           {
-            "$ref": "#/components/schemas/SameInstitutionReason"
+            "$ref": "#/components/schemas/SharedInstitutionReason"
           },
           {
-            "$ref": "#/components/schemas/InstitutionConflictReason"
-          },
-          {
-            "$ref": "#/components/schemas/SpeakerConflictReason"
+            "$ref": "#/components/schemas/JudgeJudgeConflictReason"
           }
         ],
         "discriminator": {
           "propertyName": "type",
           "mapping": {
-            "institution_conflict": "#/components/schemas/InstitutionConflictReason",
+            "judge_judge_conflict": "#/components/schemas/JudgeJudgeConflictReason",
+            "shared_institution": "#/components/schemas/SharedInstitutionReason"
+          }
+        }
+      },
+      "ConflictWithSpeaker": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "with_speaker",
+            "title": "Type"
+          },
+          "judge_id": {
+            "type": "integer",
+            "title": "Judge Id",
+            "description": "The judge ID.",
+            "examples": [42]
+          },
+          "speaker_id": {
+            "type": "integer",
+            "title": "Speaker Id",
+            "description": "The speaker ID.",
+            "examples": [42]
+          },
+          "team_id": {
+            "type": "integer",
+            "title": "Team Id",
+            "description": "The ID of the speaker's team.",
+            "examples": [42]
+          },
+          "level": {
+            "$ref": "#/components/schemas/ConflictLevel",
+            "description": "Whether the judge should not judge the speaker at all, or only if nobody better is free.",
+            "examples": ["never"]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ConflictWithSpeakerReason",
+            "description": "Where the conflict comes from."
+          }
+        },
+        "type": "object",
+        "required": ["type", "judge_id", "speaker_id", "team_id", "level", "reason"],
+        "title": "ConflictWithSpeaker",
+        "description": "One reason why a judge should not judge a speaker."
+      },
+      "ConflictWithSpeakerReason": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SameInstitutionReason"
+          },
+          {
+            "$ref": "#/components/schemas/JudgeInstitutionConflictReason"
+          },
+          {
+            "$ref": "#/components/schemas/JudgeSpeakerConflictReason"
+          },
+          {
+            "$ref": "#/components/schemas/SpeakerInstitutionConflictReason"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "judge_institution_conflict": "#/components/schemas/JudgeInstitutionConflictReason",
+            "judge_speaker_conflict": "#/components/schemas/JudgeSpeakerConflictReason",
             "same_institution": "#/components/schemas/SameInstitutionReason",
-            "speaker_conflict": "#/components/schemas/SpeakerConflictReason"
+            "speaker_institution_conflict": "#/components/schemas/SpeakerInstitutionConflictReason"
           }
         }
       },
@@ -5942,7 +6474,7 @@
             },
             "type": "array",
             "title": "Conflicts",
-            "description": "Every conflict that the request has to accept, between the judges and the speakers in the debates that they would join."
+            "description": "Every conflict that the request has to accept: those that the judges would have with speakers and other judges in the debates that they join."
           }
         },
         "type": "object",
@@ -6073,6 +6605,42 @@
         "required": ["type", "title", "status"],
         "title": "DebateHeld"
       },
+      "DebateMove": {
+        "properties": {
+          "debate_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The debate ID.",
+            "examples": [42]
+          },
+          "room_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The ID of the room that the debate moves to.",
+            "examples": [7]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["debate_id", "room_id"],
+        "title": "DebateMove",
+        "description": "A debate leaving its room for another."
+      },
+      "DebateMoves": {
+        "properties": {
+          "moves": {
+            "items": {
+              "$ref": "#/components/schemas/DebateMove"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Moves",
+            "description": "The move of each debate that moves. Two debates swap if each is given the other's room."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["moves"],
+        "title": "DebateMoves"
+      },
       "DebatePosition": {
         "type": "string",
         "enum": [
@@ -6082,31 +6650,6 @@
           "closing_opposition"
         ],
         "title": "DebatePosition"
-      },
-      "DebateRooms": {
-        "properties": {
-          "room_ids": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/StrictPositiveInt64"
-            },
-            "propertyNames": {
-              "$ref": "#/components/schemas/PositiveInt64"
-            },
-            "type": "object",
-            "title": "Room Ids",
-            "description": "The ID of the new room for each debate that moves, by debate ID. Two debates swap if each is given the other's room.",
-            "examples": [
-              {
-                "42": 7,
-                "43": 19
-              }
-            ]
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": ["room_ids"],
-        "title": "DebateRooms"
       },
       "DebatesNotInDraw": {
         "properties": {
@@ -6179,50 +6722,6 @@
         "required": ["name", "tournament_id", "id"],
         "title": "Institution"
       },
-      "InstitutionConflict": {
-        "properties": {
-          "institution_id": {
-            "type": "integer",
-            "title": "Institution Id",
-            "description": "The institution ID.",
-            "examples": [42]
-          },
-          "kind_id": {
-            "type": "integer",
-            "title": "Kind Id",
-            "description": "The ID of the kind of conflict.",
-            "examples": [42]
-          }
-        },
-        "type": "object",
-        "required": ["institution_id", "kind_id"],
-        "title": "InstitutionConflict",
-        "description": "A judge's conflict with every speaker from an institution."
-      },
-      "InstitutionConflictReason": {
-        "properties": {
-          "type": {
-            "type": "string",
-            "const": "institution_conflict",
-            "title": "Type"
-          },
-          "institution_id": {
-            "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The ID of the speaker's institution.",
-            "examples": [42]
-          },
-          "kind_id": {
-            "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The ID of the kind of conflict.",
-            "examples": [42]
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": ["type", "institution_id", "kind_id"],
-        "title": "InstitutionConflictReason",
-        "description": "A conflict was recorded between the judge and the speaker's institution."
-      },
       "InstitutionCreate": {
         "properties": {
           "name": {
@@ -6240,6 +6739,54 @@
         "type": "object",
         "required": ["name", "tournament_id"],
         "title": "InstitutionCreate"
+      },
+      "InstitutionInUse": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/institution-in-use",
+            "title": "Type",
+            "default": "/problems/institution-in-use"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A speaker or judge is from the institution, or has a conflict with it."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "InstitutionInUse"
+      },
+      "InstitutionNotFound": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/institution-not-found",
+            "title": "Type",
+            "default": "/problems/institution-not-found"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The institution is not in the tournament."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "InstitutionNotFound"
       },
       "InstitutionPatch": {
         "properties": {
@@ -6438,6 +6985,89 @@
         "required": ["name", "tournament_id", "institution_id", "highest_role", "base_score"],
         "title": "JudgeCreate"
       },
+      "JudgeInstitutionConflict": {
+        "properties": {
+          "institution_id": {
+            "type": "integer",
+            "title": "Institution Id",
+            "description": "The institution ID.",
+            "examples": [42]
+          },
+          "kind_id": {
+            "type": "integer",
+            "title": "Kind Id",
+            "description": "The ID of the kind of conflict.",
+            "examples": [42]
+          }
+        },
+        "type": "object",
+        "required": ["institution_id", "kind_id"],
+        "title": "JudgeInstitutionConflict",
+        "description": "A judge's conflict with an institution."
+      },
+      "JudgeInstitutionConflictReason": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "judge_institution_conflict",
+            "title": "Type"
+          },
+          "institution_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The institution ID.",
+            "examples": [42]
+          },
+          "kind_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The ID of the kind of conflict.",
+            "examples": [42]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["type", "institution_id", "kind_id"],
+        "title": "JudgeInstitutionConflictReason",
+        "description": "A conflict was recorded between the judge and an institution.\n\nThe speaker is from the institution, or has a conflict with it too."
+      },
+      "JudgeJudgeConflict": {
+        "properties": {
+          "judge_id": {
+            "type": "integer",
+            "title": "Judge Id",
+            "description": "The ID of the other judge.",
+            "examples": [42]
+          },
+          "kind_id": {
+            "type": "integer",
+            "title": "Kind Id",
+            "description": "The ID of the kind of conflict.",
+            "examples": [42]
+          }
+        },
+        "type": "object",
+        "required": ["judge_id", "kind_id"],
+        "title": "JudgeJudgeConflict",
+        "description": "A judge's conflict with another judge."
+      },
+      "JudgeJudgeConflictReason": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "judge_judge_conflict",
+            "title": "Type"
+          },
+          "kind_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The ID of the kind of conflict.",
+            "examples": [42]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["type", "kind_id"],
+        "title": "JudgeJudgeConflictReason",
+        "description": "A conflict was recorded between the two judges."
+      },
       "JudgeMove": {
         "properties": {
           "judge_id": {
@@ -6459,7 +7089,7 @@
             },
             "type": "array",
             "title": "Accepting",
-            "description": "Every conflict that the judge has with speakers in the debate that they join, as it is now. A judge who stays on their debate, or goes to none, accepts nothing.",
+            "description": "Every conflict that the judge would have in the debate that they join, with its speakers and with the other judges on it, as it is now. A judge who stays on their debate, or goes to none, accepts nothing.",
             "default": []
           }
         },
@@ -6587,13 +7217,52 @@
           "unaccepted_conflicts"
         ],
         "title": "JudgePlace",
-        "description": "Where a judge is in a round, and their conflicts with speakers in that debate."
+        "description": "Where a judge is in a round, and the conflicts that they have in that debate."
       },
       "JudgeRole": {
         "type": "string",
         "enum": ["chair", "panellist", "trainee"],
         "title": "JudgeRole",
         "description": "What a judge does in a debate. A trainee does not have a vote."
+      },
+      "JudgeSpeakerConflict": {
+        "properties": {
+          "speaker_id": {
+            "type": "integer",
+            "title": "Speaker Id",
+            "description": "The speaker ID.",
+            "examples": [42]
+          },
+          "kind_id": {
+            "type": "integer",
+            "title": "Kind Id",
+            "description": "The ID of the kind of conflict.",
+            "examples": [42]
+          }
+        },
+        "type": "object",
+        "required": ["speaker_id", "kind_id"],
+        "title": "JudgeSpeakerConflict",
+        "description": "A judge's conflict with one speaker."
+      },
+      "JudgeSpeakerConflictReason": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "judge_speaker_conflict",
+            "title": "Type"
+          },
+          "kind_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The ID of the kind of conflict.",
+            "examples": [42]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["type", "kind_id"],
+        "title": "JudgeSpeakerConflictReason",
+        "description": "A conflict was recorded between the judge and the speaker."
       },
       "JudgesElsewhere": {
         "properties": {
@@ -6717,30 +7386,6 @@
         "required": ["type", "title", "status"],
         "title": "LaterRoundDrawn"
       },
-      "MissingOrInUse": {
-        "properties": {
-          "type": {
-            "type": "string",
-            "const": "/problems/missing-or-in-use",
-            "title": "Type",
-            "default": "/problems/missing-or-in-use"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title",
-            "default": "A related resource is missing or in use."
-          },
-          "status": {
-            "type": "integer",
-            "const": 409,
-            "title": "Status",
-            "default": 409
-          }
-        },
-        "type": "object",
-        "required": ["type", "title", "status"],
-        "title": "MissingOrInUse"
-      },
       "Motion": {
         "properties": {
           "round_id": {
@@ -6858,6 +7503,12 @@
       "NonBlankStr": {
         "type": "string",
         "minLength": 1
+      },
+      "PanelInstitutionRule": {
+        "type": "string",
+        "enum": ["never", "avoid", "ignore"],
+        "title": "PanelInstitutionRule",
+        "description": "What a tournament does if two judges on a debate share an institution."
       },
       "Place": {
         "oneOf": [
@@ -6987,6 +7638,30 @@
         "type": "object",
         "required": ["name", "tournament_id"],
         "title": "RoomCreate"
+      },
+      "RoomInDraw": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/room-in-draw",
+            "title": "Type",
+            "default": "/problems/room-in-draw"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The room is in a draw."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "RoomInDraw"
       },
       "RoomOrder": {
         "properties": {
@@ -7291,6 +7966,30 @@
         "required": ["type", "title", "status"],
         "title": "RoundHasJudges"
       },
+      "RoundNotFound": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/round-not-found",
+            "title": "Type",
+            "default": "/problems/round-not-found"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The round does not exist."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "RoundNotFound"
+      },
       "RoundPatch": {
         "properties": {
           "name": {
@@ -7345,6 +8044,30 @@
         "title": "SameInstitutionRule",
         "description": "What a tournament does if a judge and a speaker are from one institution."
       },
+      "SameJudge": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/same-judge",
+            "title": "Type",
+            "default": "/problems/same-judge"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A judge cannot have a conflict with themselves."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "SameJudge"
+      },
       "Seat": {
         "properties": {
           "type": {
@@ -7392,6 +8115,25 @@
         "type": "object",
         "required": ["type", "title", "status"],
         "title": "SequenceTaken"
+      },
+      "SharedInstitutionReason": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "shared_institution",
+            "title": "Type"
+          },
+          "institution_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The ID of the institution that they share.",
+            "examples": [42]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["type", "institution_id"],
+        "title": "SharedInstitutionReason",
+        "description": "The two judges share an institution, so the tournament's rule applies.\n\nEach of them is from it, or has a conflict with it."
       },
       "Slug": {
         "type": "string",
@@ -7456,45 +8198,6 @@
         "required": ["name", "team_id", "institution_id", "id"],
         "title": "Speaker"
       },
-      "SpeakerConflict": {
-        "properties": {
-          "speaker_id": {
-            "type": "integer",
-            "title": "Speaker Id",
-            "description": "The speaker ID.",
-            "examples": [42]
-          },
-          "kind_id": {
-            "type": "integer",
-            "title": "Kind Id",
-            "description": "The ID of the kind of conflict.",
-            "examples": [42]
-          }
-        },
-        "type": "object",
-        "required": ["speaker_id", "kind_id"],
-        "title": "SpeakerConflict",
-        "description": "A judge's conflict with one speaker."
-      },
-      "SpeakerConflictReason": {
-        "properties": {
-          "type": {
-            "type": "string",
-            "const": "speaker_conflict",
-            "title": "Type"
-          },
-          "kind_id": {
-            "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The ID of the kind of conflict.",
-            "examples": [42]
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": ["type", "kind_id"],
-        "title": "SpeakerConflictReason",
-        "description": "A conflict was recorded between the judge and the speaker."
-      },
       "SpeakerCreate": {
         "properties": {
           "name": {
@@ -7524,6 +8227,98 @@
         "type": "object",
         "required": ["name", "team_id", "institution_id"],
         "title": "SpeakerCreate"
+      },
+      "SpeakerHasSpoken": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/speaker-has-spoken",
+            "title": "Type",
+            "default": "/problems/speaker-has-spoken"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The speaker has given a speech."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "SpeakerHasSpoken"
+      },
+      "SpeakerInstitutionConflict": {
+        "properties": {
+          "institution_id": {
+            "type": "integer",
+            "title": "Institution Id",
+            "description": "The institution ID.",
+            "examples": [42]
+          },
+          "kind_id": {
+            "type": "integer",
+            "title": "Kind Id",
+            "description": "The ID of the kind of conflict.",
+            "examples": [42]
+          }
+        },
+        "type": "object",
+        "required": ["institution_id", "kind_id"],
+        "title": "SpeakerInstitutionConflict",
+        "description": "A speaker's conflict with an institution."
+      },
+      "SpeakerInstitutionConflictReason": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "speaker_institution_conflict",
+            "title": "Type"
+          },
+          "institution_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The institution ID.",
+            "examples": [42]
+          },
+          "kind_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The ID of the kind of conflict.",
+            "examples": [42]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["type", "institution_id", "kind_id"],
+        "title": "SpeakerInstitutionConflictReason",
+        "description": "A conflict was recorded between the speaker and an institution.\n\nThe judge is from the institution, or has a conflict with it too."
+      },
+      "SpeakerNotOnTeam": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/speaker-not-on-team",
+            "title": "Type",
+            "default": "/problems/speaker-not-on-team"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A speaker is not on the team that they spoke for."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "SpeakerNotOnTeam"
       },
       "SpeakerPatch": {
         "properties": {
@@ -7810,6 +8605,30 @@
         "required": ["name", "tournament_id"],
         "title": "TeamCreate"
       },
+      "TeamInDraw": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/team-in-draw",
+            "title": "Type",
+            "default": "/problems/team-in-draw"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The team is in a draw."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "TeamInDraw"
+      },
       "TeamNotFound": {
         "properties": {
           "type": {
@@ -7931,10 +8750,22 @@
             "$ref": "#/components/schemas/SameInstitutionRule",
             "description": "Whether a judge should not judge a speaker from their own institution at all, should judge them only if nobody better is free, or it does not matter.",
             "examples": ["never"]
+          },
+          "panel_institution_rule": {
+            "$ref": "#/components/schemas/PanelInstitutionRule",
+            "description": "Whether two judges who share an institution should not be on a debate together at all, should be only if nobody better is free, or it does not matter. They share an institution if each of them is from it, or has a conflict with it.",
+            "examples": ["avoid"]
           }
         },
         "type": "object",
-        "required": ["id", "name", "abbreviation", "slug", "same_institution_rule"],
+        "required": [
+          "id",
+          "name",
+          "abbreviation",
+          "slug",
+          "same_institution_rule",
+          "panel_institution_rule"
+        ],
         "title": "Tournament"
       },
       "TournamentCreate": {
@@ -7966,12 +8797,42 @@
             "description": "Whether a judge should not judge a speaker from their own institution at all, should judge them only if nobody better is free, or it does not matter.",
             "default": "never",
             "examples": ["never"]
+          },
+          "panel_institution_rule": {
+            "$ref": "#/components/schemas/PanelInstitutionRule",
+            "description": "Whether two judges who share an institution should not be on a debate together at all, should be only if nobody better is free, or it does not matter. They share an institution if each of them is from it, or has a conflict with it.",
+            "default": "avoid",
+            "examples": ["avoid"]
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": ["name", "slug"],
         "title": "TournamentCreate"
+      },
+      "TournamentNotFound": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/tournament-not-found",
+            "title": "Type",
+            "default": "/problems/tournament-not-found"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The tournament does not exist."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "TournamentNotFound"
       },
       "TournamentPatch": {
         "properties": {
@@ -8001,6 +8862,11 @@
             "$ref": "#/components/schemas/SameInstitutionRule",
             "description": "The updated rule for judges and speakers from the same institution; not updated if unset.",
             "examples": ["avoid"]
+          },
+          "panel_institution_rule": {
+            "$ref": "#/components/schemas/PanelInstitutionRule",
+            "description": "The updated rule for two judges who share an institution; not updated if unset.",
+            "examples": ["ignore"]
           }
         },
         "additionalProperties": false,

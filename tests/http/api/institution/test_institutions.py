@@ -38,10 +38,10 @@ def test_institution_is_kept_for_its_own_members(
         moved = client.patch(f"{path}/1", json={"institution_id": 2})
         in_use = client.delete("/api/v1/institutions/1")
 
-    assert refused.status_code == http.HTTPStatus.CONFLICT
+    assert refused.json()["type"] == "/problems/institution-not-found"
     assert created.status_code == http.HTTPStatus.CREATED
-    assert moved.status_code == http.HTTPStatus.CONFLICT
-    assert in_use.status_code == http.HTTPStatus.CONFLICT
+    assert moved.json()["type"] == "/problems/institution-not-found"
+    assert in_use.json()["type"] == "/problems/institution-in-use"
 
 
 @pytest.mark.parametrize(

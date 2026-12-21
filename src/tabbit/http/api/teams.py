@@ -9,13 +9,16 @@ from fastapi import Request
 from fastapi import Response
 
 from tabbit.database.operations import team as crud
+from tabbit.database.operations.team import TabbitTeamInDrawError
+from tabbit.database.operations.team import TabbitTeamNameTakenError
+from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas import team as db_schemas
 from tabbit.database.session import SessionDep
-from tabbit.exceptions import TabbitTeamNameTakenError
 from tabbit.http.api.enums import Tags
-from tabbit.http.api.problems import MissingOrInUse
 from tabbit.http.api.problems import NameTaken
 from tabbit.http.api.problems import RefusalError
+from tabbit.http.api.problems import TeamInDraw
+from tabbit.http.api.problems import TournamentNotFound
 from tabbit.http.api.problems import conflict_response
 from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.fields import PositiveInt64
@@ -37,7 +40,7 @@ teams_router: Final = APIRouter(
         "A team with this name already exists in this tournament, "
         "or the tournament does not exist",
         NameTaken,
-        MissingOrInUse,
+        TournamentNotFound,
     ),
 )
 async def create_team(
@@ -56,6 +59,8 @@ async def create_team(
         db_team = await crud.create_team(session, team_create)
     except TabbitTeamNameTakenError as exc:
         raise RefusalError(NameTaken()) from exc
+    except TabbitTournamentNotFoundError as exc:
+        raise RefusalError(TournamentNotFound()) from exc
     response.headers["Location"] = str(request.url_for("get_team", team_id=db_team.id))
     return Team.model_validate(db_team)
 
@@ -80,14 +85,17 @@ async def get_team(
     "/{team_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("team")
-    | conflict_response("The team is in a draw", MissingOrInUse),
+    | conflict_response("The team is in a draw", TeamInDraw),
 )
 async def delete_team(
     team_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete an existing team."""
-    deleted_id = await crud.delete_team(session, team_id)
+    """Delete a team that is not in a draw."""
+    try:
+        deleted_id = await crud.delete_team(session, team_id)
+    except TabbitTeamInDrawError as exc:
+        raise RefusalError(TeamInDraw()) from exc
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Team not found.")
 

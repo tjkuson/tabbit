@@ -1,3 +1,5 @@
+from typing import final
+
 from sqlalchemy import delete
 from sqlalchemy import exists
 from sqlalchemy import func
@@ -6,13 +8,29 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from tabbit.database import models
+from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas.team import ListTeamsQuery
 from tabbit.database.schemas.team import Team
 from tabbit.database.schemas.team import TeamCreate
 from tabbit.database.schemas.team import TeamDetails
 from tabbit.database.schemas.team import TeamPatch
-from tabbit.exceptions import TabbitTeamNameTakenError
+from tabbit.exceptions import TabbitError
 from tabbit.sentinel import Unset
+
+
+@final
+class TabbitTeamNameTakenError(TabbitError):
+    pass
+
+
+@final
+class TabbitTeamNotFoundError(TabbitError):
+    pass
+
+
+@final
+class TabbitTeamInDrawError(TabbitError):
+    pass
 
 
 async def create_team(
@@ -29,9 +47,12 @@ async def create_team(
         The created team.
 
     Raises:
-        sqlalchemy.exc.IntegrityError: If the tournament does not exist.
+        TabbitTournamentNotFoundError: If the tournament does not exist.
         TabbitTeamNameTakenError: If another team in the tournament has the name.
     """
+    tournament_model = await session.get(models.Tournament, team_create.tournament_id)
+    if tournament_model is None:
+        raise TabbitTournamentNotFoundError
     if await _is_name_taken(session, team_create.tournament_id, team_create.name):
         raise TabbitTeamNameTakenError(f"The name {team_create.name} is taken.")
 
@@ -77,7 +98,16 @@ async def delete_team(
 
     Returns:
         The team ID if deleted, None if the team was not found.
+
+    Raises:
+        TabbitTeamInDrawError: If the team is in a debate.
     """
+    is_in_draw = await session.scalars(
+        select(exists().where(models.DebateTeam.team_id == team_id)),
+    )
+    if is_in_draw.one():
+        raise TabbitTeamInDrawError
+
     return await session.scalar(
         delete(models.Team).where(models.Team.id == team_id).returning(models.Team.id),
     )

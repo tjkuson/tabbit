@@ -8,8 +8,12 @@ from tabbit.testing import http_client
 
 
 def test_response_waits_for_the_changes_to_be_saved() -> None:
-    """A request whose changes cannot be saved does not report that they were."""
-    with http_client() as client:
+    """A request whose changes cannot be saved does not report that they were.
+
+    Input is checked before it is stored, so a change that the database refuses is a
+    bug, and the request is answered as one.
+    """
+    with http_client(raise_server_exceptions=False) as client:
         assert isinstance(client.app, FastAPI)
 
         @client.app.post("/api/v1/unsaved")
@@ -18,4 +22,4 @@ def test_response_waits_for_the_changes_to_be_saved() -> None:
 
         response = client.post("/api/v1/unsaved")
 
-    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.status_code == http.HTTPStatus.INTERNAL_SERVER_ERROR

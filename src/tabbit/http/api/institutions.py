@@ -9,13 +9,16 @@ from fastapi import Request
 from fastapi import Response
 
 from tabbit.database.operations import institution as crud
+from tabbit.database.operations.institution import TabbitInstitutionInUseError
+from tabbit.database.operations.institution import TabbitInstitutionNameTakenError
+from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas import institution as db_schemas
 from tabbit.database.session import SessionDep
-from tabbit.exceptions import TabbitInstitutionNameTakenError
 from tabbit.http.api.enums import Tags
-from tabbit.http.api.problems import MissingOrInUse
+from tabbit.http.api.problems import InstitutionInUse
 from tabbit.http.api.problems import NameTaken
 from tabbit.http.api.problems import RefusalError
+from tabbit.http.api.problems import TournamentNotFound
 from tabbit.http.api.problems import conflict_response
 from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.fields import PositiveInt64
@@ -37,7 +40,7 @@ institutions_router: Final = APIRouter(
         "An institution with this name already exists in this tournament, "
         "or the tournament does not exist",
         NameTaken,
-        MissingOrInUse,
+        TournamentNotFound,
     ),
 )
 async def create_institution(
@@ -55,6 +58,8 @@ async def create_institution(
         db_institution = await crud.create_institution(session, institution_create)
     except TabbitInstitutionNameTakenError as exc:
         raise RefusalError(NameTaken()) from exc
+    except TabbitTournamentNotFoundError as exc:
+        raise RefusalError(TournamentNotFound()) from exc
     response.headers["Location"] = str(
         request.url_for("get_institution", institution_id=db_institution.id)
     )
@@ -82,16 +87,19 @@ async def get_institution(
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("institution")
     | conflict_response(
-        "A speaker or judge is from the institution, or a judge has a conflict with it",
-        MissingOrInUse,
+        "A speaker or judge is from the institution, or has a conflict with it",
+        InstitutionInUse,
     ),
 )
 async def delete_institution(
     institution_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete an existing institution."""
-    deleted_id = await crud.delete_institution(session, institution_id)
+    """Delete an institution that no speaker or judge has a link to."""
+    try:
+        deleted_id = await crud.delete_institution(session, institution_id)
+    except TabbitInstitutionInUseError as exc:
+        raise RefusalError(InstitutionInUse()) from exc
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Institution not found.")
 

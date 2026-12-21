@@ -1,5 +1,6 @@
 from collections.abc import Collection
 from collections.abc import Mapping
+from operator import attrgetter
 from typing import assert_never
 
 from sqlalchemy import delete
@@ -11,37 +12,50 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from tabbit.database import models
+from tabbit.database.operations.conflict import list_conflicts_between_judges
 from tabbit.database.operations.conflict import list_judges_with_conflicts
 from tabbit.database.operations.judge import list_judges_in_tournament
 from tabbit.database.schemas.judge import JudgePlace
 from tabbit.debating.judges import Conflict
-from tabbit.debating.judges import InstitutionConflict
+from tabbit.debating.judges import ConflictLevel
+from tabbit.debating.judges import ConflictWithJudge
+from tabbit.debating.judges import ConflictWithSpeaker
 from tabbit.debating.judges import JudgeId
+from tabbit.debating.judges import JudgeInstitutionConflict
+from tabbit.debating.judges import JudgeJudgeConflict
 from tabbit.debating.judges import JudgeRole
+from tabbit.debating.judges import JudgeSpeakerConflict
+from tabbit.debating.judges import ReasonWithJudge
+from tabbit.debating.judges import ReasonWithSpeaker
 from tabbit.debating.judges import SameInstitution
-from tabbit.debating.judges import SpeakerConflict
+from tabbit.debating.judges import SharedInstitution
+from tabbit.debating.judges import SpeakerInstitutionConflict
 from tabbit.debating.panels import AcceptedConflict
 from tabbit.debating.panels import DebateId
 from tabbit.debating.panels import JudgedDebate
 from tabbit.debating.panels import Move
 from tabbit.debating.panels import Panels
 from tabbit.debating.panels import Seat
+from tabbit.debating.panels import as_accepted
 
 
 async def list_judge_places(session: AsyncSession, round_id: int) -> list[JudgePlace]:
-    """List the tournament's judges in order of name, and where each is in a round."""
+    """List the tournament's judges in order of name, and where each is in a round.
+
+    A judge's conflicts are with speakers in order of ID, and then with other
+    judges in order of ID.
+    """
     round_model = await session.get_one(models.Round, round_id)
     panels = await _load_panels(session, round_model)
     all_judges = await list_judges_in_tournament(session, round_model.tournament_id)
     places = []
     for judge in all_judges:
         judge_id = JudgeId(judge.id)
-        place = panels.place(judge_id)
-        conflicts = panels.conflicts_in(judge_id, place)
+        conflicts = panels.conflicts_in(judge_id, panels.seats)
         judge_place = JudgePlace(
             judge=judge,
             is_available=judge_id not in panels.unavailable,
-            place=place,
+            place=panels.place(judge_id),
             accepted_conflicts=[
                 conflict for conflict in conflicts if panels.is_accepted(conflict)
             ],
@@ -100,6 +114,16 @@ async def count_absent_judges(session: AsyncSession, round_id: int) -> int:
         ),
     )
     return count.one()
+
+
+async def count_debates_with_unaccepted_conflicts(
+    session: AsyncSession,
+    round_id: int,
+) -> int:
+    """Count a round's debates still to be held where a conflict is not accepted."""
+    round_model = await session.get_one(models.Round, round_id)
+    panels = await _load_panels(session, round_model)
+    return len(panels.debates_with_unaccepted_conflicts())
 
 
 async def move_judges(
@@ -168,14 +192,11 @@ async def move_judges(
     )
     await session.flush()
 
-    joining = {
-        judge_id: after[judge_id]
-        for judge_id, move in moves.items()
-        if move.joins_debate
-    }
-    for judge_id, seat in joining.items():
-        conflicts = panels.conflicts_in(judge_id, seat)
-        await _accept(session, round_model.tournament_id, seat.debate_id, conflicts)
+    joining = [judge_id for judge_id, move in moves.items() if move.joins_debate]
+    for judge_id in joining:
+        conflicts = panels.conflicts_in(judge_id, after)
+        debate_id = after[judge_id].debate_id
+        await _accept(session, round_model.tournament_id, debate_id, conflicts)
 
 
 async def accept_conflicts(
@@ -184,7 +205,7 @@ async def accept_conflicts(
     judge_id: JudgeId,
     accepting: Collection[AcceptedConflict],
 ) -> JudgeId | None:
-    """Accept conflicts between a judge and speakers in a debate that they are on.
+    """Accept conflicts that a judge has with speakers or judges in their debate.
 
     One that is already accepted is accepted as it is now.
 
@@ -209,8 +230,8 @@ async def accept_conflicts(
     panels.check_acceptance(judge_id, accepting)
     conflicts = [
         conflict
-        for conflict in panels.conflicts_in(judge_id, panels.place(judge_id))
-        if AcceptedConflict.of(conflict) in accepting
+        for conflict in panels.conflicts_in(judge_id, panels.seats)
+        if as_accepted(conflict) in accepting
     ]
     await _accept(session, round_model.tournament_id, debate_id, conflicts)
     return judge_id
@@ -222,46 +243,67 @@ async def _load_panels(session: AsyncSession, round_model: models.Round) -> Pane
         round_model.tournament_id,
     )
     judges = await list_judges_with_conflicts(session, round_model.tournament_id)
+    recorded_between_judges = await list_conflicts_between_judges(
+        session,
+        round_model.tournament_id,
+    )
     unavailable_ids = await session.scalars(
         select(models.UnavailableJudge.judge_id).where(
             models.UnavailableJudge.round_id == round_model.id,
         ),
     )
     teams = selectinload(models.Debate.teams).joinedload(models.DebateTeam.team)
+    team_speakers = teams.selectinload(models.Team.speakers)
+    institution_conflicts = team_speakers.selectinload(
+        models.Speaker.institution_conflicts,
+    )
     debate_models = await session.scalars(
         select(models.Debate)
         .where(models.Debate.round_id == round_model.id)
-        .options(teams.selectinload(models.Team.speakers)),
+        .options(
+            institution_conflicts.joinedload(models.SpeakerInstitutionConflict.kind),
+        ),
     )
     debates = {}
     for debate_model in debate_models:
-        speakers = [
-            speaker.to_domain()
+        speaker_models = [
+            speaker_model
             for debate_team in debate_model.teams
-            for speaker in debate_team.team.speakers
+            for speaker_model in debate_team.team.speakers
         ]
+        in_order_of_id = sorted(speaker_models, key=attrgetter("id"))
         debates[DebateId(debate_model.id)] = JudgedDebate(
-            speakers=speakers,
+            speakers=[speaker_model.to_domain() for speaker_model in in_order_of_id],
             has_ballot=debate_model.ballot_revision > 0,
         )
     seats = await list_seats(session, round_model.id)
-    accepted = await _list_accepted(session, round_model.id)
+    accepted_with_speakers = await _list_accepted_with_speakers(
+        session,
+        round_model.id,
+    )
+    accepted_between_judges = await _list_accepted_between_judges(
+        session,
+        round_model.id,
+    )
     return Panels(
         judges={judge.id: judge for judge in judges},
+        recorded_between_judges=recorded_between_judges,
         unavailable={JudgeId(judge_id) for judge_id in unavailable_ids},
         debates=debates,
         seats=seats,
-        accepted=accepted,
+        accepted_with_speakers=accepted_with_speakers,
+        accepted_between_judges=accepted_between_judges,
         same_institution_rule=tournament_model.same_institution_rule,
+        panel_institution_rule=tournament_model.panel_institution_rule,
     )
 
 
-async def _list_accepted(
+async def _list_accepted_with_speakers(
     session: AsyncSession,
     round_id: int,
-) -> dict[JudgeId, list[AcceptedConflict]]:
-    """List the conflicts that were accepted for each seat in a round, by judge ID."""
-    accepted: dict[JudgeId, list[AcceptedConflict]] = {}
+) -> dict[tuple[JudgeId, int, ReasonWithSpeaker], ConflictLevel]:
+    """Give the level at which each conflict with a speaker was accepted in a round."""
+    accepted: dict[tuple[JudgeId, int, ReasonWithSpeaker], ConflictLevel] = {}
     same_institution = await session.execute(
         select(
             models.AcceptedSameInstitution.judge_id,
@@ -274,39 +316,100 @@ async def _list_accepted(
     )
     for judge_id, speaker_id, institution_id, level in same_institution:
         reason = SameInstitution(institution_id=institution_id)
-        conflict = AcceptedConflict(speaker_id=speaker_id, reason=reason, level=level)
-        accepted.setdefault(JudgeId(judge_id), []).append(conflict)
+        accepted[JudgeId(judge_id), speaker_id, reason] = level
 
-    institution_conflicts = await session.execute(
+    judge_institution = await session.execute(
         select(
-            models.AcceptedInstitutionConflict.judge_id,
-            models.AcceptedInstitutionConflict.speaker_id,
-            models.AcceptedInstitutionConflict.institution_id,
-            models.AcceptedInstitutionConflict.kind_id,
-            models.AcceptedInstitutionConflict.level,
+            models.AcceptedJudgeInstitutionConflict.judge_id,
+            models.AcceptedJudgeInstitutionConflict.speaker_id,
+            models.AcceptedJudgeInstitutionConflict.institution_id,
+            models.AcceptedJudgeInstitutionConflict.kind_id,
+            models.AcceptedJudgeInstitutionConflict.level,
         )
         .join(models.DebateJudge)
         .where(models.DebateJudge.round_id == round_id),
     )
-    for judge_id, speaker_id, institution_id, kind_id, level in institution_conflicts:
-        reason = InstitutionConflict(institution_id=institution_id, kind_id=kind_id)
-        conflict = AcceptedConflict(speaker_id=speaker_id, reason=reason, level=level)
-        accepted.setdefault(JudgeId(judge_id), []).append(conflict)
+    for judge_id, speaker_id, institution_id, kind_id, level in judge_institution:
+        reason = JudgeInstitutionConflict(
+            institution_id=institution_id,
+            kind_id=kind_id,
+        )
+        accepted[JudgeId(judge_id), speaker_id, reason] = level
 
-    speaker_conflicts = await session.execute(
+    judge_speaker = await session.execute(
         select(
-            models.AcceptedSpeakerConflict.judge_id,
-            models.AcceptedSpeakerConflict.speaker_id,
-            models.AcceptedSpeakerConflict.kind_id,
-            models.AcceptedSpeakerConflict.level,
+            models.AcceptedJudgeSpeakerConflict.judge_id,
+            models.AcceptedJudgeSpeakerConflict.speaker_id,
+            models.AcceptedJudgeSpeakerConflict.kind_id,
+            models.AcceptedJudgeSpeakerConflict.level,
         )
         .join(models.DebateJudge)
         .where(models.DebateJudge.round_id == round_id),
     )
-    for judge_id, speaker_id, kind_id, level in speaker_conflicts:
-        reason = SpeakerConflict(speaker_id=speaker_id, kind_id=kind_id)
-        conflict = AcceptedConflict(speaker_id=speaker_id, reason=reason, level=level)
-        accepted.setdefault(JudgeId(judge_id), []).append(conflict)
+    for judge_id, speaker_id, kind_id, level in judge_speaker:
+        reason = JudgeSpeakerConflict(kind_id=kind_id)
+        accepted[JudgeId(judge_id), speaker_id, reason] = level
+
+    speaker_institution = await session.execute(
+        select(
+            models.AcceptedSpeakerInstitutionConflict.judge_id,
+            models.AcceptedSpeakerInstitutionConflict.speaker_id,
+            models.AcceptedSpeakerInstitutionConflict.institution_id,
+            models.AcceptedSpeakerInstitutionConflict.kind_id,
+            models.AcceptedSpeakerInstitutionConflict.level,
+        )
+        .join(models.DebateJudge)
+        .where(models.DebateJudge.round_id == round_id),
+    )
+    for judge_id, speaker_id, institution_id, kind_id, level in speaker_institution:
+        reason = SpeakerInstitutionConflict(
+            institution_id=institution_id,
+            kind_id=kind_id,
+        )
+        accepted[JudgeId(judge_id), speaker_id, reason] = level
+
+    return accepted
+
+
+async def _list_accepted_between_judges(
+    session: AsyncSession,
+    round_id: int,
+) -> dict[tuple[frozenset[JudgeId], ReasonWithJudge], ConflictLevel]:
+    """Give the level at which each conflict between judges was accepted in a round."""
+    accepted: dict[tuple[frozenset[JudgeId], ReasonWithJudge], ConflictLevel] = {}
+    judge_judge = await session.execute(
+        select(
+            models.AcceptedJudgeJudgeConflict.first_judge_id,
+            models.AcceptedJudgeJudgeConflict.second_judge_id,
+            models.AcceptedJudgeJudgeConflict.kind_id,
+            models.AcceptedJudgeJudgeConflict.level,
+        )
+        .join(
+            models.Debate,
+            models.Debate.id == models.AcceptedJudgeJudgeConflict.debate_id,
+        )
+        .where(models.Debate.round_id == round_id),
+    )
+    for first_judge_id, second_judge_id, kind_id, level in judge_judge:
+        judge_ids = frozenset({JudgeId(first_judge_id), JudgeId(second_judge_id)})
+        accepted[judge_ids, JudgeJudgeConflict(kind_id=kind_id)] = level
+
+    shared_institution = await session.execute(
+        select(
+            models.AcceptedSharedInstitution.first_judge_id,
+            models.AcceptedSharedInstitution.second_judge_id,
+            models.AcceptedSharedInstitution.institution_id,
+            models.AcceptedSharedInstitution.level,
+        )
+        .join(
+            models.Debate,
+            models.Debate.id == models.AcceptedSharedInstitution.debate_id,
+        )
+        .where(models.Debate.round_id == round_id),
+    )
+    for first_judge_id, second_judge_id, institution_id, level in shared_institution:
+        judge_ids = frozenset({JudgeId(first_judge_id), JudgeId(second_judge_id)})
+        accepted[judge_ids, SharedInstitution(institution_id=institution_id)] = level
 
     return accepted
 
@@ -344,42 +447,97 @@ async def _accept(
     debate_id: DebateId,
     conflicts: Collection[Conflict],
 ) -> None:
-    """Record conflicts with a debate's speakers as accepted for seats on it.
+    """Record conflicts that judges have on a debate as accepted for their seats.
 
     One that was accepted before is now accepted at the level that it has.
     """
     for conflict in conflicts:
-        match conflict.reason:
-            case SameInstitution(institution_id=institution_id):
-                accepted = models.AcceptedSameInstitution(
-                    debate_id=debate_id,
-                    judge_id=conflict.judge_id,
-                    speaker_id=conflict.speaker.id,
-                    team_id=conflict.speaker.team_id,
-                    tournament_id=tournament_id,
-                    institution_id=institution_id,
-                    level=conflict.level,
-                )
-            case InstitutionConflict(institution_id=institution_id, kind_id=kind_id):
-                accepted = models.AcceptedInstitutionConflict(
-                    debate_id=debate_id,
-                    judge_id=conflict.judge_id,
-                    speaker_id=conflict.speaker.id,
-                    team_id=conflict.speaker.team_id,
-                    institution_id=institution_id,
-                    kind_id=kind_id,
-                    level=conflict.level,
-                )
-            case SpeakerConflict(kind_id=kind_id):
-                accepted = models.AcceptedSpeakerConflict(
-                    debate_id=debate_id,
-                    judge_id=conflict.judge_id,
-                    speaker_id=conflict.speaker.id,
-                    team_id=conflict.speaker.team_id,
-                    kind_id=kind_id,
-                    level=conflict.level,
-                )
+        match conflict:
+            case ConflictWithSpeaker():
+                accepted = _accepted_with_speaker(tournament_id, debate_id, conflict)
+            case ConflictWithJudge():
+                accepted = _accepted_with_judge(tournament_id, debate_id, conflict)
             case _:  # pragma: no cover
-                assert_never(conflict.reason)
+                assert_never(conflict)
         await session.merge(accepted)
     await session.flush()
+
+
+def _accepted_with_judge(
+    tournament_id: int,
+    debate_id: DebateId,
+    conflict: ConflictWithJudge,
+) -> models.Base:
+    """Build the row that records a conflict between two judges as accepted."""
+    first_judge_id = min(conflict.judge_id, conflict.other_judge_id)
+    second_judge_id = max(conflict.judge_id, conflict.other_judge_id)
+    match conflict.reason:
+        case SharedInstitution(institution_id=institution_id):
+            return models.AcceptedSharedInstitution(
+                debate_id=debate_id,
+                first_judge_id=first_judge_id,
+                second_judge_id=second_judge_id,
+                tournament_id=tournament_id,
+                institution_id=institution_id,
+                level=conflict.level,
+            )
+        case JudgeJudgeConflict(kind_id=kind_id):
+            return models.AcceptedJudgeJudgeConflict(
+                debate_id=debate_id,
+                first_judge_id=first_judge_id,
+                second_judge_id=second_judge_id,
+                kind_id=kind_id,
+                level=conflict.level,
+            )
+        case _:  # pragma: no cover
+            assert_never(conflict.reason)
+
+
+def _accepted_with_speaker(
+    tournament_id: int,
+    debate_id: DebateId,
+    conflict: ConflictWithSpeaker,
+) -> models.Base:
+    """Build the row that records a conflict with a speaker as accepted."""
+    match conflict.reason:
+        case SameInstitution(institution_id=institution_id):
+            return models.AcceptedSameInstitution(
+                debate_id=debate_id,
+                judge_id=conflict.judge_id,
+                speaker_id=conflict.speaker.id,
+                team_id=conflict.speaker.team_id,
+                tournament_id=tournament_id,
+                institution_id=institution_id,
+                level=conflict.level,
+            )
+        case JudgeInstitutionConflict(institution_id=institution_id, kind_id=kind_id):
+            return models.AcceptedJudgeInstitutionConflict(
+                debate_id=debate_id,
+                judge_id=conflict.judge_id,
+                speaker_id=conflict.speaker.id,
+                team_id=conflict.speaker.team_id,
+                institution_id=institution_id,
+                kind_id=kind_id,
+                level=conflict.level,
+            )
+        case JudgeSpeakerConflict(kind_id=kind_id):
+            return models.AcceptedJudgeSpeakerConflict(
+                debate_id=debate_id,
+                judge_id=conflict.judge_id,
+                speaker_id=conflict.speaker.id,
+                team_id=conflict.speaker.team_id,
+                kind_id=kind_id,
+                level=conflict.level,
+            )
+        case SpeakerInstitutionConflict(institution_id=institution_id, kind_id=kind_id):
+            return models.AcceptedSpeakerInstitutionConflict(
+                debate_id=debate_id,
+                judge_id=conflict.judge_id,
+                speaker_id=conflict.speaker.id,
+                team_id=conflict.speaker.team_id,
+                institution_id=institution_id,
+                kind_id=kind_id,
+                level=conflict.level,
+            )
+        case _:  # pragma: no cover
+            assert_never(conflict.reason)

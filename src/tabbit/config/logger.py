@@ -13,7 +13,7 @@ from typing import final
 from typing import override
 
 from tabbit.config.settings import settings
-from tabbit.exceptions import TabbitLoggerError
+from tabbit.exceptions import TabbitError
 
 # https://docs.python.org/3/library/logging.html#logrecord-attributes
 LOG_RECORD_BUILTIN_ATTRS: Final = {
@@ -41,6 +41,11 @@ LOG_RECORD_BUILTIN_ATTRS: Final = {
     "threadName",
     "taskName",
 }
+
+
+@final
+class TabbitLoggerError(TabbitError):
+    pass
 
 
 @final

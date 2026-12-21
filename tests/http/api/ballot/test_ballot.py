@@ -120,7 +120,7 @@ def test_rejected_correction_keeps_ballot() -> None:
         )
         after = client.get("/api/v1/debates/1/ballot").json()
 
-    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json()["type"] == "/problems/speaker-not-on-team"
     assert after == before
 
 
@@ -207,7 +207,7 @@ def test_speaker_on_a_ballot_cannot_be_deleted() -> None:
         response = client.delete("/api/v1/speakers/1")
         saved = client.get("/api/v1/debates/1/ballot").json()
 
-    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json()["type"] == "/problems/speaker-has-spoken"
     assert saved["speeches"] == speeches
 
 

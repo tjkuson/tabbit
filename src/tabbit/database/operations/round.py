@@ -1,3 +1,5 @@
+from typing import final
+
 from sqlalchemy import delete
 from sqlalchemy import exists
 from sqlalchemy import func
@@ -7,16 +9,35 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
+from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas.round import ListRoundsQuery
 from tabbit.database.schemas.round import Round
 from tabbit.database.schemas.round import RoundCreate
 from tabbit.database.schemas.round import RoundDetails
 from tabbit.database.schemas.round import RoundPatch
-from tabbit.debating.british_parliamentary import Progress
-from tabbit.exceptions import TabbitLaterRoundDrawnError
-from tabbit.exceptions import TabbitRoundDrawnError
-from tabbit.exceptions import TabbitRoundSequenceTakenError
+from tabbit.debating.rounds import Progress
+from tabbit.exceptions import TabbitError
 from tabbit.sentinel import Unset
+
+
+@final
+class TabbitRoundSequenceTakenError(TabbitError):
+    pass
+
+
+@final
+class TabbitLaterRoundDrawnError(TabbitError):
+    pass
+
+
+@final
+class TabbitRoundDrawnError(TabbitError):
+    pass
+
+
+@final
+class TabbitRoundNotFoundError(TabbitError):
+    pass
 
 
 async def create_round(
@@ -33,11 +54,14 @@ async def create_round(
         The created round.
 
     Raises:
-        sqlalchemy.exc.IntegrityError: If the tournament does not exist.
+        TabbitTournamentNotFoundError: If the tournament does not exist.
         TabbitRoundSequenceTakenError: If another round in the tournament has the
             sequence.
         TabbitLaterRoundDrawnError: If a later round has debates.
     """
+    tournament_model = await session.get(models.Tournament, round_create.tournament_id)
+    if tournament_model is None:
+        raise TabbitTournamentNotFoundError
     if await _is_sequence_taken(
         session,
         round_create.tournament_id,

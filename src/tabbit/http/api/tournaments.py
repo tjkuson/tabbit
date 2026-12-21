@@ -12,10 +12,10 @@ from tabbit.database.operations import conflict as conflict_crud
 from tabbit.database.operations import room as room_crud
 from tabbit.database.operations import standings as standings_crud
 from tabbit.database.operations import tournament as crud
+from tabbit.database.operations.room import TabbitRoomOrderError
+from tabbit.database.operations.tournament import TabbitSlugTakenError
 from tabbit.database.schemas import tournament as db_schemas
 from tabbit.database.session import SessionDep
-from tabbit.exceptions import TabbitRoomOrderError
-from tabbit.exceptions import TabbitSlugTakenError
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.problems import RefusalError
 from tabbit.http.api.problems import RoomOrderMismatch
@@ -58,6 +58,7 @@ async def create_tournament(
         abbreviation=tournament.abbreviation,
         slug=tournament.slug,
         same_institution_rule=tournament.same_institution_rule,
+        panel_institution_rule=tournament.panel_institution_rule,
     )
     try:
         db_tournament = await crud.create_tournament(session, tournament_create)
@@ -167,7 +168,11 @@ async def list_conflicts(
     tournament_id: PositiveInt64,
     session: SessionDep,
 ) -> list[Conflict]:
-    """List every conflict between a judge and a speaker, one for each reason."""
+    """List every conflict that a judge has with a speaker or with another judge.
+
+    There is one for each reason, and a conflict between two judges is listed for
+    each of them.
+    """
     if await crud.get_tournament(session, tournament_id) is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
 

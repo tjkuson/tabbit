@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
+from tabbit.database.operations.round import TabbitRoundNotFoundError
 from tabbit.database.schemas.motion import ListMotionsQuery
 from tabbit.database.schemas.motion import Motion
 from tabbit.database.schemas.motion import MotionCreate
@@ -22,7 +23,14 @@ async def create_motion(
 
     Returns:
         The created motion.
+
+    Raises:
+        TabbitRoundNotFoundError: If the round does not exist.
     """
+    round_model = await session.get(models.Round, motion_create.round_id)
+    if round_model is None:
+        raise TabbitRoundNotFoundError
+
     motion = models.Motion(
         round_id=motion_create.round_id,
         text=motion_create.text,

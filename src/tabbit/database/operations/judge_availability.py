@@ -10,8 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tabbit.database import models
 from tabbit.database.operations.judge import list_judges_in_tournament
 from tabbit.database.schemas.judge import JudgeAvailability
-from tabbit.debating.british_parliamentary import Progress
-from tabbit.exceptions import TabbitRoundFinishedError
+from tabbit.debating.rounds import Progress
+from tabbit.debating.rounds import TabbitRoundFinishedError
 
 
 async def list_judge_availability(

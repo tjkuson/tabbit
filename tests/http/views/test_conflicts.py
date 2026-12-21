@@ -1,19 +1,26 @@
 import http
 
+import pytest
+
 from tabbit.testing import http_client
 
 
-def test_same_institution_rule_is_changed() -> None:
+@pytest.mark.parametrize(
+    ("path", "rule"),
+    [
+        ("/tournaments/iv/conflicts/same-institution", "never"),
+        ("/tournaments/iv/conflicts/panel-institution", "avoid"),
+    ],
+)
+def test_rule_about_institutions_is_changed(path: str, rule: str) -> None:
     """The page shows the new rule, which applies to every judge."""
     with http_client() as client:
         client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         before = client.get("/tournaments/iv/conflicts")
-        after = client.post(
-            "/tournaments/iv/conflicts/same-institution",
-            data={"rule": "ignore"},
-        )
+        after = client.post(path, data={"rule": "ignore"})
 
-    assert '<option value="never" selected>' in before.text
+    assert f'<option value="{rule}" selected>' in before.text
+    assert f'<option value="{rule}" selected>' not in after.text
     assert '<option value="ignore" selected>' in after.text
 
 
@@ -61,10 +68,13 @@ def test_kind_needs_its_own_name() -> None:
 
 
 def test_only_an_unused_kind_can_be_deleted() -> None:
-    """The page does not offer to delete a kind that a judge has a conflict of."""
+    """A kind that a recorded conflict is of cannot be deleted."""
     with http_client() as client:
         client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
-        client.post("/tournaments/iv/institutions", data={"names": "Manchester"})
+        client.post(
+            "/tournaments/iv/institutions",
+            data={"names": "Manchester\nOxford"},
+        )
         client.post(
             "/tournaments/iv/teams",
             data={
@@ -75,16 +85,17 @@ def test_only_an_unused_kind_can_be_deleted() -> None:
                 "second_institution_id": 1,
             },
         )
-        client.post(
-            "/tournaments/iv/judges",
-            data={
-                "name": "Marie Stopes",
-                "institution_id": "none",
-                "highest_role": "chair",
-                "base_score": 8,
-            },
-        )
-        for name in ("Close friend", "Coach", "Former teammate"):
+        for judge in ("Marie Stopes", "Emmeline Pankhurst"):
+            client.post(
+                "/tournaments/iv/judges",
+                data={
+                    "name": judge,
+                    "institution_id": "none",
+                    "highest_role": "chair",
+                    "base_score": 8,
+                },
+            )
+        for name in ("Close friend", "Coach", "Former teammate", "Alumnus", "Partner"):
             client.post(
                 "/tournaments/iv/conflicts/kinds",
                 data={"name": name, "level": "avoid"},
@@ -97,11 +108,23 @@ def test_only_an_unused_kind_can_be_deleted() -> None:
             "/tournaments/iv/judges/1/institution-conflicts",
             data={"institution_id": 1, "kind_id": 2},
         )
+        client.post(
+            "/tournaments/iv/teams/1/speakers/1/institution-conflicts",
+            data={"institution_id": 2, "kind_id": 4},
+        )
+        client.post(
+            "/tournaments/iv/judges/1/judge-conflicts",
+            data={"other_judge_id": 2, "kind_id": 5},
+        )
         page = client.get("/tournaments/iv/conflicts")
+        refused = client.post("/tournaments/iv/conflicts/kinds/1/delete")
         deleted = client.post("/tournaments/iv/conflicts/kinds/3/delete")
 
+    assert refused.status_code == http.HTTPStatus.CONFLICT
     assert "Delete Close friend" not in page.text
     assert "Delete Coach" not in page.text
+    assert "Delete Alumnus" not in page.text
+    assert "Delete Partner" not in page.text
     assert "Delete Former teammate" in page.text
     assert "Former teammate" not in deleted.text
 

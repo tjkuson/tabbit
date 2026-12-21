@@ -11,8 +11,9 @@ def _draw_round(client: TestClient) -> None:
     """Draw one debate, which is in Room 3.204, and add three judges.
 
     Alan Turing, who is speaker 1, is from Manchester. Ada Lovelace, who is speaker
-    3, is from Imperial. Judge 1 is from Manchester, judge 2 can be a panellist at
-    most, and judge 3 can chair. "Coach" is a kind of conflict.
+    3, is from Imperial. Dorothy Hodgkin, who is speaker 5, is from neither. Judge 1
+    is from Manchester, judge 2 can be a panellist at most, and judge 3 can chair.
+    "Coach" and "Partner" are kinds of conflict, with IDs 1 and 2.
     """
     client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
     client.post("/tournaments/iv/institutions", data={"names": "Manchester\nImperial"})
@@ -21,7 +22,7 @@ def _draw_round(client: TestClient) -> None:
         ("Manchester A", "Alan Turing", "1"),
         ("Imperial A", "Ada Lovelace", "2"),
         ("Oxford A", "Dorothy Hodgkin", "none"),
-        ("Zagreb A", "Nikola Tesla", "none"),
+        ("Zagreb A", "Milka Trnina", "none"),
     ):
         client.post(
             "/tournaments/iv/teams",
@@ -47,10 +48,11 @@ def _draw_round(client: TestClient) -> None:
                 "base_score": 8,
             },
         )
-    client.post(
-        "/tournaments/iv/conflicts/kinds",
-        data={"name": "Coach", "level": "never"},
-    )
+    for kind in ("Coach", "Partner"):
+        client.post(
+            "/tournaments/iv/conflicts/kinds",
+            data={"name": kind, "level": "never"},
+        )
     client.post("/tournaments/iv/rounds/1/draw").raise_for_status()
 
 
@@ -117,7 +119,11 @@ def test_judge_with_conflicts_is_added_once_they_are_accepted() -> None:
         '"level":"never"}'
     )
     coach = (
-        '{"reason":"institution_conflict","speaker_id":3,"institution_id":2,'
+        '{"reason":"judge_institution_conflict","speaker_id":3,"institution_id":2,'
+        '"kind_id":1,"level":"never"}'
+    )
+    of_speaker = (
+        '{"reason":"speaker_institution_conflict","speaker_id":5,"institution_id":1,'
         '"kind_id":1,"level":"never"}'
     )
     with http_client() as client:
@@ -125,6 +131,10 @@ def test_judge_with_conflicts_is_added_once_they_are_accepted() -> None:
         client.post(
             "/tournaments/iv/judges/1/institution-conflicts",
             data={"institution_id": 2, "kind_id": 1},
+        )
+        client.post(
+            "/tournaments/iv/teams/3/speakers/5/institution-conflicts",
+            data={"institution_id": 1, "kind_id": 1},
         )
         asked = client.post(
             "/tournaments/iv/debates/1/judges",
@@ -136,7 +146,7 @@ def test_judge_with_conflicts_is_added_once_they_are_accepted() -> None:
             data={
                 "judge_id": 1,
                 "role": "chair",
-                "accepting": [same_institution, coach],
+                "accepting": [same_institution, coach, of_speaker],
             },
         )
 
@@ -144,15 +154,93 @@ def test_judge_with_conflicts_is_added_once_they_are_accepted() -> None:
         "Emmeline Pankhurst and Alan Turing (Manchester A): both from Manchester"
     )
     imperial = "Emmeline Pankhurst and Ada Lovelace (Imperial A): Coach, Imperial"
+    oxford = (
+        "Emmeline Pankhurst and Dorothy Hodgkin (Oxford A): "
+        "Coach, Manchester, recorded for the speaker"
+    )
     assert asked.status_code == http.HTTPStatus.CONFLICT
     assert f"{manchester} (never)" in asked.text
     assert f"{imperial} (never)" in asked.text
+    assert f"{oxford} (never)" in asked.text
     assert same_institution in html.unescape(asked.text)
     assert coach in html.unescape(asked.text)
+    assert of_speaker in html.unescape(asked.text)
     assert "Emmeline Pankhurst: chair" not in waiting.text
     assert "Emmeline Pankhurst: chair" in added.text
     assert f"Accepted: {manchester} (never)" in added.text
     assert f"Accepted: {imperial} (never)" in added.text
+    assert f"Accepted: {oxford} (never)" in added.text
+
+
+def test_judge_joins_a_judge_they_have_a_conflict_with_once_it_is_accepted() -> None:
+    """The page asks about the other judge first, then accepts it for both of them."""
+    partner = (
+        '{"reason":"judge_judge_conflict","other_judge_id":2,"kind_id":2,'
+        '"level":"never"}'
+    )
+    with http_client() as client:
+        _draw_round(client)
+        client.post(
+            "/tournaments/iv/judges/3/judge-conflicts",
+            data={"other_judge_id": 2, "kind_id": 2},
+        )
+        client.post(
+            "/tournaments/iv/debates/1/judges",
+            data={"judge_id": 2, "role": "panellist"},
+        )
+        asked = client.post(
+            "/tournaments/iv/debates/1/judges",
+            data={"judge_id": 3, "role": "chair"},
+        )
+        added = client.post(
+            "/tournaments/iv/debates/1/judges",
+            data={"judge_id": 3, "role": "chair", "accepting": [partner]},
+        )
+
+    assert asked.status_code == http.HTTPStatus.CONFLICT
+    assert "Ivana Horvat and Marie Stopes: Partner (never)" in asked.text
+    assert partner in html.unescape(asked.text)
+    assert "Ivana Horvat: chair" in added.text
+    assert "Accepted: Ivana Horvat and Marie Stopes: Partner (never)" in added.text
+    assert "Accepted: Marie Stopes and Ivana Horvat: Partner (never)" in added.text
+
+
+def test_judge_joins_a_judge_who_shares_an_institution_once_it_is_accepted() -> None:
+    """Both judges coached Oxford, which nobody in the debate is from."""
+    shared = (
+        '{"reason":"shared_institution","other_judge_id":2,"institution_id":3,'
+        '"level":"avoid"}'
+    )
+    with http_client() as client:
+        _draw_round(client)
+        client.post("/tournaments/iv/institutions", data={"names": "Oxford"})
+        client.post(
+            "/tournaments/iv/judges/2/institution-conflicts",
+            data={"institution_id": 3, "kind_id": 1},
+        )
+        client.post(
+            "/tournaments/iv/judges/3/institution-conflicts",
+            data={"institution_id": 3, "kind_id": 1},
+        )
+        client.post(
+            "/tournaments/iv/debates/1/judges",
+            data={"judge_id": 2, "role": "panellist"},
+        )
+        asked = client.post(
+            "/tournaments/iv/debates/1/judges",
+            data={"judge_id": 3, "role": "chair"},
+        )
+        added = client.post(
+            "/tournaments/iv/debates/1/judges",
+            data={"judge_id": 3, "role": "chair", "accepting": [shared]},
+        )
+
+    conflict = "Ivana Horvat and Marie Stopes: both linked to Oxford (avoid)"
+    assert asked.status_code == http.HTTPStatus.CONFLICT
+    assert conflict in asked.text
+    assert shared in html.unescape(asked.text)
+    assert "Ivana Horvat: chair" in added.text
+    assert f"Accepted: {conflict}" in added.text
 
 
 def test_judge_is_given_another_role_in_their_debate() -> None:
@@ -247,7 +335,7 @@ def test_page_lists_what_the_panels_still_need() -> None:
 
 
 def test_held_debate_asks_for_nothing_more() -> None:
-    """Its panel records who judged, so a missing chair or judge is not chased."""
+    """Its panel records who judged, so no chair, judge, or acceptance is chased."""
     with http_client() as client:
         _draw_round(client)
         client.post(
@@ -258,6 +346,10 @@ def test_held_debate_asks_for_nothing_more() -> None:
             "/api/v1/rounds/1/judges/2",
             json={"is_available": False},
         ).raise_for_status()
+        client.post(
+            "/tournaments/iv/judges/2/speaker-conflicts",
+            data={"speaker_id": 1, "kind_id": 1},
+        ).raise_for_status()
         _save_ballot(client)
         page = client.get("/tournaments/iv/rounds/1/draw/judges")
         round_page = client.get("/tournaments/iv/rounds/1")
@@ -265,7 +357,9 @@ def test_held_debate_asks_for_nothing_more() -> None:
     assert "Marie Stopes: panellist" in page.text
     assert "Debates without a chair" not in page.text
     assert "Marie Stopes, panellist in Room 3.204" not in page.text
+    assert "Conflicts that have not been accepted" not in page.text
     assert "on a debate is not available" not in round_page.text
+    assert "a conflict that has not been accepted" not in round_page.text
 
 
 def test_judge_who_is_not_available_is_offered_only_to_a_held_debate() -> None:
@@ -286,8 +380,10 @@ def test_judge_who_is_not_available_is_offered_only_to_a_held_debate() -> None:
 
 
 def test_conflict_recorded_later_is_accepted_from_the_page() -> None:
-    """It is listed apart, with a button, until it is accepted for the seat."""
-    coach = '{"reason":"speaker_conflict","speaker_id":1,"kind_id":1,"level":"never"}'
+    """Until then it is listed apart with a button, and the round's page flags it."""
+    coach = (
+        '{"reason":"judge_speaker_conflict","speaker_id":1,"kind_id":1,"level":"never"}'
+    )
     with http_client() as client:
         _draw_round(client)
         client.post(
@@ -299,16 +395,55 @@ def test_conflict_recorded_later_is_accepted_from_the_page() -> None:
             data={"speaker_id": 1, "kind_id": 1},
         )
         before = client.get("/tournaments/iv/rounds/1/draw/judges")
+        round_before = client.get("/tournaments/iv/rounds/1")
         after = client.post(
             "/tournaments/iv/debates/1/judges/3/accepted-conflicts",
             data={"accepting": [coach]},
         )
+        round_after = client.get("/tournaments/iv/rounds/1")
 
     conflict = "Ivana Horvat and Alan Turing (Manchester A): Coach (never)"
     assert f"Room 3.204: {conflict}" in before.text
     assert coach in html.unescape(before.text)
+    assert "1 debate has a conflict that has not been accepted" in round_before.text
     assert "Conflicts that have not been accepted" not in after.text
     assert f"Accepted: {conflict}" in after.text
+    assert "a conflict that has not been accepted" not in round_after.text
+
+
+def test_conflict_between_seated_judges_is_listed_once_until_it_is_accepted() -> None:
+    """Each of the two has it with the other, and accepting it once is for both."""
+    partner = (
+        '{"reason":"judge_judge_conflict","other_judge_id":3,"kind_id":2,'
+        '"level":"never"}'
+    )
+    with http_client() as client:
+        _draw_round(client)
+        client.post(
+            "/tournaments/iv/debates/1/judges",
+            data={"judge_id": 2, "role": "panellist"},
+        )
+        client.post(
+            "/tournaments/iv/debates/1/judges",
+            data={"judge_id": 3, "role": "chair"},
+        )
+        client.post(
+            "/tournaments/iv/judges/3/judge-conflicts",
+            data={"other_judge_id": 2, "kind_id": 2},
+        )
+        before = client.get("/tournaments/iv/rounds/1/draw/judges")
+        after = client.post(
+            "/tournaments/iv/debates/1/judges/2/accepted-conflicts",
+            data={"accepting": [partner]},
+        )
+
+    conflict = "Marie Stopes and Ivana Horvat: Partner (never)"
+    assert f"Room 3.204: {conflict}" in before.text
+    assert before.text.count("Partner (never)") == 1
+    assert partner in html.unescape(before.text)
+    assert "Conflicts that have not been accepted" not in after.text
+    assert f"Accepted: {conflict}" in after.text
+    assert "Accepted: Ivana Horvat and Marie Stopes: Partner (never)" in after.text
 
 
 @pytest.mark.parametrize(
@@ -321,7 +456,9 @@ def test_old_page_cannot_accept_a_conflict(
     status: http.HTTPStatus,
 ) -> None:
     """A conflict is only accepted for a judge who has it, in a seat that they have."""
-    coach = '{"reason":"speaker_conflict","speaker_id":1,"kind_id":1,"level":"never"}'
+    coach = (
+        '{"reason":"judge_speaker_conflict","speaker_id":1,"kind_id":1,"level":"never"}'
+    )
     with http_client() as client:
         _draw_round(client)
         client.post(

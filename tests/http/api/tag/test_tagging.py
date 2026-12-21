@@ -67,14 +67,27 @@ def test_tag_is_removed_from_one_person(role: str) -> None:
 
 @pytest.mark.parametrize("role", ["speaker", "judge"])
 def test_person_has_a_tag_once(role: str) -> None:
-    """Tagging someone who already has the tag is refused."""
+    """Tagging someone who already has the tag changes nothing."""
     with http_client() as client:
         _add_tag(client)
         client.post(f"/api/v1/tags/1/{role}s", json={f"{role}_ids": [1]})
-        response = client.post(f"/api/v1/tags/1/{role}s", json={f"{role}_ids": [1]})
+        response = client.post(f"/api/v1/tags/1/{role}s", json={f"{role}_ids": [1, 2]})
+        tagged = client.get(f"/api/v1/tags/1/{role}s").json()
 
-    assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json()["type"] == "/problems/already-exists"
+    assert response.status_code == http.HTTPStatus.NO_CONTENT
+    assert [person["name"] for person in tagged] == ["Alan", "Emmeline"]
+
+
+@pytest.mark.parametrize("role", ["speaker", "judge"])
+def test_tag_can_be_given_to_nobody(role: str) -> None:
+    """An empty selection is not a mistake, and nobody gets the tag."""
+    with http_client() as client:
+        _add_tag(client)
+        response = client.post(f"/api/v1/tags/1/{role}s", json={f"{role}_ids": []})
+        tagged = client.get(f"/api/v1/tags/1/{role}s").json()
+
+    assert response.status_code == http.HTTPStatus.NO_CONTENT
+    assert tagged == []
 
 
 @pytest.mark.parametrize("role", ["speaker", "judge"])

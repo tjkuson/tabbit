@@ -355,4 +355,4 @@ def test_drawn_team_cannot_be_deleted() -> None:
         response = client.delete(f"/api/v1/teams/{team_id}")
 
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json()["type"] == "/problems/missing-or-in-use"
+    assert response.json()["type"] == "/problems/team-in-draw"

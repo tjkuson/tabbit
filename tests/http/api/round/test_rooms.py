@@ -176,7 +176,7 @@ def test_debate_can_move_to_a_room_from_an_earlier_round() -> None:
         client.post("/api/v1/rounds/2/draw")
         response = client.patch(
             "/api/v1/rounds/2/draw/rooms",
-            json={"room_ids": {"2": 2}},
+            json={"moves": [{"debate_id": 2, "room_id": 2}]},
         )
 
     assert earlier["room_id"] == 2
@@ -192,7 +192,7 @@ def test_rooms_are_announced_for_one_round() -> None:
         client.post("/api/v1/rounds/2/draw")
         response = client.put(
             "/api/v1/rounds/2/draw/announced-rooms",
-            json={"room_names": {"2": "Room 1"}},
+            json={"rooms": [{"debate_id": 2, "room_name": "Room 1"}]},
         )
 
     assert response.status_code == http.HTTPStatus.NO_CONTENT

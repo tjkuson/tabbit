@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import final
 
-from tabbit.debating.british_parliamentary import Progress
+from tabbit.debating.rounds import Progress
 from tabbit.sentinel import Unset
 
 

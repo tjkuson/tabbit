@@ -13,16 +13,16 @@ from tabbit.debating.british_parliamentary import DecidedDebate
 from tabbit.debating.british_parliamentary import Result
 from tabbit.debating.british_parliamentary import Score
 from tabbit.debating.british_parliamentary import Speech
+from tabbit.debating.british_parliamentary import TabbitBallotError
+from tabbit.debating.british_parliamentary import TabbitDebateError
+from tabbit.debating.british_parliamentary import TabbitRoundUnfinishedError
 from tabbit.debating.british_parliamentary import TabbitTiedTeamsError
 from tabbit.debating.british_parliamentary import UndecidedDebate
 from tabbit.debating.british_parliamentary import draw
 from tabbit.debating.british_parliamentary import rank_teams
 from tabbit.debating.british_parliamentary import team_histories
 from tabbit.debating.power_pairing.history import History
-from tabbit.exceptions import TabbitBallotError
-from tabbit.exceptions import TabbitDebateError
-from tabbit.exceptions import TabbitRoundUnfinishedError
-from tabbit.exceptions import TabbitTeamCountError
+from tabbit.debating.power_pairing.seatings import TabbitTeamCountError
 
 
 @given(

@@ -11,10 +11,12 @@ from fastapi import Request
 from fastapi import Response
 
 from tabbit.database.operations import motion as crud
+from tabbit.database.operations.round import TabbitRoundNotFoundError
 from tabbit.database.schemas import motion as db_schemas
 from tabbit.database.session import SessionDep
 from tabbit.http.api.enums import Tags
-from tabbit.http.api.problems import MissingOrInUse
+from tabbit.http.api.problems import RefusalError
+from tabbit.http.api.problems import RoundNotFound
 from tabbit.http.api.problems import conflict_response
 from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.fields import PositiveInt64
@@ -32,7 +34,7 @@ motions_router: Final = APIRouter(
 @motions_router.post(
     "",
     status_code=http.HTTPStatus.CREATED,
-    responses=conflict_response("The round does not exist", MissingOrInUse),
+    responses=conflict_response("The round does not exist", RoundNotFound),
 )
 async def create_motion(
     request: Request,
@@ -46,7 +48,10 @@ async def create_motion(
         text=motion.text,
         infoslide=motion.infoslide,
     )
-    db_motion = await crud.create_motion(session, motion_create)
+    try:
+        db_motion = await crud.create_motion(session, motion_create)
+    except TabbitRoundNotFoundError as exc:
+        raise RefusalError(RoundNotFound()) from exc
     response.headers["Location"] = str(
         request.url_for("get_motion", motion_id=db_motion.id)
     )

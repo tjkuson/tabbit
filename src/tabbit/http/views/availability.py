@@ -37,9 +37,9 @@ from tabbit.database.schemas.round import AvailableCounts
 from tabbit.database.schemas.round import RoundDetails
 from tabbit.database.schemas.tournament import Tournament
 from tabbit.database.session import SessionDep
-from tabbit.debating.british_parliamentary import Progress
 from tabbit.debating.british_parliamentary import Turnout
-from tabbit.exceptions import TabbitRoomShortageError
+from tabbit.debating.rooms import TabbitRoomShortageError
+from tabbit.debating.rounds import Progress
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.views.dependencies import RoundsDep
 from tabbit.http.views.dependencies import TournamentDep

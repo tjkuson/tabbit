@@ -36,14 +36,14 @@ from tabbit.debating import panels
 from tabbit.debating.judges import ConflictLevel
 from tabbit.debating.judges import JudgeId
 from tabbit.debating.judges import JudgeRole
+from tabbit.debating.judges import TabbitJudgesNotFoundError
 from tabbit.debating.panels import DebateId
 from tabbit.debating.panels import TabbitChairTakenError
 from tabbit.debating.panels import TabbitConflictsNotAcceptedError
 from tabbit.debating.panels import TabbitConflictsNotFoundError
 from tabbit.debating.panels import TabbitJudgesElsewhereError
 from tabbit.debating.panels import TabbitJudgesUnavailableError
-from tabbit.exceptions import TabbitJudgesNotFoundError
-from tabbit.exceptions import TabbitOtherDrawError
+from tabbit.debating.rounds import TabbitOtherDrawError
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.views.dependencies import ConflictKindsDep
 from tabbit.http.views.dependencies import DebateDep
@@ -65,8 +65,8 @@ class SameInstitutionAcceptance(BaseModel):
     institution_id: PositiveInt64
     level: ConflictLevel
 
-    def to_domain(self) -> panels.AcceptedConflict:
-        return panels.AcceptedConflict(
+    def to_domain(self) -> panels.AcceptedConflictWithSpeaker:
+        return panels.AcceptedConflictWithSpeaker(
             speaker_id=self.speaker_id,
             reason=judges.SameInstitution(institution_id=self.institution_id),
             level=self.level,
@@ -74,21 +74,21 @@ class SameInstitutionAcceptance(BaseModel):
 
 
 @final
-class InstitutionConflictAcceptance(BaseModel):
+class JudgeInstitutionConflictAcceptance(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    reason: Literal["institution_conflict"]
+    reason: Literal["judge_institution_conflict"]
     speaker_id: PositiveInt64
     institution_id: PositiveInt64
     kind_id: PositiveInt64
     level: ConflictLevel
 
-    def to_domain(self) -> panels.AcceptedConflict:
-        reason = judges.InstitutionConflict(
+    def to_domain(self) -> panels.AcceptedConflictWithSpeaker:
+        reason = judges.JudgeInstitutionConflict(
             institution_id=self.institution_id,
             kind_id=self.kind_id,
         )
-        return panels.AcceptedConflict(
+        return panels.AcceptedConflictWithSpeaker(
             speaker_id=self.speaker_id,
             reason=reason,
             level=self.level,
@@ -96,30 +96,85 @@ class InstitutionConflictAcceptance(BaseModel):
 
 
 @final
-class SpeakerConflictAcceptance(BaseModel):
+class JudgeSpeakerConflictAcceptance(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    reason: Literal["speaker_conflict"]
+    reason: Literal["judge_speaker_conflict"]
     speaker_id: PositiveInt64
     kind_id: PositiveInt64
     level: ConflictLevel
 
-    def to_domain(self) -> panels.AcceptedConflict:
-        reason = judges.SpeakerConflict(
+    def to_domain(self) -> panels.AcceptedConflictWithSpeaker:
+        return panels.AcceptedConflictWithSpeaker(
             speaker_id=self.speaker_id,
+            reason=judges.JudgeSpeakerConflict(kind_id=self.kind_id),
+            level=self.level,
+        )
+
+
+@final
+class SpeakerInstitutionConflictAcceptance(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Literal["speaker_institution_conflict"]
+    speaker_id: PositiveInt64
+    institution_id: PositiveInt64
+    kind_id: PositiveInt64
+    level: ConflictLevel
+
+    def to_domain(self) -> panels.AcceptedConflictWithSpeaker:
+        reason = judges.SpeakerInstitutionConflict(
+            institution_id=self.institution_id,
             kind_id=self.kind_id,
         )
-        return panels.AcceptedConflict(
+        return panels.AcceptedConflictWithSpeaker(
             speaker_id=self.speaker_id,
             reason=reason,
             level=self.level,
         )
 
 
+@final
+class JudgeJudgeConflictAcceptance(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Literal["judge_judge_conflict"]
+    other_judge_id: PositiveInt64
+    kind_id: PositiveInt64
+    level: ConflictLevel
+
+    def to_domain(self) -> panels.AcceptedConflictWithJudge:
+        return panels.AcceptedConflictWithJudge(
+            other_judge_id=JudgeId(self.other_judge_id),
+            reason=judges.JudgeJudgeConflict(kind_id=self.kind_id),
+            level=self.level,
+        )
+
+
+@final
+class SharedInstitutionAcceptance(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Literal["shared_institution"]
+    other_judge_id: PositiveInt64
+    institution_id: PositiveInt64
+    level: ConflictLevel
+
+    def to_domain(self) -> panels.AcceptedConflictWithJudge:
+        return panels.AcceptedConflictWithJudge(
+            other_judge_id=JudgeId(self.other_judge_id),
+            reason=judges.SharedInstitution(institution_id=self.institution_id),
+            level=self.level,
+        )
+
+
 type Acceptance = Annotated[
     SameInstitutionAcceptance
-    | InstitutionConflictAcceptance
-    | SpeakerConflictAcceptance,
+    | JudgeInstitutionConflictAcceptance
+    | JudgeSpeakerConflictAcceptance
+    | SpeakerInstitutionConflictAcceptance
+    | JudgeJudgeConflictAcceptance
+    | SharedInstitutionAcceptance,
     Field(discriminator="reason"),
 ]
 
@@ -127,11 +182,14 @@ type Acceptance = Annotated[
 @final
 @dataclass(frozen=True, slots=True)
 class ConflictInWords:
-    """A conflict as a director reads it, and what a form sends to accept it."""
+    """A conflict as a director reads it, and what a form sends to accept it.
+
+    It is accepted for the seat of the judge who has it. One between two judges is
+    then accepted for the other judge's seat too.
+    """
 
     judge: Judge
-    speaker: Speaker
-    team: TeamDetails
+    between: str
     reason: str
     level: ConflictLevel
     acceptance: Acceptance
@@ -167,6 +225,18 @@ class Names:
         )
 
     def put_in_words(self, conflict: judges.Conflict) -> ConflictInWords:
+        match conflict:
+            case judges.ConflictWithSpeaker():
+                return self._with_speaker_in_words(conflict)
+            case judges.ConflictWithJudge():
+                return self._with_judge_in_words(conflict)
+            case _:  # pragma: no cover
+                assert_never(conflict)
+
+    def _with_speaker_in_words(
+        self,
+        conflict: judges.ConflictWithSpeaker,
+    ) -> ConflictInWords:
         speaker_id = conflict.speaker.id
         match conflict.reason:
             case judges.SameInstitution(institution_id=institution_id):
@@ -177,33 +247,82 @@ class Names:
                     institution_id=institution_id,
                     level=conflict.level,
                 )
-            case judges.InstitutionConflict(
+            case judges.JudgeInstitutionConflict(
                 institution_id=institution_id,
                 kind_id=kind_id,
             ):
                 kind = self.kinds[kind_id].name
                 reason = f"{kind}, {self.institutions[institution_id].name}"
-                acceptance = InstitutionConflictAcceptance(
-                    reason="institution_conflict",
+                acceptance = JudgeInstitutionConflictAcceptance(
+                    reason="judge_institution_conflict",
                     speaker_id=speaker_id,
                     institution_id=institution_id,
                     kind_id=kind_id,
                     level=conflict.level,
                 )
-            case judges.SpeakerConflict(kind_id=kind_id):
+            case judges.JudgeSpeakerConflict(kind_id=kind_id):
                 reason = self.kinds[kind_id].name
-                acceptance = SpeakerConflictAcceptance(
-                    reason="speaker_conflict",
+                acceptance = JudgeSpeakerConflictAcceptance(
+                    reason="judge_speaker_conflict",
                     speaker_id=speaker_id,
+                    kind_id=kind_id,
+                    level=conflict.level,
+                )
+            case judges.SpeakerInstitutionConflict(
+                institution_id=institution_id,
+                kind_id=kind_id,
+            ):
+                kind = self.kinds[kind_id].name
+                institution = self.institutions[institution_id].name
+                reason = f"{kind}, {institution}, recorded for the speaker"
+                acceptance = SpeakerInstitutionConflictAcceptance(
+                    reason="speaker_institution_conflict",
+                    speaker_id=speaker_id,
+                    institution_id=institution_id,
+                    kind_id=kind_id,
+                    level=conflict.level,
+                )
+            case _:  # pragma: no cover
+                assert_never(conflict.reason)
+        judge = self.judges[conflict.judge_id]
+        speaker = self.speakers[speaker_id]
+        team = self.teams[conflict.speaker.team_id]
+        return ConflictInWords(
+            judge=judge,
+            between=f"{judge.name} and {speaker.name} ({team.name})",
+            reason=reason,
+            level=conflict.level,
+            acceptance=acceptance,
+        )
+
+    def _with_judge_in_words(
+        self,
+        conflict: judges.ConflictWithJudge,
+    ) -> ConflictInWords:
+        judge = self.judges[conflict.judge_id]
+        other_judge = self.judges[conflict.other_judge_id]
+        match conflict.reason:
+            case judges.SharedInstitution(institution_id=institution_id):
+                reason = f"both linked to {self.institutions[institution_id].name}"
+                acceptance = SharedInstitutionAcceptance(
+                    reason="shared_institution",
+                    other_judge_id=other_judge.id,
+                    institution_id=institution_id,
+                    level=conflict.level,
+                )
+            case judges.JudgeJudgeConflict(kind_id=kind_id):
+                reason = self.kinds[kind_id].name
+                acceptance = JudgeJudgeConflictAcceptance(
+                    reason="judge_judge_conflict",
+                    other_judge_id=other_judge.id,
                     kind_id=kind_id,
                     level=conflict.level,
                 )
             case _:  # pragma: no cover
                 assert_never(conflict.reason)
         return ConflictInWords(
-            judge=self.judges[conflict.judge_id],
-            speaker=self.speakers[speaker_id],
-            team=self.teams[conflict.speaker.team_id],
+            judge=judge,
+            between=f"{judge.name} and {other_judge.name}",
             reason=reason,
             level=conflict.level,
             acceptance=acceptance,
@@ -217,11 +336,22 @@ class SeatedJudge:
     role: JudgeRole
     is_available: bool
     accepted_conflicts: Sequence[ConflictInWords]
-    unaccepted_conflicts: Sequence[ConflictInWords]
 
     @property
     def is_above_highest_role(self) -> bool:
         return self.role.outranks(self.judge.highest_role)
+
+
+def _is_repeat(conflict: judges.Conflict) -> bool:
+    """Say whether this is a conflict between two judges, as the later one has it.
+
+    Each of the two has the conflict with the other, so it is among the conflicts
+    of both. The later judge is the one who was added to the tournament second.
+    """
+    return (
+        isinstance(conflict, judges.ConflictWithJudge)
+        and conflict.other_judge_id < conflict.judge_id
+    )
 
 
 @final
@@ -229,11 +359,14 @@ class SeatedJudge:
 class Panel:
     """A debate, its judges from the chair down, and the judges who can join them.
 
-    A judge who is not available can only join a debate that has been held.
+    A judge who is not available can only join a debate that has been held. A
+    conflict is to accept if the debate is still to be held and nobody has accepted
+    it. One between two of its judges is listed once.
     """
 
     debate: DebateDetails
     judges: Sequence[SeatedJudge]
+    conflicts_to_accept: Sequence[ConflictInWords]
     can_join: Sequence[Judge]
 
     @classmethod
@@ -243,29 +376,29 @@ class Panel:
         places: Sequence[JudgePlace],
         names: Names,
     ) -> Self:
-        seated_judges = [
+        seats = [
+            panels.Seat(debate_id=DebateId(debate.id), role=role) for role in JudgeRole
+        ]
+        from_the_chair_down = [
             SeatedJudge(
                 judge=judge_place.judge,
-                role=judge_place.place.role,
+                role=seat.role,
                 is_available=judge_place.is_available,
                 accepted_conflicts=[
                     names.put_in_words(conflict)
                     for conflict in judge_place.accepted_conflicts
                 ],
-                unaccepted_conflicts=[
-                    names.put_in_words(conflict)
-                    for conflict in judge_place.unaccepted_conflicts
-                ],
             )
+            for seat in seats
             for judge_place in places
-            if isinstance(judge_place.place, panels.Seat)
-            and judge_place.place.debate_id == debate.id
+            if judge_place.place == seat
         ]
-        from_the_chair_down = [
-            seated
-            for role in JudgeRole
-            for seated in seated_judges
-            if seated.role == role
+        conflicts_to_accept = [
+            names.put_in_words(conflict)
+            for judge_place in places
+            if judge_place.place in seats and not debate.has_ballot
+            for conflict in judge_place.unaccepted_conflicts
+            if not _is_repeat(conflict)
         ]
         can_join = [
             judge_place.judge
@@ -273,7 +406,12 @@ class Panel:
             if judge_place.place == panels.Unplaced()
             and (judge_place.is_available or debate.has_ballot)
         ]
-        return cls(debate=debate, judges=from_the_chair_down, can_join=can_join)
+        return cls(
+            debate=debate,
+            judges=from_the_chair_down,
+            conflicts_to_accept=conflicts_to_accept,
+            can_join=can_join,
+        )
 
     @property
     def has_chair(self) -> bool:
@@ -297,14 +435,6 @@ class Panel:
         if self.debate.has_ballot:
             return []
         return [seated for seated in self.judges if not seated.is_available]
-
-    @property
-    def unaccepted_conflicts(self) -> list[ConflictInWords]:
-        return [
-            conflict
-            for seated in self.judges
-            for conflict in seated.unaccepted_conflicts
-        ]
 
 
 @final

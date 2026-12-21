@@ -3,7 +3,7 @@
 {% block title %}Conflicts to accept - {{ tournament.name }}{% endblock %}
 {% block content %}
 <h1>Conflicts to accept</h1>
-<p role="alert">The judge has not been added to {{ debate.room.name }} yet. There, they would be with these speakers:</p>
+<p role="alert">The judge has not been added to {{ debate.room.name }} yet. There, they would have these conflicts with its speakers and judges:</p>
 <ul>
     {% for conflict in conflicts %}
     <li>{{ conflict_in_words(conflict) }}</li>

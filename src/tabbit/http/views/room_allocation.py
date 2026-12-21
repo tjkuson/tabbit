@@ -17,10 +17,10 @@ from pydantic import Json
 from tabbit.database.operations import debate as debate_crud
 from tabbit.database.operations import room_allocation
 from tabbit.database.session import SessionDep
-from tabbit.exceptions import TabbitDebateHeldError
-from tabbit.exceptions import TabbitOtherDrawError
-from tabbit.exceptions import TabbitRoomTakenError
-from tabbit.exceptions import TabbitRoomUnavailableError
+from tabbit.debating.rooms import TabbitDebateHeldError
+from tabbit.debating.rooms import TabbitRoomTakenError
+from tabbit.debating.rooms import TabbitRoomUnavailableError
+from tabbit.debating.rounds import TabbitOtherDrawError
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.views.dependencies import DebateDep
 from tabbit.http.views.dependencies import RoundDep

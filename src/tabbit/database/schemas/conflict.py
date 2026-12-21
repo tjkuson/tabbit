@@ -11,8 +11,8 @@ from tabbit.database.schemas.team import Team
 
 @final
 @dataclass(frozen=True, slots=True)
-class InstitutionConflict:
-    """Schema for a judge's conflict with every speaker from an institution."""
+class JudgeInstitutionConflict:
+    """Schema for a judge's conflict with an institution."""
 
     institution: Institution
     kind: ConflictKind
@@ -20,9 +20,18 @@ class InstitutionConflict:
 
 @final
 @dataclass(frozen=True, slots=True)
-class SpeakerConflict:
+class JudgeSpeakerConflict:
     """Schema for a judge's conflict with one speaker."""
 
     speaker: Speaker
     team: Team
+    kind: ConflictKind
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class SpeakerInstitutionConflict:
+    """Schema for a speaker's conflict with an institution."""
+
+    institution: Institution
     kind: ConflictKind

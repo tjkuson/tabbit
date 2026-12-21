@@ -14,18 +14,18 @@
 </ul>
 {% endif %}
 
-{% set with_unaccepted = panels | selectattr("unaccepted_conflicts") | list %}
+{% set with_unaccepted = panels | selectattr("conflicts_to_accept") | list %}
 {% if with_unaccepted %}
 <h2>Conflicts that have not been accepted</h2>
-<p>These came about after the judge was put on the debate. Accept each one, or take the judge off.</p>
+<p>These came about after the judges were put on their debates. Accept each one, or take a judge off.</p>
 <ul>
     {% for panel in with_unaccepted %}
-    {% for conflict in panel.unaccepted_conflicts %}
+    {% for conflict in panel.conflicts_to_accept %}
     <li>
         {{ panel.debate.room.name }}: {{ conflict_in_words(conflict) }}
         <form method="post" action="{{ url_for('accept_seated_conflicts', slug=tournament.slug, debate_id=panel.debate.id, judge_id=conflict.judge.id) }}">
             <input type="hidden" name="accepting" value="{{ conflict.acceptance.model_dump_json() }}">
-            <button>Accept for {{ conflict.judge.name }} and {{ conflict.speaker.name }}</button>
+            <button>Accept for {{ conflict.between }}</button>
         </form>
     </li>
     {% endfor %}

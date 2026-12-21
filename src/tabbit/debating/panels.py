@@ -6,76 +6,27 @@ from collections.abc import Mapping
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import NewType
-from typing import Self
 from typing import assert_never
 from typing import final
 
 from tabbit.debating.judges import Conflict
 from tabbit.debating.judges import ConflictLevel
+from tabbit.debating.judges import ConflictsBetweenJudges
+from tabbit.debating.judges import ConflictWithJudge
+from tabbit.debating.judges import ConflictWithSpeaker
 from tabbit.debating.judges import Judge
 from tabbit.debating.judges import JudgeId
 from tabbit.debating.judges import JudgeRole
-from tabbit.debating.judges import Reason
+from tabbit.debating.judges import PanelInstitutionRule
+from tabbit.debating.judges import ReasonWithJudge
+from tabbit.debating.judges import ReasonWithSpeaker
 from tabbit.debating.judges import SameInstitutionRule
 from tabbit.debating.judges import Speaker
-from tabbit.debating.judges import find_conflicts
+from tabbit.debating.judges import TabbitJudgesNotFoundError
+from tabbit.debating.rounds import TabbitOtherDrawError
 from tabbit.exceptions import TabbitError
-from tabbit.exceptions import TabbitJudgesNotFoundError
-from tabbit.exceptions import TabbitOtherDrawError
 
 DebateId = NewType("DebateId", int)
-
-
-@final
-@dataclass(frozen=True, slots=True)
-class Seat:
-    """A judge's place on the panel of a debate."""
-
-    debate_id: DebateId
-    role: JudgeRole
-
-    def is_on_debate_of(self, place: Place) -> bool:
-        """Say whether a place is a seat on the same debate as this one."""
-        return isinstance(place, Seat) and place.debate_id == self.debate_id
-
-
-@final
-@dataclass(frozen=True, slots=True)
-class Unplaced:
-    """The place of a judge who is on no debate in the round."""
-
-
-type Place = Seat | Unplaced
-
-
-@final
-@dataclass(frozen=True, slots=True)
-class AcceptedConflict:
-    """A conflict that a judge is allowed to sit in spite of.
-
-    It is the conflict as it was when it was accepted. One that has got worse since
-    is no longer accepted.
-    """
-
-    speaker_id: int
-    reason: Reason
-    level: ConflictLevel
-
-    @classmethod
-    def of(cls, conflict: Conflict) -> Self:
-        return cls(
-            speaker_id=conflict.speaker.id,
-            reason=conflict.reason,
-            level=conflict.level,
-        )
-
-    def covers(self, conflict: Conflict) -> bool:
-        """Say whether this is the conflict, as it is now or as it was when worse."""
-        return (
-            self.speaker_id == conflict.speaker.id
-            and self.reason == conflict.reason
-            and self.level.is_as_bad_as(conflict.level)
-        )
 
 
 @final
@@ -118,6 +69,80 @@ class TabbitConflictsNotFoundError(TabbitError):
     def __init__(self, judge_ids: Sequence[JudgeId]) -> None:
         super().__init__(f"Judges {judge_ids} do not have a conflict that is accepted.")
         self.judge_ids = judge_ids
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class Seat:
+    """A judge's place on the panel of a debate."""
+
+    debate_id: DebateId
+    role: JudgeRole
+
+    def is_on_debate_of(self, place: Place) -> bool:
+        """Say whether a place is a seat on the same debate as this one."""
+        return isinstance(place, Seat) and place.debate_id == self.debate_id
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class Unplaced:
+    """The place of a judge who is on no debate in the round."""
+
+
+type Place = Seat | Unplaced
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class AcceptedConflictWithSpeaker:
+    """A conflict with a speaker that a judge is allowed to sit in spite of.
+
+    The level is the one that the conflict has when it is accepted.
+    """
+
+    speaker_id: int
+    reason: ReasonWithSpeaker
+    level: ConflictLevel
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class AcceptedConflictWithJudge:
+    """A conflict with another judge that a judge is allowed to sit in spite of.
+
+    The level is the one that the conflict has when it is accepted.
+    """
+
+    other_judge_id: JudgeId
+    reason: ReasonWithJudge
+    level: ConflictLevel
+
+
+type AcceptedConflict = AcceptedConflictWithSpeaker | AcceptedConflictWithJudge
+
+
+def as_accepted(conflict: Conflict) -> AcceptedConflict:
+    """Give what has to be accepted for a conflict as it is now."""
+    match conflict:
+        case ConflictWithSpeaker(speaker=speaker, reason=reason, level=level):
+            return AcceptedConflictWithSpeaker(
+                speaker_id=speaker.id,
+                reason=reason,
+                level=level,
+            )
+        case ConflictWithJudge(
+            other_judge_id=other_judge_id,
+            reason=reason,
+            level=level,
+        ):
+            return AcceptedConflictWithJudge(
+                other_judge_id=other_judge_id,
+                reason=reason,
+                level=level,
+            )
+        case _:  # pragma: no cover
+            assert_never(conflict)
 
 
 @final
@@ -166,38 +191,92 @@ class Panels:
     """Where the judges are in a round, and what decides where they can go.
 
     Every judge in the tournament is in `judges`, and one without a seat is
-    unplaced. `accepted` has the conflicts that were accepted for the seat that a
-    judge is in.
+    unplaced.
+
+    A conflict between two judges belongs to both of them, so it is held once, for
+    the two of them. A conflict that was accepted for the seat that a judge is in has
+    the level that it was accepted at. One with a speaker is found by the judge, the
+    speaker's ID, and the reason.
     """
 
     judges: Mapping[JudgeId, Judge]
+    recorded_between_judges: ConflictsBetweenJudges
     unavailable: Collection[JudgeId]
     debates: Mapping[DebateId, JudgedDebate]
     seats: Mapping[JudgeId, Seat]
-    accepted: Mapping[JudgeId, Collection[AcceptedConflict]]
+    accepted_with_speakers: Mapping[
+        tuple[JudgeId, int, ReasonWithSpeaker],
+        ConflictLevel,
+    ]
+    accepted_between_judges: Mapping[
+        tuple[frozenset[JudgeId], ReasonWithJudge],
+        ConflictLevel,
+    ]
     same_institution_rule: SameInstitutionRule
+    panel_institution_rule: PanelInstitutionRule
 
     def place(self, judge_id: JudgeId) -> Place:
         return self.seats.get(judge_id, Unplaced())
 
-    def conflicts_in(self, judge_id: JudgeId, place: Place) -> list[Conflict]:
-        """List the conflicts between a judge and the speakers that they would judge."""
-        match place:
-            case Seat(debate_id=debate_id):
-                return find_conflicts(
-                    [self.judges[judge_id]],
-                    self.debates[debate_id].speakers,
-                    self.same_institution_rule,
-                )
-            case Unplaced():
-                return []
-            case _:  # pragma: no cover
-                assert_never(place)
+    def conflicts_in(
+        self,
+        judge_id: JudgeId,
+        seats: Mapping[JudgeId, Seat],
+    ) -> list[Conflict]:
+        """List the conflicts that a judge would have on their debate in these seats.
+
+        They are with the speakers that the judge would judge, and then with the
+        other judges on the debate in order of their ID.
+        """
+        if judge_id not in seats:
+            return []
+
+        debate_id = seats[judge_id].debate_id
+        on_debate = sorted(
+            other_id for other_id, seat in seats.items() if seat.debate_id == debate_id
+        )
+        judge = self.judges[judge_id]
+        return [
+            *judge.conflicts_with_speakers(
+                self.debates[debate_id].speakers,
+                self.same_institution_rule,
+            ),
+            *judge.conflicts_with_judges(
+                [self.judges[other_id] for other_id in on_debate],
+                self.recorded_between_judges,
+                self.panel_institution_rule,
+            ),
+        ]
 
     def is_accepted(self, conflict: Conflict) -> bool:
-        """Say whether a conflict was accepted for the seat that the judge is in."""
-        accepted = self.accepted.get(conflict.judge_id, [])
-        return any(accepted_conflict.covers(conflict) for accepted_conflict in accepted)
+        """Say whether a conflict was accepted for the seat that the judge is in.
+
+        One that has got worse since it was accepted is no longer accepted.
+        """
+        match conflict:
+            case ConflictWithSpeaker(judge_id=judge_id, speaker=speaker, reason=reason):
+                with_speaker = (judge_id, speaker.id, reason)
+                accepted_at = self.accepted_with_speakers.get(with_speaker)
+            case ConflictWithJudge(
+                judge_id=judge_id,
+                other_judge_id=other_judge_id,
+                reason=reason,
+            ):
+                between_judges = (frozenset({judge_id, other_judge_id}), reason)
+                accepted_at = self.accepted_between_judges.get(between_judges)
+            case _:  # pragma: no cover
+                assert_never(conflict)
+        return accepted_at is not None and accepted_at.is_as_bad_as(conflict.level)
+
+    def debates_with_unaccepted_conflicts(self) -> set[DebateId]:
+        """Give the debates still to be held where a conflict has not been accepted."""
+        return {
+            seat.debate_id
+            for judge_id, seat in self.seats.items()
+            if not self.debates[seat.debate_id].has_ballot
+            for conflict in self.conflicts_in(judge_id, self.seats)
+            if not self.is_accepted(conflict)
+        }
 
     def seats_after(self, moves: Mapping[JudgeId, Move]) -> dict[JudgeId, Seat]:
         """Work out where the judges would be if these moves were made."""
@@ -231,7 +310,7 @@ class Panels:
         """
         unknown = moves.keys() - self.judges.keys()
         if len(unknown) > 0:
-            raise TabbitJudgesNotFoundError(set(unknown))
+            raise TabbitJudgesNotFoundError(unknown)
 
         seats_after = self.seats_after(moves)
         arriving = {
@@ -274,11 +353,10 @@ class Panels:
             raise TabbitJudgesUnavailableError(sorted(absent))
 
         to_accept = {
-            judge_id: self.conflicts_in(judge_id, seat)
-            for judge_id, seat in joining.items()
+            judge_id: self.conflicts_in(judge_id, seats_after) for judge_id in joining
         }
         is_any_left_out = any(
-            AcceptedConflict.of(conflict) not in moves[judge_id].accepting
+            as_accepted(conflict) not in moves[judge_id].accepting
             for judge_id, conflicts in to_accept.items()
             for conflict in conflicts
         )
@@ -310,7 +388,7 @@ class Panels:
             TabbitConflictsNotFoundError: If the judge does not have one of the
                 conflicts in that seat.
         """
-        conflicts = self.conflicts_in(judge_id, self.place(judge_id))
+        conflicts = self.conflicts_in(judge_id, self.seats)
         if not _are_among(accepting, conflicts):
             raise TabbitConflictsNotFoundError([judge_id])
 
@@ -320,5 +398,5 @@ def _are_among(
     conflicts: Collection[Conflict],
 ) -> bool:
     """Say whether each accepted conflict is one of these, as it is now."""
-    current = {AcceptedConflict.of(conflict) for conflict in conflicts}
+    current = {as_accepted(conflict) for conflict in conflicts}
     return current.issuperset(accepting)

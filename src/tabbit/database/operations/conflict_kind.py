@@ -1,16 +1,33 @@
-from sqlalchemy import delete
+from typing import final
+
 from sqlalchemy import exists
+from sqlalchemy import or_
 from sqlalchemy import select
-from sqlalchemy import union
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
+from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas.conflict_kind import ConflictKind
 from tabbit.database.schemas.conflict_kind import ConflictKindCreate
 from tabbit.database.schemas.conflict_kind import ConflictKindPatch
 from tabbit.database.schemas.conflict_kind import ListConflictKindsQuery
-from tabbit.exceptions import TabbitConflictKindNameTakenError
+from tabbit.exceptions import TabbitError
 from tabbit.sentinel import Unset
+
+
+@final
+class TabbitConflictKindNameTakenError(TabbitError):
+    pass
+
+
+@final
+class TabbitConflictKindNotFoundError(TabbitError):
+    pass
+
+
+@final
+class TabbitConflictKindInUseError(TabbitError):
+    pass
 
 
 async def create_conflict_kind(
@@ -20,10 +37,13 @@ async def create_conflict_kind(
     """Create a kind of conflict.
 
     Raises:
-        sqlalchemy.exc.IntegrityError: If the tournament does not exist.
+        TabbitTournamentNotFoundError: If the tournament does not exist.
         TabbitConflictKindNameTakenError: If another kind in the tournament has the
             name.
     """
+    tournament_model = await session.get(models.Tournament, kind_create.tournament_id)
+    if tournament_model is None:
+        raise TabbitTournamentNotFoundError
     if await _is_name_taken(session, kind_create.tournament_id, kind_create.name):
         raise TabbitConflictKindNameTakenError
 
@@ -59,13 +79,19 @@ async def delete_conflict_kind(
         The kind's ID if deleted, None if it was not found.
 
     Raises:
-        sqlalchemy.exc.IntegrityError: If a judge has a conflict of this kind.
+        TabbitConflictKindInUseError: If a recorded conflict is of this kind.
     """
-    return await session.scalar(
-        delete(models.ConflictKind)
-        .where(models.ConflictKind.id == kind_id)
-        .returning(models.ConflictKind.id),
-    )
+    kind_model = await session.get(models.ConflictKind, kind_id)
+    if kind_model is None:
+        return None
+
+    used_ids = await list_used_conflict_kind_ids(session, kind_model.tournament_id)
+    if kind_id in used_ids:
+        raise TabbitConflictKindInUseError
+
+    await session.delete(kind_model)
+    await session.flush()
+    return kind_id
 
 
 async def patch_conflict_kind(
@@ -138,18 +164,44 @@ async def list_used_conflict_kind_ids(
     session: AsyncSession,
     tournament_id: int,
 ) -> set[int]:
-    """List the kinds that a judge has a conflict of, which cannot be deleted."""
+    """List the kinds that a recorded conflict is of, which cannot be deleted."""
     used_ids = await session.scalars(
-        union(
-            select(models.InstitutionConflict.kind_id).where(
-                models.InstitutionConflict.tournament_id == tournament_id,
-            ),
-            select(models.SpeakerConflict.kind_id).where(
-                models.SpeakerConflict.tournament_id == tournament_id,
+        select(models.ConflictKind.id).where(
+            models.ConflictKind.tournament_id == tournament_id,
+            or_(
+                exists().where(
+                    models.JudgeInstitutionConflict.kind_id == models.ConflictKind.id,
+                ),
+                exists().where(
+                    models.JudgeSpeakerConflict.kind_id == models.ConflictKind.id,
+                ),
+                exists().where(
+                    models.SpeakerInstitutionConflict.kind_id == models.ConflictKind.id,
+                ),
+                exists().where(
+                    models.JudgeJudgeConflict.kind_id == models.ConflictKind.id,
+                ),
             ),
         ),
     )
     return set(used_ids)
+
+
+async def is_conflict_kind_missing(
+    session: AsyncSession,
+    tournament_id: int,
+    kind_id: int,
+) -> bool:
+    """Say whether a kind of conflict is not in the tournament."""
+    is_in_tournament = await session.scalars(
+        select(
+            exists().where(
+                models.ConflictKind.id == kind_id,
+                models.ConflictKind.tournament_id == tournament_id,
+            ),
+        ),
+    )
+    return not is_in_tournament.one()
 
 
 async def _is_name_taken(

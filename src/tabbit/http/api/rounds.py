@@ -16,27 +16,27 @@ from tabbit.database.operations import room_allocation
 from tabbit.database.operations import round as crud
 from tabbit.database.operations import team as team_crud
 from tabbit.database.operations import team_availability
+from tabbit.database.operations.draw import TabbitRoundHasBallotsError
+from tabbit.database.operations.draw import TabbitRoundHasJudgesError
+from tabbit.database.operations.round import TabbitLaterRoundDrawnError
+from tabbit.database.operations.round import TabbitRoundDrawnError
+from tabbit.database.operations.round import TabbitRoundSequenceTakenError
+from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas import round as db_schemas
 from tabbit.database.session import SessionDep
-from tabbit.exceptions import TabbitDebateHeldError
-from tabbit.exceptions import TabbitLaterRoundDrawnError
-from tabbit.exceptions import TabbitOtherDrawError
-from tabbit.exceptions import TabbitRoomShortageError
-from tabbit.exceptions import TabbitRoomTakenError
-from tabbit.exceptions import TabbitRoomUnavailableError
-from tabbit.exceptions import TabbitRoundDrawnError
-from tabbit.exceptions import TabbitRoundFinishedError
-from tabbit.exceptions import TabbitRoundHasBallotsError
-from tabbit.exceptions import TabbitRoundHasJudgesError
-from tabbit.exceptions import TabbitRoundSequenceTakenError
-from tabbit.exceptions import TabbitRoundUnfinishedError
-from tabbit.exceptions import TabbitTeamCountError
+from tabbit.debating.british_parliamentary import TabbitRoundUnfinishedError
+from tabbit.debating.power_pairing.seatings import TabbitTeamCountError
+from tabbit.debating.rooms import TabbitDebateHeldError
+from tabbit.debating.rooms import TabbitRoomShortageError
+from tabbit.debating.rooms import TabbitRoomTakenError
+from tabbit.debating.rooms import TabbitRoomUnavailableError
+from tabbit.debating.rounds import TabbitOtherDrawError
+from tabbit.debating.rounds import TabbitRoundFinishedError
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.problems import DebateHeld
 from tabbit.http.api.problems import DebatesNotInDraw
 from tabbit.http.api.problems import EarlierRoundUnfinished
 from tabbit.http.api.problems import LaterRoundDrawn
-from tabbit.http.api.problems import MissingOrInUse
 from tabbit.http.api.problems import RefusalError
 from tabbit.http.api.problems import RoomShortage
 from tabbit.http.api.problems import RoomTaken
@@ -47,6 +47,7 @@ from tabbit.http.api.problems import RoundHasBallots
 from tabbit.http.api.problems import RoundHasJudges
 from tabbit.http.api.problems import SequenceTaken
 from tabbit.http.api.problems import TeamsDoNotFillDebates
+from tabbit.http.api.problems import TournamentNotFound
 from tabbit.http.api.problems import conflict_response
 from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.debate import Debate
@@ -56,7 +57,7 @@ from tabbit.http.api.schemas.judge import JudgeAvailabilityChange
 from tabbit.http.api.schemas.room import RoomAvailability
 from tabbit.http.api.schemas.room import RoomAvailabilityChange
 from tabbit.http.api.schemas.round import AnnouncedRooms
-from tabbit.http.api.schemas.round import DebateRooms
+from tabbit.http.api.schemas.round import DebateMoves
 from tabbit.http.api.schemas.round import ListRoundsQuery
 from tabbit.http.api.schemas.round import Round
 from tabbit.http.api.schemas.round import RoundCreate
@@ -78,7 +79,7 @@ rounds_router: Final = APIRouter(
         "round has debates, or the tournament does not exist",
         SequenceTaken,
         LaterRoundDrawn,
-        MissingOrInUse,
+        TournamentNotFound,
     ),
 )
 async def create_round(
@@ -100,6 +101,8 @@ async def create_round(
         raise RefusalError(SequenceTaken()) from exc
     except TabbitLaterRoundDrawnError as exc:
         raise RefusalError(LaterRoundDrawn()) from exc
+    except TabbitTournamentNotFoundError as exc:
+        raise RefusalError(TournamentNotFound()) from exc
     response.headers["Location"] = str(
         request.url_for("get_round", round_id=db_round.id)
     )
@@ -267,7 +270,7 @@ async def delete_draw(
 )
 async def patch_debate_rooms(
     round_id: PositiveInt64,
-    debate_rooms: DebateRooms,
+    debate_moves: DebateMoves,
     session: SessionDep,
 ) -> None:
     """Move debates to other rooms, all at the same time."""
@@ -275,7 +278,7 @@ async def patch_debate_rooms(
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Draw not found.")
 
     try:
-        await room_allocation.move_debates(session, round_id, debate_rooms.room_ids)
+        await room_allocation.move_debates(session, round_id, debate_moves.to_domain())
     except TabbitOtherDrawError as exc:
         raise RefusalError(DebatesNotInDraw()) from exc
     except TabbitDebateHeldError as exc:
@@ -302,7 +305,7 @@ async def put_announced_rooms(
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Draw not found.")
 
     try:
-        await draw.set_announced_rooms(session, round_id, announced_rooms.room_names)
+        await draw.set_announced_rooms(session, round_id, announced_rooms.to_domain())
     except TabbitOtherDrawError as exc:
         raise RefusalError(DebatesNotInDraw()) from exc
 

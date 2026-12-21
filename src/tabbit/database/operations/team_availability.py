@@ -12,8 +12,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
+from tabbit.database.operations.round import TabbitRoundDrawnError
 from tabbit.database.schemas.team import TeamAvailability
-from tabbit.exceptions import TabbitRoundDrawnError
 
 
 def misses_round() -> ColumnElement[bool]:

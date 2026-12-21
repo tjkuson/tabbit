@@ -2,6 +2,7 @@ import contextlib
 import http
 from collections.abc import AsyncGenerator
 from typing import Annotated
+from typing import final
 
 from fastapi import Depends
 from fastapi import Request
@@ -17,7 +18,12 @@ from sqlalchemy.pool import ConnectionPoolEntry
 
 from tabbit.config.settings import settings
 from tabbit.database.models import Base
-from tabbit.exceptions import TabbitDatabaseVersionError
+from tabbit.exceptions import TabbitError
+
+
+@final
+class TabbitDatabaseVersionError(TabbitError):
+    pass
 
 
 @contextlib.asynccontextmanager

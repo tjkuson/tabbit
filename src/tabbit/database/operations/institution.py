@@ -1,20 +1,36 @@
 import unicodedata
 from collections.abc import Collection
+from typing import final
 
-from sqlalchemy import delete
 from sqlalchemy import exists
+from sqlalchemy import or_
 from sqlalchemy import select
-from sqlalchemy import union
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
+from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas.institution import Institution
 from tabbit.database.schemas.institution import InstitutionCreate
 from tabbit.database.schemas.institution import InstitutionPatch
 from tabbit.database.schemas.institution import ListInstitutionsQuery
-from tabbit.exceptions import TabbitInstitutionNameTakenError
+from tabbit.exceptions import TabbitError
 from tabbit.sentinel import Unset
+
+
+@final
+class TabbitInstitutionNameTakenError(TabbitError):
+    pass
+
+
+@final
+class TabbitInstitutionNotFoundError(TabbitError):
+    pass
+
+
+@final
+class TabbitInstitutionInUseError(TabbitError):
+    pass
 
 
 async def create_institution(
@@ -31,10 +47,17 @@ async def create_institution(
         The created institution.
 
     Raises:
-        sqlalchemy.exc.IntegrityError: If the tournament does not exist.
+        TabbitTournamentNotFoundError: If the tournament does not exist.
         TabbitInstitutionNameTakenError: If another institution in the tournament has
             the name.
     """
+    tournament_model = await session.get(
+        models.Tournament,
+        institution_create.tournament_id,
+    )
+    if tournament_model is None:
+        raise TabbitTournamentNotFoundError
+
     name_key = _make_name_key(institution_create.name)
     if await _is_name_key_taken(session, institution_create.tournament_id, name_key):
         raise TabbitInstitutionNameTakenError
@@ -97,14 +120,20 @@ async def delete_institution(
         The institution ID if deleted, None if the institution was not found.
 
     Raises:
-        sqlalchemy.exc.IntegrityError: If a speaker or judge is from the institution, or
-            a judge has a conflict with it.
+        TabbitInstitutionInUseError: If a speaker or judge is from the institution, or
+            has a conflict with it.
     """
-    return await session.scalar(
-        delete(models.Institution)
-        .where(models.Institution.id == institution_id)
-        .returning(models.Institution.id),
-    )
+    institution_model = await session.get(models.Institution, institution_id)
+    if institution_model is None:
+        return None
+
+    used_ids = await list_used_institution_ids(session, institution_model.tournament_id)
+    if institution_id in used_ids:
+        raise TabbitInstitutionInUseError
+
+    await session.delete(institution_model)
+    await session.flush()
+    return institution_id
 
 
 async def patch_institution(
@@ -197,24 +226,48 @@ async def list_used_institution_ids(
     session: AsyncSession,
     tournament_id: int,
 ) -> set[int]:
-    """List the institutions of speakers and judges, which cannot be deleted."""
+    """List the institutions that cannot be deleted.
+
+    They are the ones that a speaker or a judge is from, or has a conflict with.
+    """
     used_ids = await session.scalars(
-        union(
-            select(models.Institution.id)
-            .join(
-                models.Speaker,
-                models.Speaker.institution_id == models.Institution.id,
-            )
-            .where(models.Institution.tournament_id == tournament_id),
-            select(models.Institution.id)
-            .join(models.Judge, models.Judge.institution_id == models.Institution.id)
-            .where(models.Institution.tournament_id == tournament_id),
-            select(models.InstitutionConflict.institution_id).where(
-                models.InstitutionConflict.tournament_id == tournament_id,
+        select(models.Institution.id).where(
+            models.Institution.tournament_id == tournament_id,
+            or_(
+                exists().where(models.Speaker.institution_id == models.Institution.id),
+                exists().where(models.Judge.institution_id == models.Institution.id),
+                exists().where(
+                    models.JudgeInstitutionConflict.institution_id
+                    == models.Institution.id,
+                ),
+                exists().where(
+                    models.SpeakerInstitutionConflict.institution_id
+                    == models.Institution.id,
+                ),
             ),
         ),
     )
     return set(used_ids)
+
+
+async def is_institution_missing(
+    session: AsyncSession,
+    tournament_id: int,
+    institution_id: int | None,
+) -> bool:
+    """Say whether an institution was given that is not in the tournament."""
+    if institution_id is None:
+        return False
+
+    is_in_tournament = await session.scalars(
+        select(
+            exists().where(
+                models.Institution.id == institution_id,
+                models.Institution.tournament_id == tournament_id,
+            ),
+        ),
+    )
+    return not is_in_tournament.one()
 
 
 def _make_name_key(name: str) -> str:

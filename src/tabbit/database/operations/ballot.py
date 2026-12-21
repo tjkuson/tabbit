@@ -1,3 +1,5 @@
+from typing import final
+
 from sqlalchemy import delete
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,7 +8,17 @@ from tabbit.database import models
 from tabbit.database.schemas.debate import DebateDetails
 from tabbit.debating.british_parliamentary import Ballot
 from tabbit.debating.british_parliamentary import DecidedDebate
-from tabbit.exceptions import TabbitBallotChangedError
+from tabbit.exceptions import TabbitError
+
+
+@final
+class TabbitBallotChangedError(TabbitError):
+    pass
+
+
+@final
+class TabbitSpeakerNotOnTeamError(TabbitError):
+    pass
 
 
 async def save_ballot(
@@ -28,12 +40,18 @@ async def save_ballot(
     Raises:
         TabbitBallotChangedError: If the debate has a different revision, which
             saving would silently undo.
+        TabbitSpeakerNotOnTeamError: If a speaker is not on the team that they
+            spoke for.
     """
     debate = details.debate
     if isinstance(debate, DecidedDebate) and debate.ballot == ballot:
         return
     if revision != details.ballot_revision:
         raise TabbitBallotChangedError
+    for position, pair in ballot.speeches.items():
+        speaker_ids = {speaker.id for speaker in details.teams[position].speakers}
+        if any(speech.speaker_id not in speaker_ids for speech in pair):
+            raise TabbitSpeakerNotOnTeamError
 
     await session.execute(
         delete(models.Speech).where(models.Speech.debate_id == details.id),
