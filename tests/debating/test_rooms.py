@@ -5,8 +5,8 @@ import pytest
 
 from tabbit.debating.rooms import PlacedDebate
 from tabbit.debating.rooms import RoomAllocation
+from tabbit.debating.rooms import TabbitRoomShortageError
 from tabbit.debating.rooms import give_out_rooms
-from tabbit.exceptions import TabbitRoomShortageError
 
 
 def test_first_rooms_are_given_out_in_any_order() -> None:

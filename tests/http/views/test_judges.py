@@ -1,5 +1,6 @@
 import http
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tabbit.testing import http_client
@@ -22,7 +23,7 @@ def _add_judge(client: TestClient) -> None:
         "/tournaments/iv/teams",
         data={
             "name": "Zagreb A",
-            "first_speaker": "Nikola Tesla",
+            "first_speaker": "Milka Trnina",
             "first_institution_id": 2,
             "second_speaker": "Ada Lovelace",
             "second_institution_id": 2,
@@ -96,9 +97,11 @@ def test_judge_page_shows_every_conflict() -> None:
             data={"speaker_id": 1, "kind_id": 2},
         )
 
-    assert "rule for people from Manchester: never" in page.text
-    assert "Everyone from Zagreb: Coach (never)" in page.text
-    assert "Nikola Tesla (Zagreb A): Former teammate (avoid)" in page.text
+    zagreb = "Every speaker from Zagreb, or with a conflict with it: Coach (never)"
+    assert "rule for speakers from Manchester: never" in page.text
+    assert "share an institution with this judge: avoid" in page.text
+    assert zagreb in page.text
+    assert "Milka Trnina (Zagreb A): Former teammate (avoid)" in page.text
 
 
 def test_conflict_is_removed() -> None:
@@ -118,9 +121,100 @@ def test_conflict_is_removed() -> None:
         )
         second = client.post("/tournaments/iv/judges/1/speaker-conflicts/1/1/delete")
 
-    assert "Everyone from Zagreb: Coach" not in first.text
-    assert "Nikola Tesla (Zagreb A): Coach" in first.text
-    assert "Nikola Tesla (Zagreb A): Coach" not in second.text
+    assert "Every speaker from Zagreb, or with a conflict with it" not in first.text
+    assert "Milka Trnina (Zagreb A): Coach" in first.text
+    assert "Milka Trnina (Zagreb A): Coach" not in second.text
+
+
+def test_conflict_between_two_judges_is_on_both_of_their_pages() -> None:
+    """Each of them has it with the other, and either of them can have it removed."""
+    with http_client() as client:
+        _add_judge(client)
+        client.post(
+            "/tournaments/iv/judges",
+            data={
+                "name": "Marie Stopes",
+                "institution_id": "none",
+                "highest_role": "chair",
+                "base_score": 8,
+            },
+        )
+        client.post(
+            "/tournaments/iv/conflicts/kinds",
+            data={"name": "Partner", "level": "never"},
+        )
+        recorded = client.post(
+            "/tournaments/iv/judges/1/judge-conflicts",
+            data={"other_judge_id": 2, "kind_id": 2},
+        )
+        other_page = client.get("/tournaments/iv/judges/2")
+        removed = client.post("/tournaments/iv/judges/2/judge-conflicts/1/2/delete")
+        page = client.get("/tournaments/iv/judges/1")
+
+    assert "Marie Stopes (judge): Partner (never)" in recorded.text
+    assert "Emmeline Pankhurst (judge): Partner (never)" in other_page.text
+    assert "Emmeline Pankhurst (judge): Partner" not in removed.text
+    assert "Marie Stopes (judge): Partner" not in page.text
+
+
+def test_judge_cannot_have_a_conflict_with_themselves() -> None:
+    """A form that names the judge as the other judge is refused."""
+    with http_client() as client:
+        _add_judge(client)
+        response = client.post(
+            "/tournaments/iv/judges/1/judge-conflicts",
+            data={"other_judge_id": 1, "kind_id": 1},
+        )
+
+    assert response.status_code == http.HTTPStatus.CONFLICT
+
+
+@pytest.mark.parametrize(
+    ("path", "form"),
+    [
+        (
+            "/tournaments/iv/judges",
+            {
+                "name": "Marie Stopes",
+                "institution_id": 3,
+                "highest_role": "chair",
+                "base_score": 8,
+            },
+        ),
+        (
+            "/tournaments/iv/judges/1",
+            {
+                "name": "Marie Stopes",
+                "institution_id": 3,
+                "highest_role": "chair",
+                "base_score": 8,
+            },
+        ),
+        (
+            "/tournaments/iv/judges/1/institution-conflicts",
+            {"institution_id": 3, "kind_id": 1},
+        ),
+        ("/tournaments/iv/judges/1/speaker-conflicts", {"speaker_id": 3, "kind_id": 1}),
+        ("/tournaments/iv/judges/1/speaker-conflicts", {"speaker_id": 1, "kind_id": 2}),
+        (
+            "/tournaments/iv/judges/1/judge-conflicts",
+            {"other_judge_id": 2, "kind_id": 1},
+        ),
+    ],
+)
+def test_judge_form_cannot_choose_what_is_gone(
+    path: str,
+    form: dict[str, str | int],
+) -> None:
+    """Choosing something that was deleted after the page was opened is refused."""
+    with http_client() as client:
+        _add_judge(client)
+        response = client.post(path, data=form)
+        judges = client.get("/tournaments/iv/judges")
+
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert "Nothing was changed" in response.text
+    assert "Marie Stopes" not in judges.text
 
 
 def test_conflict_needs_a_kind() -> None:

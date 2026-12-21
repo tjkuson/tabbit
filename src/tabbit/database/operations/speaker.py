@@ -1,13 +1,32 @@
+from collections.abc import Collection
+from typing import final
+
+from sqlalchemy import exists
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
+from tabbit.database.operations.institution import TabbitInstitutionNotFoundError
+from tabbit.database.operations.institution import is_institution_missing
+from tabbit.database.operations.team import TabbitTeamNotFoundError
 from tabbit.database.schemas.speaker import ListSpeakersQuery
 from tabbit.database.schemas.speaker import Speaker
 from tabbit.database.schemas.speaker import SpeakerCreate
 from tabbit.database.schemas.speaker import SpeakerPatch
-from tabbit.exceptions import TabbitTeamNotFoundError
+from tabbit.exceptions import TabbitError
 from tabbit.sentinel import Unset
+
+
+@final
+class TabbitSpeakersNotFoundError(TabbitError):
+    def __init__(self, speaker_ids: Collection[int]) -> None:
+        super().__init__(f"Speakers {sorted(speaker_ids)} were not found.")
+        self.speaker_ids = speaker_ids
+
+
+@final
+class TabbitSpeakerHasSpokenError(TabbitError):
+    pass
 
 
 async def create_speaker(
@@ -25,12 +44,18 @@ async def create_speaker(
 
     Raises:
         TabbitTeamNotFoundError: If the team does not exist.
-        sqlalchemy.exc.IntegrityError: If the institution is not in the team's
+        TabbitInstitutionNotFoundError: If the institution is not in the team's
             tournament.
     """
     team_model = await session.get(models.Team, speaker_create.team_id)
     if team_model is None:
         raise TabbitTeamNotFoundError
+    if await is_institution_missing(
+        session,
+        team_model.tournament_id,
+        speaker_create.institution_id,
+    ):
+        raise TabbitInstitutionNotFoundError
 
     speaker_model = models.Speaker(
         tournament_id=team_model.tournament_id,
@@ -75,10 +100,24 @@ async def delete_speaker(
 
     Returns:
         The speaker ID if deleted, None if the speaker was not found.
+
+    Raises:
+        TabbitSpeakerHasSpokenError: If the speaker has given a speech.
     """
     speaker_model = await session.get(models.Speaker, speaker_id)
     if speaker_model is None:
         return None
+
+    has_spoken = await session.scalars(
+        select(
+            exists().where(
+                models.Speech.team_id == speaker_model.team_id,
+                models.Speech.speaker_id == speaker_id,
+            ),
+        ),
+    )
+    if has_spoken.one():
+        raise TabbitSpeakerHasSpokenError
 
     await session.delete(speaker_model)
     await session.flush()
@@ -101,7 +140,7 @@ async def patch_speaker(
         The updated speaker, None if no speaker was found with the given ID.
 
     Raises:
-        sqlalchemy.exc.IntegrityError: If the institution is not in the speaker's
+        TabbitInstitutionNotFoundError: If the institution is not in the speaker's
             tournament.
     """
     speaker_model = await session.get(models.Speaker, speaker_id)
@@ -109,6 +148,12 @@ async def patch_speaker(
         return None
 
     if speaker_patch.institution_id is not Unset:
+        if await is_institution_missing(
+            session,
+            speaker_model.tournament_id,
+            speaker_patch.institution_id,
+        ):
+            raise TabbitInstitutionNotFoundError
         speaker_model.institution_id = speaker_patch.institution_id
     if speaker_patch.name is not Unset:
         speaker_model.name = speaker_patch.name

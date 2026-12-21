@@ -18,12 +18,13 @@ from tabbit.database.operations import room as room_crud
 from tabbit.database.operations import round as round_crud
 from tabbit.database.operations import team as team_crud
 from tabbit.database.operations import tournament as crud
+from tabbit.database.operations.tournament import TabbitSlugTakenError
 from tabbit.database.schemas.round import RoundCreate
 from tabbit.database.schemas.round import RoundDetails
 from tabbit.database.schemas.tournament import TournamentCreate
 from tabbit.database.session import SessionDep
+from tabbit.debating.judges import PanelInstitutionRule
 from tabbit.debating.judges import SameInstitutionRule
-from tabbit.exceptions import TabbitSlugTakenError
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.tournament import Slug
 from tabbit.http.views.dependencies import CurrentRoundDep
@@ -66,6 +67,7 @@ async def add_tournament(
         abbreviation=None,
         slug=form.slug,
         same_institution_rule=SameInstitutionRule.NEVER,
+        panel_institution_rule=PanelInstitutionRule.AVOID,
     )
     try:
         tournament = await crud.create_tournament(session, tournament_create)

@@ -95,6 +95,7 @@ def _add_two_of_each(client: TestClient) -> None:
                 "abbreviation": "IIV",
                 "slug": "imperialiv",
                 "same_institution_rule": "avoid",
+                "panel_institution_rule": "never",
             },
         ),
         (
@@ -160,6 +161,7 @@ def test_created_resource_can_be_fetched(
         ("/api/v1/tournaments/1", {"abbreviation": None}),
         ("/api/v1/tournaments/1", {"slug": "manchesteriv"}),
         ("/api/v1/tournaments/1", {"same_institution_rule": "ignore"}),
+        ("/api/v1/tournaments/1", {"panel_institution_rule": "ignore"}),
         ("/api/v1/teams/1", {"name": "Manchester B"}),
         ("/api/v1/teams/1", {"abbreviation": None}),
         ("/api/v1/institutions/1", {"name": "Imperial"}),
@@ -428,28 +430,73 @@ def test_tournaments_can_use_the_same_name(path: str) -> None:
     assert response.status_code == http.HTTPStatus.CREATED
 
 
-def test_resource_needs_a_parent_that_exists() -> None:
-    """A team cannot be added to a tournament that does not exist."""
-    with http_client() as client:
-        response = client.post(
+@pytest.mark.parametrize(
+    ("path", "fields", "problem"),
+    [
+        (
             "/api/v1/teams",
-            json={"name": "Manchester A", "tournament_id": 1},
-        )
-
-    assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json()["type"] == "/problems/missing-or-in-use"
-
-
-def test_speaker_needs_a_team_that_exists() -> None:
-    """A speaker cannot be added to a team that does not exist."""
-    with http_client() as client:
-        response = client.post(
+            {"name": "Manchester A", "tournament_id": 1},
+            "/problems/tournament-not-found",
+        ),
+        (
+            "/api/v1/institutions",
+            {"name": "Manchester", "tournament_id": 1},
+            "/problems/tournament-not-found",
+        ),
+        (
+            "/api/v1/judges",
+            {
+                "name": "Ada",
+                "tournament_id": 1,
+                "institution_id": None,
+                "highest_role": "chair",
+                "base_score": 8,
+            },
+            "/problems/tournament-not-found",
+        ),
+        (
+            "/api/v1/rooms",
+            {"name": "Room 3.204", "tournament_id": 1},
+            "/problems/tournament-not-found",
+        ),
+        (
+            "/api/v1/conflict-kinds",
+            {"name": "Coach", "level": "never", "tournament_id": 1},
+            "/problems/tournament-not-found",
+        ),
+        (
+            "/api/v1/rounds",
+            {"name": "Round 1", "sequence": 1, "tournament_id": 1},
+            "/problems/tournament-not-found",
+        ),
+        (
+            "/api/v1/tags",
+            {"name": "Novice", "tournament_id": 1},
+            "/problems/tournament-not-found",
+        ),
+        (
+            "/api/v1/motions",
+            {"text": "This house would move to Manchester", "round_id": 1},
+            "/problems/round-not-found",
+        ),
+        (
             "/api/v1/speakers",
-            json={"name": "Ada", "team_id": 1, "institution_id": None},
-        )
+            {"name": "Ada", "team_id": 1, "institution_id": None},
+            "/problems/team-not-found",
+        ),
+    ],
+)
+def test_resource_needs_a_parent_that_exists(
+    path: str,
+    fields: dict[str, str | int | None],
+    problem: str,
+) -> None:
+    """Nothing can be added to a tournament, round, or team that does not exist."""
+    with http_client() as client:
+        response = client.post(path, json=fields)
 
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json()["type"] == "/problems/team-not-found"
+    assert response.json()["type"] == problem
 
 
 @pytest.mark.parametrize("base_score", [0, 11])

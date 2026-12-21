@@ -9,18 +9,18 @@ from fastapi import Request
 from fastapi import Response
 
 from tabbit.database.operations import tag as crud
+from tabbit.database.operations.speaker import TabbitSpeakersNotFoundError
+from tabbit.database.operations.tag import TabbitTagNameTakenError
+from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas import tag as db_schemas
 from tabbit.database.session import SessionDep
-from tabbit.exceptions import TabbitJudgesNotFoundError
-from tabbit.exceptions import TabbitSpeakersNotFoundError
-from tabbit.exceptions import TabbitTagNameTakenError
+from tabbit.debating.judges import TabbitJudgesNotFoundError
 from tabbit.http.api.enums import Tags
-from tabbit.http.api.problems import AlreadyExists
 from tabbit.http.api.problems import JudgesNotFound
-from tabbit.http.api.problems import MissingOrInUse
 from tabbit.http.api.problems import NameTaken
 from tabbit.http.api.problems import RefusalError
 from tabbit.http.api.problems import SpeakersNotFound
+from tabbit.http.api.problems import TournamentNotFound
 from tabbit.http.api.problems import conflict_response
 from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.fields import PositiveInt64
@@ -46,7 +46,7 @@ tags_router: Final = APIRouter(
         "A tag with this name already exists in this tournament, "
         "or the tournament does not exist",
         NameTaken,
-        MissingOrInUse,
+        TournamentNotFound,
     ),
 )
 async def create_tag(
@@ -64,6 +64,8 @@ async def create_tag(
         db_tag = await crud.create_tag(session, tag_create)
     except TabbitTagNameTakenError as exc:
         raise RefusalError(NameTaken()) from exc
+    except TabbitTournamentNotFoundError as exc:
+        raise RefusalError(TournamentNotFound()) from exc
     response.headers["Location"] = str(request.url_for("get_tag", tag_id=db_tag.id))
     return Tag.model_validate(db_tag)
 
@@ -140,9 +142,8 @@ async def list_tags(
     "/{tag_id}/speakers",
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=conflict_response(
-        "A speaker already has this tag, or is not in the same tournament",
+        "A speaker is not in the same tournament",
         SpeakersNotFound,
-        AlreadyExists,
     )
     | not_found_response("tag"),
 )
@@ -151,7 +152,7 @@ async def add_speakers_to_tag(
     add_speakers: AddSpeakersToTag,
     session: SessionDep,
 ) -> None:
-    """Add speakers to a tag."""
+    """Add speakers to a tag. One who already has the tag keeps it."""
     try:
         result = await crud.add_speakers_to_tag(
             session,
@@ -198,9 +199,8 @@ async def list_speakers_for_tag(
     "/{tag_id}/judges",
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=conflict_response(
-        "A judge already has this tag, or is not in the same tournament",
+        "A judge is not in the same tournament",
         JudgesNotFound,
-        AlreadyExists,
     )
     | not_found_response("tag"),
 )
@@ -209,7 +209,7 @@ async def add_judges_to_tag(
     add_judges: AddJudgesToTag,
     session: SessionDep,
 ) -> None:
-    """Add judges to a tag."""
+    """Add judges to a tag. One who already has the tag keeps it."""
     try:
         result = await crud.add_judges_to_tag(session, tag_id, add_judges.judge_ids)
     except TabbitJudgesNotFoundError as exc:

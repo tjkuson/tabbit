@@ -29,7 +29,7 @@ def _draw_one_debate(client: TestClient) -> None:
         (1, "Manchester A", "Alan Turing", 1),
         (2, "Imperial A", "Ada Lovelace", 2),
         (3, "Oxford A", "Dorothy Hodgkin", None),
-        (4, "Zagreb A", "Nikola Tesla", None),
+        (4, "Zagreb A", "Milka Trnina", None),
     ):
         client.post("/api/v1/teams", json={"name": team, "tournament_id": 1})
         client.post(
@@ -115,10 +115,12 @@ def _put_on_debate_with_conflicts(client: TestClient) -> httpx2.Response:
     """Ask to make judge 1 the chair of debate 1, accepting a conflict of each kind.
 
     The judge has to be from Manchester, as speaker 1 is. They are given a recorded
-    conflict with Imperial, which speaker 2 is from, and one with speaker 3.
+    conflict with Imperial, which speaker 2 is from, and one with speaker 3. Speaker
+    4 is given one with Manchester.
     """
     client.put("/api/v1/judges/1/institution-conflicts/2/1").raise_for_status()
     client.put("/api/v1/judges/1/speaker-conflicts/3/1").raise_for_status()
+    client.put("/api/v1/speakers/4/institution-conflicts/1/1").raise_for_status()
     return client.patch(
         "/api/v1/rounds/1/draw/judges",
         json={
@@ -129,29 +131,75 @@ def _put_on_debate_with_conflicts(client: TestClient) -> httpx2.Response:
                     "destination": {"type": "seat", "debate_id": 1, "role": "chair"},
                     "accepting": [
                         {
+                            "type": "with_speaker",
                             "speaker_id": 1,
                             "level": "never",
                             "reason": {"type": "same_institution", "institution_id": 1},
                         },
                         {
+                            "type": "with_speaker",
                             "speaker_id": 2,
                             "level": "never",
                             "reason": {
-                                "type": "institution_conflict",
+                                "type": "judge_institution_conflict",
                                 "institution_id": 2,
                                 "kind_id": 1,
                             },
                         },
                         {
+                            "type": "with_speaker",
                             "speaker_id": 3,
                             "level": "never",
-                            "reason": {"type": "speaker_conflict", "kind_id": 1},
+                            "reason": {"type": "judge_speaker_conflict", "kind_id": 1},
+                        },
+                        {
+                            "type": "with_speaker",
+                            "speaker_id": 4,
+                            "level": "never",
+                            "reason": {
+                                "type": "speaker_institution_conflict",
+                                "institution_id": 1,
+                                "kind_id": 1,
+                            },
                         },
                     ],
                 },
             ],
         },
     )
+
+
+def _put_judges_with_a_conflict_on_debate(client: TestClient) -> None:
+    """Make judge 1 the chair of debate 1, then judge 2 a panellist on it.
+
+    They are given a conflict with each other, which is accepted as judge 2 joins.
+    """
+    client.put("/api/v1/judges/1/judge-conflicts/2/1").raise_for_status()
+    _put_on_debate(client, judge_id=1, debate_id=1, role="chair").raise_for_status()
+    client.patch(
+        "/api/v1/rounds/1/draw/judges",
+        json={
+            "moves": [
+                {
+                    "judge_id": 2,
+                    "origin": {"type": "unplaced"},
+                    "destination": {
+                        "type": "seat",
+                        "debate_id": 1,
+                        "role": "panellist",
+                    },
+                    "accepting": [
+                        {
+                            "type": "with_judge",
+                            "other_judge_id": 1,
+                            "level": "never",
+                            "reason": {"type": "judge_judge_conflict", "kind_id": 1},
+                        },
+                    ],
+                },
+            ],
+        },
+    ).raise_for_status()
 
 
 def _save_ballot(client: TestClient) -> None:
@@ -193,6 +241,7 @@ def test_judges_are_listed_with_their_places_and_conflicts() -> None:
                 "place": {"type": "seat", "debate_id": 1, "role": "chair"},
                 "accepted_conflicts": [
                     {
+                        "type": "with_speaker",
                         "judge_id": 1,
                         "speaker_id": 1,
                         "team_id": 1,
@@ -200,22 +249,36 @@ def test_judges_are_listed_with_their_places_and_conflicts() -> None:
                         "reason": {"type": "same_institution", "institution_id": 1},
                     },
                     {
+                        "type": "with_speaker",
                         "judge_id": 1,
                         "speaker_id": 2,
                         "team_id": 2,
                         "level": "never",
                         "reason": {
-                            "type": "institution_conflict",
+                            "type": "judge_institution_conflict",
                             "institution_id": 2,
                             "kind_id": 1,
                         },
                     },
                     {
+                        "type": "with_speaker",
                         "judge_id": 1,
                         "speaker_id": 3,
                         "team_id": 3,
                         "level": "never",
-                        "reason": {"type": "speaker_conflict", "kind_id": 1},
+                        "reason": {"type": "judge_speaker_conflict", "kind_id": 1},
+                    },
+                    {
+                        "type": "with_speaker",
+                        "judge_id": 1,
+                        "speaker_id": 4,
+                        "team_id": 4,
+                        "level": "never",
+                        "reason": {
+                            "type": "speaker_institution_conflict",
+                            "institution_id": 1,
+                            "kind_id": 1,
+                        },
                     },
                 ],
                 "unaccepted_conflicts": [],
@@ -376,6 +439,7 @@ def test_judge_joins_a_debate_only_if_every_conflict_is_accepted() -> None:
         _add_judge(client, "Emmeline Pankhurst", institution_id=1)
         client.put("/api/v1/judges/1/speaker-conflicts/3/1").raise_for_status()
         same_institution = {
+            "type": "with_speaker",
             "speaker_id": 1,
             "level": "never",
             "reason": {"type": "same_institution", "institution_id": 1},
@@ -403,6 +467,7 @@ def test_judge_joins_a_debate_only_if_every_conflict_is_accepted() -> None:
     assert response.json()["type"] == "/problems/conflicts-not-accepted"
     assert response.json()["conflicts"] == [
         {
+            "type": "with_speaker",
             "judge_id": 1,
             "speaker_id": 1,
             "team_id": 1,
@@ -410,11 +475,12 @@ def test_judge_joins_a_debate_only_if_every_conflict_is_accepted() -> None:
             "reason": {"type": "same_institution", "institution_id": 1},
         },
         {
+            "type": "with_speaker",
             "judge_id": 1,
             "speaker_id": 3,
             "team_id": 3,
             "level": "never",
-            "reason": {"type": "speaker_conflict", "kind_id": 1},
+            "reason": {"type": "judge_speaker_conflict", "kind_id": 1},
         },
     ]
     assert judge["place"] == {"type": "unplaced"}
@@ -439,6 +505,7 @@ def test_judge_does_not_join_a_debate_by_accepting_a_conflict_of_another() -> No
                         },
                         "accepting": [
                             {
+                                "type": "with_speaker",
                                 "speaker_id": 1,
                                 "level": "never",
                                 "reason": {
@@ -492,11 +559,235 @@ def test_recorded_conflict_that_was_accepted_can_be_deleted() -> None:
         _put_on_debate_with_conflicts(client).raise_for_status()
         with_institution = client.delete("/api/v1/judges/1/institution-conflicts/2/1")
         with_speaker = client.delete("/api/v1/judges/1/speaker-conflicts/3/1")
+        of_speaker = client.delete("/api/v1/speakers/4/institution-conflicts/1/1")
         [judge] = client.get("/api/v1/rounds/1/draw/judges").json()
 
     assert with_institution.status_code == http.HTTPStatus.NO_CONTENT
     assert with_speaker.status_code == http.HTTPStatus.NO_CONTENT
+    assert of_speaker.status_code == http.HTTPStatus.NO_CONTENT
     assert [conflict["speaker_id"] for conflict in judge["accepted_conflicts"]] == [1]
+
+
+def test_judge_joins_a_judge_they_have_a_conflict_with_only_if_it_is_accepted() -> None:
+    """The judge who is already on the debate is not asked."""
+    with http_client() as client:
+        _draw_one_debate(client)
+        _add_judge(client, "Emmeline Pankhurst", institution_id=None)
+        _add_judge(client, "Marie Stopes", institution_id=None)
+        client.put("/api/v1/judges/1/judge-conflicts/2/1").raise_for_status()
+        _put_on_debate(client, judge_id=1, debate_id=1, role="chair").raise_for_status()
+        response = _put_on_debate(client, judge_id=2, debate_id=1, role="panellist")
+        places = client.get("/api/v1/rounds/1/draw/judges").json()
+
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json()["type"] == "/problems/conflicts-not-accepted"
+    assert response.json()["conflicts"] == [
+        {
+            "type": "with_judge",
+            "judge_id": 2,
+            "other_judge_id": 1,
+            "level": "never",
+            "reason": {"type": "judge_judge_conflict", "kind_id": 1},
+        },
+    ]
+    assert [judge["place"]["type"] for judge in places] == ["seat", "unplaced"]
+
+
+def test_conflict_between_judges_is_accepted_for_both_of_them() -> None:
+    """Each of them has the conflict, and one acceptance covers the pair."""
+    with http_client() as client:
+        _draw_one_debate(client)
+        _add_judge(client, "Emmeline Pankhurst", institution_id=None)
+        _add_judge(client, "Marie Stopes", institution_id=None)
+        _put_judges_with_a_conflict_on_debate(client)
+        chair, panellist = client.get("/api/v1/rounds/1/draw/judges").json()
+
+    reason = {"type": "judge_judge_conflict", "kind_id": 1}
+    assert chair["accepted_conflicts"] == [
+        {
+            "type": "with_judge",
+            "judge_id": 1,
+            "other_judge_id": 2,
+            "level": "never",
+            "reason": reason,
+        },
+    ]
+    assert panellist["accepted_conflicts"] == [
+        {
+            "type": "with_judge",
+            "judge_id": 2,
+            "other_judge_id": 1,
+            "level": "never",
+            "reason": reason,
+        },
+    ]
+    assert chair["unaccepted_conflicts"] == []
+    assert panellist["unaccepted_conflicts"] == []
+
+
+def test_judges_with_a_conflict_join_a_debate_in_one_request() -> None:
+    """Neither was there first, so each of them accepts the conflict with the other."""
+    with http_client() as client:
+        _draw_one_debate(client)
+        _add_judge(client, "Emmeline Pankhurst", institution_id=None)
+        _add_judge(client, "Marie Stopes", institution_id=None)
+        client.put("/api/v1/judges/1/judge-conflicts/2/1").raise_for_status()
+        response = client.patch(
+            "/api/v1/rounds/1/draw/judges",
+            json={
+                "moves": [
+                    {
+                        "judge_id": 1,
+                        "origin": {"type": "unplaced"},
+                        "destination": {
+                            "type": "seat",
+                            "debate_id": 1,
+                            "role": "chair",
+                        },
+                        "accepting": [
+                            {
+                                "type": "with_judge",
+                                "other_judge_id": 2,
+                                "level": "never",
+                                "reason": {
+                                    "type": "judge_judge_conflict",
+                                    "kind_id": 1,
+                                },
+                            },
+                        ],
+                    },
+                    {
+                        "judge_id": 2,
+                        "origin": {"type": "unplaced"},
+                        "destination": {
+                            "type": "seat",
+                            "debate_id": 1,
+                            "role": "panellist",
+                        },
+                        "accepting": [
+                            {
+                                "type": "with_judge",
+                                "other_judge_id": 1,
+                                "level": "never",
+                                "reason": {
+                                    "type": "judge_judge_conflict",
+                                    "kind_id": 1,
+                                },
+                            },
+                        ],
+                    },
+                ],
+            },
+        )
+
+    chair, panellist = response.json()
+    assert response.status_code == http.HTTPStatus.OK
+    assert len(chair["accepted_conflicts"]) == 1
+    assert len(panellist["accepted_conflicts"]) == 1
+    assert chair["unaccepted_conflicts"] == []
+    assert panellist["unaccepted_conflicts"] == []
+
+
+def test_judges_who_share_an_institution_sit_together_once_it_is_accepted() -> None:
+    """Both are from Manchester, and what the second one accepts is for the pair."""
+    with_chair = {
+        "type": "with_judge",
+        "other_judge_id": 1,
+        "level": "avoid",
+        "reason": {"type": "shared_institution", "institution_id": 1},
+    }
+    with http_client() as client:
+        _draw_two_debates(client)
+        client.post(
+            "/api/v1/institutions",
+            json={"name": "Manchester", "tournament_id": 1},
+        )
+        _add_judge(client, "Emmeline Pankhurst", institution_id=1)
+        _add_judge(client, "Marie Stopes", institution_id=1)
+        _put_on_debate(client, judge_id=1, debate_id=1, role="chair").raise_for_status()
+        refused = _put_on_debate(client, judge_id=2, debate_id=1, role="panellist")
+        accepted = client.patch(
+            "/api/v1/rounds/1/draw/judges",
+            json={
+                "moves": [
+                    {
+                        "judge_id": 2,
+                        "origin": {"type": "unplaced"},
+                        "destination": {
+                            "type": "seat",
+                            "debate_id": 1,
+                            "role": "panellist",
+                        },
+                        "accepting": [with_chair],
+                    },
+                ],
+            },
+        )
+
+    chair, panellist = accepted.json()
+    assert refused.status_code == http.HTTPStatus.CONFLICT
+    assert refused.json()["conflicts"] == [
+        {
+            "type": "with_judge",
+            "judge_id": 2,
+            "other_judge_id": 1,
+            "level": "avoid",
+            "reason": {"type": "shared_institution", "institution_id": 1},
+        },
+    ]
+    assert accepted.status_code == http.HTTPStatus.OK
+    assert chair["accepted_conflicts"] == [
+        {
+            "type": "with_judge",
+            "judge_id": 1,
+            "other_judge_id": 2,
+            "level": "avoid",
+            "reason": {"type": "shared_institution", "institution_id": 1},
+        },
+    ]
+    assert panellist["accepted_conflicts"] == refused.json()["conflicts"]
+    assert panellist["unaccepted_conflicts"] == []
+
+
+def test_judge_whose_conflict_with_another_judge_was_accepted_can_leave() -> None:
+    """What was accepted for the two of them goes when either leaves the debate."""
+    with http_client() as client:
+        _draw_one_debate(client)
+        _add_judge(client, "Emmeline Pankhurst", institution_id=None)
+        _add_judge(client, "Marie Stopes", institution_id=None)
+        _put_judges_with_a_conflict_on_debate(client)
+        response = client.patch(
+            "/api/v1/rounds/1/draw/judges",
+            json={
+                "moves": [
+                    {
+                        "judge_id": 1,
+                        "origin": {"type": "seat", "debate_id": 1, "role": "chair"},
+                        "destination": {"type": "unplaced"},
+                    },
+                ],
+            },
+        )
+
+    chair, panellist = response.json()
+    assert response.status_code == http.HTTPStatus.OK
+    assert chair["place"] == {"type": "unplaced"}
+    assert panellist["accepted_conflicts"] == []
+    assert panellist["unaccepted_conflicts"] == []
+
+
+def test_conflict_between_judges_that_was_accepted_can_be_deleted() -> None:
+    """Having been accepted for a debate does not keep a conflict that was a mistake."""
+    with http_client() as client:
+        _draw_one_debate(client)
+        _add_judge(client, "Emmeline Pankhurst", institution_id=None)
+        _add_judge(client, "Marie Stopes", institution_id=None)
+        _put_judges_with_a_conflict_on_debate(client)
+        response = client.delete("/api/v1/judges/2/judge-conflicts/1/1")
+        places = client.get("/api/v1/rounds/1/draw/judges").json()
+
+    assert response.status_code == http.HTTPStatus.NO_CONTENT
+    assert [judge["accepted_conflicts"] for judge in places] == [[], []]
 
 
 def test_unavailable_judge_cannot_join_a_debate_that_is_still_to_be_held() -> None:
@@ -609,9 +900,10 @@ def test_judge_cannot_join_a_debate_that_is_not_in_the_draw() -> None:
                     "destination": {"type": "unplaced"},
                     "accepting": [
                         {
+                            "type": "with_speaker",
                             "speaker_id": 1,
                             "level": "never",
-                            "reason": {"type": "speaker_conflict", "kind_id": 1},
+                            "reason": {"type": "judge_speaker_conflict", "kind_id": 1},
                         },
                     ],
                 },
@@ -661,6 +953,7 @@ def test_accepted_conflict_stays_accepted_when_the_judge_changes_role() -> None:
         panellist = {"type": "seat", "debate_id": 1, "role": "panellist"}
         chair = {"type": "seat", "debate_id": 1, "role": "chair"}
         same_institution = {
+            "type": "with_speaker",
             "speaker_id": 1,
             "level": "never",
             "reason": {"type": "same_institution", "institution_id": 1},
@@ -702,9 +995,10 @@ def test_conflict_recorded_after_the_judge_was_placed_stands_out() -> None:
         client.put("/api/v1/judges/1/speaker-conflicts/4/1").raise_for_status()
         [before] = client.get("/api/v1/rounds/1/draw/judges").json()
         with_third_speaker = {
+            "type": "with_speaker",
             "speaker_id": 3,
             "level": "never",
-            "reason": {"type": "speaker_conflict", "kind_id": 1},
+            "reason": {"type": "judge_speaker_conflict", "kind_id": 1},
         }
         response = client.post(
             "/api/v1/debates/1/judges/1/accepted-conflicts",
@@ -722,6 +1016,52 @@ def test_conflict_recorded_after_the_judge_was_placed_stands_out() -> None:
     assert response.status_code == http.HTTPStatus.NO_CONTENT
     assert accepted == [3]
     assert unaccepted == [4]
+
+
+def test_conflict_between_seated_judges_is_accepted_through_either_seat() -> None:
+    """Recorded after they were placed, it stands out for both until it is accepted."""
+    with http_client() as client:
+        _draw_one_debate(client)
+        _add_judge(client, "Emmeline Pankhurst", institution_id=None)
+        _add_judge(client, "Marie Stopes", institution_id=None)
+        _put_on_debate(client, judge_id=1, debate_id=1, role="chair").raise_for_status()
+        _put_on_debate(
+            client,
+            judge_id=2,
+            debate_id=1,
+            role="panellist",
+        ).raise_for_status()
+        client.put("/api/v1/judges/1/judge-conflicts/2/1").raise_for_status()
+        before = client.get("/api/v1/rounds/1/draw/judges").json()
+        response = client.post(
+            "/api/v1/debates/1/judges/2/accepted-conflicts",
+            json={
+                "conflicts": [
+                    {
+                        "type": "with_judge",
+                        "other_judge_id": 1,
+                        "level": "never",
+                        "reason": {"type": "judge_judge_conflict", "kind_id": 1},
+                    },
+                ],
+            },
+        )
+        after = client.get("/api/v1/rounds/1/draw/judges").json()
+
+    unaccepted_before = [
+        conflict["other_judge_id"]
+        for judge in before
+        for conflict in judge["unaccepted_conflicts"]
+    ]
+    accepted = [
+        conflict["other_judge_id"]
+        for judge in after
+        for conflict in judge["accepted_conflicts"]
+    ]
+    assert unaccepted_before == [2, 1]
+    assert response.status_code == http.HTTPStatus.NO_CONTENT
+    assert accepted == [2, 1]
+    assert [judge["unaccepted_conflicts"] for judge in after] == [[], []]
 
 
 def test_conflict_that_has_got_worse_has_to_be_accepted_again() -> None:
@@ -745,6 +1085,7 @@ def test_conflict_that_has_got_worse_has_to_be_accepted_again() -> None:
                         },
                         "accepting": [
                             {
+                                "type": "with_speaker",
                                 "speaker_id": 1,
                                 "level": "avoid",
                                 "reason": same_institution,
@@ -760,7 +1101,12 @@ def test_conflict_that_has_got_worse_has_to_be_accepted_again() -> None:
             "/api/v1/debates/1/judges/1/accepted-conflicts",
             json={
                 "conflicts": [
-                    {"speaker_id": 1, "level": "never", "reason": same_institution},
+                    {
+                        "type": "with_speaker",
+                        "speaker_id": 1,
+                        "level": "never",
+                        "reason": same_institution,
+                    },
                 ],
             },
         ).raise_for_status()
@@ -785,9 +1131,10 @@ def test_only_a_conflict_that_the_judge_has_can_be_accepted() -> None:
             json={
                 "conflicts": [
                     {
+                        "type": "with_speaker",
                         "speaker_id": 3,
                         "level": "never",
-                        "reason": {"type": "speaker_conflict", "kind_id": 1},
+                        "reason": {"type": "judge_speaker_conflict", "kind_id": 1},
                     },
                 ],
             },
@@ -808,9 +1155,10 @@ def test_conflict_is_accepted_for_a_seat_that_exists() -> None:
             json={
                 "conflicts": [
                     {
+                        "type": "with_speaker",
                         "speaker_id": 3,
                         "level": "never",
-                        "reason": {"type": "speaker_conflict", "kind_id": 1},
+                        "reason": {"type": "judge_speaker_conflict", "kind_id": 1},
                     },
                 ],
             },

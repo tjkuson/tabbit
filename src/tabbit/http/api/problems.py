@@ -110,18 +110,6 @@ class RefusalError(Exception):
 
 
 @final
-class MissingOrInUse(Refusal):
-    type: Literal["/problems/missing-or-in-use"] = "/problems/missing-or-in-use"
-    title: str = "A related resource is missing or in use."
-
-
-@final
-class AlreadyExists(Refusal):
-    type: Literal["/problems/already-exists"] = "/problems/already-exists"
-    title: str = "The resource already exists."
-
-
-@final
 class NameTaken(Refusal):
     type: Literal["/problems/name-taken"] = "/problems/name-taken"
     title: str = "The name is already taken in this tournament."
@@ -140,9 +128,27 @@ class SequenceTaken(Refusal):
 
 
 @final
+class TournamentNotFound(Refusal):
+    type: Literal["/problems/tournament-not-found"] = "/problems/tournament-not-found"
+    title: str = "The tournament does not exist."
+
+
+@final
+class RoundNotFound(Refusal):
+    type: Literal["/problems/round-not-found"] = "/problems/round-not-found"
+    title: str = "The round does not exist."
+
+
+@final
 class TeamNotFound(Refusal):
     type: Literal["/problems/team-not-found"] = "/problems/team-not-found"
     title: str = "The team does not exist."
+
+
+@final
+class InstitutionNotFound(Refusal):
+    type: Literal["/problems/institution-not-found"] = "/problems/institution-not-found"
+    title: str = "The institution is not in the tournament."
 
 
 @final
@@ -232,6 +238,44 @@ class JudgeOnDebate(Refusal):
 
 
 @final
+class SameJudge(Refusal):
+    type: Literal["/problems/same-judge"] = "/problems/same-judge"
+    title: str = "A judge cannot have a conflict with themselves."
+
+
+@final
+class TeamInDraw(Refusal):
+    type: Literal["/problems/team-in-draw"] = "/problems/team-in-draw"
+    title: str = "The team is in a draw."
+
+
+@final
+class SpeakerHasSpoken(Refusal):
+    type: Literal["/problems/speaker-has-spoken"] = "/problems/speaker-has-spoken"
+    title: str = "The speaker has given a speech."
+
+
+@final
+class RoomInDraw(Refusal):
+    type: Literal["/problems/room-in-draw"] = "/problems/room-in-draw"
+    title: str = "The room is in a draw."
+
+
+@final
+class InstitutionInUse(Refusal):
+    type: Literal["/problems/institution-in-use"] = "/problems/institution-in-use"
+    title: str = (
+        "A speaker or judge is from the institution, or has a conflict with it."
+    )
+
+
+@final
+class ConflictKindInUse(Refusal):
+    type: Literal["/problems/conflict-kind-in-use"] = "/problems/conflict-kind-in-use"
+    title: str = "A recorded conflict is of this kind."
+
+
+@final
 class JudgesElsewhere(Refusal):
     type: Literal["/problems/judges-elsewhere"] = "/problems/judges-elsewhere"
     title: str = "Some of the judges are not where their moves start."
@@ -278,8 +322,8 @@ class ConflictsNotAccepted(Refusal):
     title: str = "A judge would join a debate without their conflicts accepted."
     conflicts: list[Conflict] = Field(
         description=(
-            "Every conflict that the request has to accept, between the judges and "
-            "the speakers in the debates that they would join."
+            "Every conflict that the request has to accept: those that the judges "
+            "would have with speakers and other judges in the debates that they join."
         ),
     )
 
@@ -336,6 +380,12 @@ class RoomTaken(Refusal):
 class BallotChanged(Refusal):
     type: Literal["/problems/ballot-changed"] = "/problems/ballot-changed"
     title: str = "This does not correct the latest revision of the ballot."
+
+
+@final
+class SpeakerNotOnTeam(Refusal):
+    type: Literal["/problems/speaker-not-on-team"] = "/problems/speaker-not-on-team"
+    title: str = "A speaker is not on the team that they spoke for."
 
 
 def not_found_response(name: str) -> APIRouterResponses:

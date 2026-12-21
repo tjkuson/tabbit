@@ -15,11 +15,12 @@ from pydantic import ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database.operations import institution as crud
+from tabbit.database.operations.institution import TabbitInstitutionInUseError
+from tabbit.database.operations.institution import TabbitInstitutionNameTakenError
 from tabbit.database.schemas.institution import Institution
 from tabbit.database.schemas.institution import InstitutionPatch
 from tabbit.database.schemas.tournament import Tournament
 from tabbit.database.session import SessionDep
-from tabbit.exceptions import TabbitInstitutionNameTakenError
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.views.dependencies import InstitutionsDep
@@ -132,7 +133,11 @@ async def remove_institution(
     session: SessionDep,
 ) -> Response:
     """Delete an institution that no speaker or judge has a link to."""
-    await crud.delete_institution(session, institution.id)
+    try:
+        await crud.delete_institution(session, institution.id)
+    except TabbitInstitutionInUseError as exc:
+        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
+
     return RedirectResponse(
         request.url_for("institutions_page", slug=tournament.slug),
         status_code=http.HTTPStatus.SEE_OTHER,

@@ -24,6 +24,11 @@ from tabbit.database.operations import motion as motion_crud
 from tabbit.database.operations import panel as panel_crud
 from tabbit.database.operations import round as crud
 from tabbit.database.operations.availability import count_available
+from tabbit.database.operations.draw import TabbitRoundHasBallotsError
+from tabbit.database.operations.draw import TabbitRoundHasJudgesError
+from tabbit.database.operations.round import TabbitLaterRoundDrawnError
+from tabbit.database.operations.round import TabbitRoundDrawnError
+from tabbit.database.operations.round import TabbitRoundSequenceTakenError
 from tabbit.database.schemas.debate import DebateDetails
 from tabbit.database.schemas.judge import JudgePlace
 from tabbit.database.schemas.room import Room
@@ -32,19 +37,14 @@ from tabbit.database.session import SessionDep
 from tabbit.debating import panels
 from tabbit.debating.british_parliamentary import DebatePosition
 from tabbit.debating.british_parliamentary import DecidedDebate
+from tabbit.debating.british_parliamentary import TabbitRoundUnfinishedError
 from tabbit.debating.british_parliamentary import Turnout
 from tabbit.debating.british_parliamentary import UndecidedDebate
 from tabbit.debating.judges import JudgeRole
 from tabbit.debating.panels import DebateId
-from tabbit.exceptions import TabbitLaterRoundDrawnError
-from tabbit.exceptions import TabbitOtherDrawError
-from tabbit.exceptions import TabbitRoomShortageError
-from tabbit.exceptions import TabbitRoundDrawnError
-from tabbit.exceptions import TabbitRoundHasBallotsError
-from tabbit.exceptions import TabbitRoundHasJudgesError
-from tabbit.exceptions import TabbitRoundSequenceTakenError
-from tabbit.exceptions import TabbitRoundUnfinishedError
-from tabbit.exceptions import TabbitTeamCountError
+from tabbit.debating.power_pairing.seatings import TabbitTeamCountError
+from tabbit.debating.rooms import TabbitRoomShortageError
+from tabbit.debating.rounds import TabbitOtherDrawError
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.views.dependencies import CurrentRoundDep
@@ -149,6 +149,10 @@ async def round_page(
     seats = await panel_crud.list_seats(session, round_.id)
     without_chair = await panel_crud.count_debates_without_chair(session, round_.id)
     absent_judges = await panel_crud.count_absent_judges(session, round_.id)
+    with_unaccepted = await panel_crud.count_debates_with_unaccepted_conflicts(
+        session,
+        round_.id,
+    )
     missing = []
     entered = []
     for details in debates:
@@ -178,6 +182,7 @@ async def round_page(
             "moved": [details for details in debates if details.has_moved],
             "debates_without_chair": without_chair,
             "absent_judges": absent_judges,
+            "debates_with_unaccepted_conflicts": with_unaccepted,
             "seats": [
                 ShownSeat(judge_id=judge_id, debate_id=seat.debate_id, role=seat.role)
                 for judge_id, seat in seats.items()

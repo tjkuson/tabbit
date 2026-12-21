@@ -14,10 +14,11 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 
 from tabbit.database.operations import room as crud
+from tabbit.database.operations.room import TabbitRoomInDrawError
+from tabbit.database.operations.room import TabbitRoomNameTakenError
 from tabbit.database.schemas.room import Room
 from tabbit.database.schemas.room import RoomPatch
 from tabbit.database.session import SessionDep
-from tabbit.exceptions import TabbitRoomNameTakenError
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.views.dependencies import TournamentDep
@@ -197,7 +198,11 @@ async def remove_room(
     session: SessionDep,
 ) -> Response:
     """Delete a room that no debate is in."""
-    await crud.delete_room(session, room.id)
+    try:
+        await crud.delete_room(session, room.id)
+    except TabbitRoomInDrawError as exc:
+        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
+
     return RedirectResponse(
         request.url_for("rooms_page", slug=tournament.slug),
         status_code=http.HTTPStatus.SEE_OTHER,

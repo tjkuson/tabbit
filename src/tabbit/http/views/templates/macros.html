@@ -29,6 +29,16 @@
 </select>
 {% endmacro %}
 
+{% macro conflict_institution_field(id, institutions) %}
+<label for="{{ id }}">Institution</label>
+<select id="{{ id }}" name="institution_id" required>
+    <option value="">Choose an institution</option>
+    {% for institution in institutions %}
+    <option value="{{ institution.id }}">{{ institution.name }}</option>
+    {% endfor %}
+</select>
+{% endmacro %}
+
 {% macro kind_field(id, kinds) %}
 <label for="{{ id }}">Kind of conflict</label>
 <select id="{{ id }}" name="kind_id" required>
@@ -70,7 +80,7 @@
 </p>
 {% endmacro %}
 
-{% macro conflict_in_words(conflict) %}{{ conflict.judge.name }} and {{ conflict.speaker.name }} ({{ conflict.team.name }}): {{ conflict.reason }} ({{ conflict.level.value }}){% endmacro %}
+{% macro conflict_in_words(conflict) %}{{ conflict.between }}: {{ conflict.reason }} ({{ conflict.level.value }}){% endmacro %}
 
 {% macro take_off_form(action, judge) %}
 <form method="post" action="{{ action }}">

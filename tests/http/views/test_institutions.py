@@ -54,12 +54,12 @@ def test_institution_is_only_deleted_from_its_own_tournament() -> None:
 
 
 def test_only_an_unused_institution_can_be_deleted() -> None:
-    """The page does not offer to delete one that a speaker or judge has a link to."""
+    """An institution that a speaker or judge has a link to cannot be deleted."""
     with http_client() as client:
         client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         client.post(
             "/tournaments/iv/institutions",
-            data={"names": "Imperial\nManchester\nOxford\nZagreb"},
+            data={"names": "Imperial\nManchester\nOxford\nZagreb\nCambridge"},
         )
         client.post(
             "/tournaments/iv/teams",
@@ -88,9 +88,16 @@ def test_only_an_unused_institution_can_be_deleted() -> None:
             "/tournaments/iv/judges/1/institution-conflicts",
             data={"institution_id": 3, "kind_id": 1},
         )
+        client.post(
+            "/tournaments/iv/teams/1/speakers/1/institution-conflicts",
+            data={"institution_id": 4, "kind_id": 1},
+        )
         page = client.get("/tournaments/iv/institutions")
+        refused = client.post("/tournaments/iv/institutions/1/delete")
 
+    assert refused.status_code == http.HTTPStatus.CONFLICT
     assert "Delete Imperial" not in page.text
     assert "Delete Manchester" not in page.text
     assert "Delete Oxford" not in page.text
-    assert "Delete Zagreb" in page.text
+    assert "Delete Zagreb" not in page.text
+    assert "Delete Cambridge" in page.text

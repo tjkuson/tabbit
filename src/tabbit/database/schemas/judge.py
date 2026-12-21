@@ -4,8 +4,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import final
 
-from tabbit.database.schemas.conflict import InstitutionConflict
-from tabbit.database.schemas.conflict import SpeakerConflict
+from tabbit.database.schemas.conflict import JudgeInstitutionConflict
+from tabbit.database.schemas.conflict import JudgeSpeakerConflict
+from tabbit.database.schemas.conflict_kind import ConflictKind
 from tabbit.database.schemas.institution import Institution
 from tabbit.debating.judges import Conflict
 from tabbit.debating.judges import JudgeRole
@@ -40,6 +41,15 @@ class Judge:
 
 @final
 @dataclass(frozen=True, slots=True)
+class JudgeJudgeConflict:
+    """Schema for a judge's conflict with another judge, who is the one given."""
+
+    judge: Judge
+    kind: ConflictKind
+
+
+@final
+@dataclass(frozen=True, slots=True)
 class JudgeDetails:
     """Schema for a judge with their institution and recorded conflicts."""
 
@@ -49,8 +59,9 @@ class JudgeDetails:
     name: str
     highest_role: JudgeRole
     base_score: int
-    institution_conflicts: Sequence[InstitutionConflict]
-    speaker_conflicts: Sequence[SpeakerConflict]
+    institution_conflicts: Sequence[JudgeInstitutionConflict]
+    speaker_conflicts: Sequence[JudgeSpeakerConflict]
+    judge_conflicts: Sequence[JudgeJudgeConflict]
 
 
 @final

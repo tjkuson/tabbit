@@ -1,23 +1,16 @@
 import http
-import logging
-import sqlite3
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response
-from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException
 
-from tabbit.http.api.problems import AlreadyExists
 from tabbit.http.api.problems import InvalidInput
 from tabbit.http.api.problems import InvalidRequest
-from tabbit.http.api.problems import MissingOrInUse
 from tabbit.http.api.problems import Problem
 from tabbit.http.api.problems import ProblemResponse
 from tabbit.http.api.problems import RefusalError
 from tabbit.http.views.templating import templates
-
-logger = logging.getLogger(__name__)
 
 
 async def http_error_handler(request: Request, exc: HTTPException) -> Response:
@@ -81,33 +74,6 @@ async def validation_error_handler(
 async def refusal_handler(_request: Request, exc: RefusalError) -> Response:
     """Respond with the problem details of a request that the API refused."""
     return ProblemResponse(exc.refusal)
-
-
-async def integrity_error_handler(request: Request, exc: IntegrityError) -> Response:
-    """Explain a constraint violation that the user can resolve.
-
-    Raises:
-        IntegrityError: If the violation is not a recognized one, which makes
-            it a bug rather than a conflict.
-    """
-    match exc.orig:
-        case sqlite3.IntegrityError(
-            sqlite_errorcode=sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY,
-        ):
-            refusal = MissingOrInUse()
-        case sqlite3.IntegrityError(
-            sqlite_errorcode=sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY
-            | sqlite3.SQLITE_CONSTRAINT_UNIQUE,
-        ):
-            refusal = AlreadyExists()
-        case _:
-            raise exc
-
-    logger.info("Constraint violation.", extra={"violation": exc.orig})
-    if _is_for_api(request):
-        return ProblemResponse(refusal)
-
-    return await http_error_handler(request, HTTPException(refusal.status))
 
 
 def _is_for_api(request: Request) -> bool:

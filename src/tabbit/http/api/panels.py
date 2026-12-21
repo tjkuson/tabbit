@@ -10,14 +10,14 @@ from tabbit.database.operations import panel as crud
 from tabbit.database.operations import round as round_crud
 from tabbit.database.session import SessionDep
 from tabbit.debating.judges import JudgeId
+from tabbit.debating.judges import TabbitJudgesNotFoundError
 from tabbit.debating.panels import DebateId
 from tabbit.debating.panels import TabbitChairTakenError
 from tabbit.debating.panels import TabbitConflictsNotAcceptedError
 from tabbit.debating.panels import TabbitConflictsNotFoundError
 from tabbit.debating.panels import TabbitJudgesElsewhereError
 from tabbit.debating.panels import TabbitJudgesUnavailableError
-from tabbit.exceptions import TabbitJudgesNotFoundError
-from tabbit.exceptions import TabbitOtherDrawError
+from tabbit.debating.rounds import TabbitOtherDrawError
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.problems import ChairTaken
 from tabbit.http.api.problems import ConflictsNotAccepted
@@ -120,10 +120,11 @@ async def accept_conflicts(
     accepted: AcceptedConflicts,
     session: SessionDep,
 ) -> None:
-    """Accept conflicts between a judge and speakers in a debate that they are on.
+    """Accept conflicts that a judge has with speakers or judges in their debate.
 
     This is for a conflict that came about after the judge was put on the debate.
-    One that is already accepted can be accepted again.
+    One between two judges is accepted for both of them, whichever of the two it is
+    accepted through. One that is already accepted can be accepted again.
     """
     accepting = [conflict.to_domain() for conflict in accepted.conflicts]
     try:

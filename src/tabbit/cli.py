@@ -15,9 +15,9 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from tabbit.asgi import app
 from tabbit.config.logger import setup_logging
 from tabbit.config.settings import settings
+from tabbit.database.session import TabbitDatabaseVersionError
 from tabbit.database.session import create_schema
 from tabbit.database.session import open_engine
-from tabbit.exceptions import TabbitDatabaseVersionError
 
 
 @final

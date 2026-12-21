@@ -9,13 +9,16 @@ from fastapi import Request
 from fastapi import Response
 
 from tabbit.database.operations import conflict_kind as crud
+from tabbit.database.operations.conflict_kind import TabbitConflictKindInUseError
+from tabbit.database.operations.conflict_kind import TabbitConflictKindNameTakenError
+from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas import conflict_kind as db_schemas
 from tabbit.database.session import SessionDep
-from tabbit.exceptions import TabbitConflictKindNameTakenError
 from tabbit.http.api.enums import Tags
-from tabbit.http.api.problems import MissingOrInUse
+from tabbit.http.api.problems import ConflictKindInUse
 from tabbit.http.api.problems import NameTaken
 from tabbit.http.api.problems import RefusalError
+from tabbit.http.api.problems import TournamentNotFound
 from tabbit.http.api.problems import conflict_response
 from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.conflict_kind import ConflictKind
@@ -37,7 +40,7 @@ conflict_kinds_router: Final = APIRouter(
         "A kind of conflict with this name already exists in this tournament, "
         "or the tournament does not exist",
         NameTaken,
-        MissingOrInUse,
+        TournamentNotFound,
     ),
 )
 async def create_conflict_kind(
@@ -56,6 +59,8 @@ async def create_conflict_kind(
         db_kind = await crud.create_conflict_kind(session, kind_create)
     except TabbitConflictKindNameTakenError as exc:
         raise RefusalError(NameTaken()) from exc
+    except TabbitTournamentNotFoundError as exc:
+        raise RefusalError(TournamentNotFound()) from exc
     response.headers["Location"] = str(
         request.url_for("get_conflict_kind", kind_id=db_kind.id)
     )
@@ -82,14 +87,17 @@ async def get_conflict_kind(
     "/{kind_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("kind of conflict")
-    | conflict_response("A judge has a conflict of this kind", MissingOrInUse),
+    | conflict_response("A recorded conflict is of this kind", ConflictKindInUse),
 )
 async def delete_conflict_kind(
     kind_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete an existing kind of conflict."""
-    deleted_id = await crud.delete_conflict_kind(session, kind_id)
+    """Delete a kind of conflict that is not in use."""
+    try:
+        deleted_id = await crud.delete_conflict_kind(session, kind_id)
+    except TabbitConflictKindInUseError as exc:
+        raise RefusalError(ConflictKindInUse()) from exc
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Kind of conflict not found.")
 

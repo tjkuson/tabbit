@@ -15,10 +15,31 @@ from typing import final
 from tabbit.debating.power_pairing.history import History
 from tabbit.debating.power_pairing.pull_ups import PullUpChoices
 from tabbit.debating.power_pairing.seatings import Seatings
-from tabbit.exceptions import TabbitBallotError
-from tabbit.exceptions import TabbitDebateError
-from tabbit.exceptions import TabbitRoundUnfinishedError
-from tabbit.exceptions import TabbitTeamCountError
+from tabbit.debating.power_pairing.seatings import TabbitTeamCountError
+from tabbit.exceptions import TabbitError
+
+
+@final
+class TabbitDebateError(TabbitError):
+    pass
+
+
+class TabbitBallotError(TabbitError, ValueError):
+    pass
+
+
+@final
+class TabbitTiedTeamsError(TabbitBallotError):
+    """Each tie has the positions of the teams that are level with each other."""
+
+    def __init__(self, ties: Sequence[Sequence[DebatePosition]]) -> None:
+        super().__init__("Two teams cannot have the same total points.")
+        self.ties = ties
+
+
+@final
+class TabbitRoundUnfinishedError(TabbitError):
+    pass
 
 
 @final
@@ -53,15 +74,6 @@ class Result:
     @property
     def rank(self) -> int:
         return len(DebatePosition) - self.team_points
-
-
-@final
-class TabbitTiedTeamsError(TabbitBallotError):
-    """Each tie has the positions of the teams that are level with each other."""
-
-    def __init__(self, ties: Sequence[Sequence[DebatePosition]]) -> None:
-        super().__init__("Two teams cannot have the same total points.")
-        self.ties = ties
 
 
 @final
@@ -143,27 +155,6 @@ class DecidedDebate(_DrawnDebate):
 
 
 type Debate = UndecidedDebate | DecidedDebate
-
-
-@final
-@dataclass(frozen=True, slots=True)
-class Progress:
-    """How many debates a round has, and how many of them have a ballot."""
-
-    debates: int
-    ballots: int
-
-    @property
-    def is_drawn(self) -> bool:
-        return self.debates > 0
-
-    @property
-    def missing_ballots(self) -> int:
-        return self.debates - self.ballots
-
-    @property
-    def is_finished(self) -> bool:
-        return self.is_drawn and self.missing_ballots == 0
 
 
 type TeamHistory = History[DebatePosition]

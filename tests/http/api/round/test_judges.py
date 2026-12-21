@@ -80,7 +80,7 @@ def test_round_only_has_judges_from_its_own_tournament() -> None:
         client.post(
             "/api/v1/judges",
             json={
-                "name": "Nikola Tesla",
+                "name": "Milka Trnina",
                 "tournament_id": 2,
                 "institution_id": None,
                 "highest_role": "chair",

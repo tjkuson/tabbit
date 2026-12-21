@@ -5,13 +5,11 @@ from fastapi import Depends
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException
 
 from tabbit.http.api.problems import RefusalError
 from tabbit.http.api.root import api_router
 from tabbit.http.exception_handlers import http_error_handler
-from tabbit.http.exception_handlers import integrity_error_handler
 from tabbit.http.exception_handlers import refusal_handler
 from tabbit.http.exception_handlers import validation_error_handler
 from tabbit.http.origin import require_same_origin
@@ -30,7 +28,6 @@ def setup_app() -> FastAPI:
         dependencies=[Depends(require_same_origin)],
         exception_handlers={
             HTTPException: http_error_handler,
-            IntegrityError: integrity_error_handler,
             RefusalError: refusal_handler,
             RequestValidationError: validation_error_handler,
         },

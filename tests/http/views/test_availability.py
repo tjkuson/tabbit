@@ -14,7 +14,7 @@ def _add_tournament(client: TestClient) -> None:
         ("Manchester A", "Alan Turing"),
         ("Imperial A", "Ada Lovelace"),
         ("Oxford A", "Dorothy Hodgkin"),
-        ("Zagreb A", "Nikola Tesla"),
+        ("Zagreb A", "Milka Trnina"),
     ):
         client.post(
             "/tournaments/iv/teams",
@@ -215,7 +215,7 @@ def test_drawn_round_keeps_its_teams() -> None:
     assert "Round 1" not in page.text
     assert refused.status_code == http.HTTPStatus.CONFLICT
     assert (
-        "Nothing was changed for Zagreb A (Nikola Tesla, Emmeline Pankhurst), Round 1."
+        "Nothing was changed for Zagreb A (Milka Trnina, Emmeline Pankhurst), Round 1."
         in refused.text
     )
     assert all(team["is_available"] for team in teams)

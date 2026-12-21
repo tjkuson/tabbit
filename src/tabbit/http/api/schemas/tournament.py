@@ -7,6 +7,7 @@ from pydantic import ConfigDict
 from pydantic import Field
 from pydantic import StringConstraints
 
+from tabbit.debating.judges import PanelInstitutionRule
 from tabbit.debating.judges import SameInstitutionRule
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import Page
@@ -43,6 +44,16 @@ class TournamentCreate(BaseModel):
         ),
         examples=[SameInstitutionRule.NEVER],
     )
+    panel_institution_rule: PanelInstitutionRule = Field(
+        default=PanelInstitutionRule.AVOID,
+        description=(
+            "Whether two judges who share an institution should not be on a debate "
+            "together at all, should be only if nobody better is free, or it does "
+            "not matter. They share an institution if each of them is from it, or "
+            "has a conflict with it."
+        ),
+        examples=[PanelInstitutionRule.AVOID],
+    )
 
 
 @final
@@ -73,6 +84,15 @@ class Tournament(BaseModel):
         ),
         examples=[SameInstitutionRule.NEVER],
     )
+    panel_institution_rule: PanelInstitutionRule = Field(
+        description=(
+            "Whether two judges who share an institution should not be on a debate "
+            "together at all, should be only if nobody better is free, or it does "
+            "not matter. They share an institution if each of them is from it, or "
+            "has a conflict with it."
+        ),
+        examples=[PanelInstitutionRule.AVOID],
+    )
 
 
 @final
@@ -101,6 +121,14 @@ class TournamentPatch(BaseModel):
             "updated if unset."
         ),
         examples=[SameInstitutionRule.AVOID],
+    )
+    panel_institution_rule: PanelInstitutionRule | MISSING = Field(
+        default=MISSING,
+        description=(
+            "The updated rule for two judges who share an institution; not updated "
+            "if unset."
+        ),
+        examples=[PanelInstitutionRule.IGNORE],
     )
 
 

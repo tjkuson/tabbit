@@ -12,6 +12,7 @@ from tabbit.database.models import Tournament
 from tabbit.database.session import create_schema
 from tabbit.database.session import get_session
 from tabbit.database.session import open_engine
+from tabbit.debating.judges import PanelInstitutionRule
 from tabbit.debating.judges import SameInstitutionRule
 
 
@@ -24,6 +25,7 @@ async def _add_next_tournament(engine: AsyncEngine) -> None:
             name="Manchester IV",
             slug=f"iv{count}",
             same_institution_rule=SameInstitutionRule.NEVER,
+            panel_institution_rule=PanelInstitutionRule.AVOID,
         )
         session.add(tournament)
 

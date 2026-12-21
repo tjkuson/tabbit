@@ -6,12 +6,31 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import final
 
-from tabbit.exceptions import TabbitDebateHeldError
-from tabbit.exceptions import TabbitOtherDrawError
-from tabbit.exceptions import TabbitRoomShortageError
-from tabbit.exceptions import TabbitRoomTakenError
-from tabbit.exceptions import TabbitRoomUnavailableError
-from tabbit.exceptions import TabbitRoundFinishedError
+from tabbit.debating.rounds import TabbitOtherDrawError
+from tabbit.debating.rounds import TabbitRoundFinishedError
+from tabbit.exceptions import TabbitError
+
+
+@final
+class TabbitRoomUnavailableError(TabbitError):
+    pass
+
+
+@final
+class TabbitRoomTakenError(TabbitError):
+    pass
+
+
+@final
+class TabbitRoomShortageError(TabbitError):
+    def __init__(self, missing_rooms: int) -> None:
+        super().__init__(f"{missing_rooms} debates would be without a room.")
+        self.missing_rooms = missing_rooms
+
+
+@final
+class TabbitDebateHeldError(TabbitError):
+    pass
 
 
 @final

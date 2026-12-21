@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 
 from tabbit.database.operations import ballot as crud
+from tabbit.database.operations.ballot import TabbitBallotChangedError
 from tabbit.database.schemas.debate import DebateDetails
 from tabbit.database.schemas.team import TeamDetails
 from tabbit.database.schemas.tournament import Tournament
@@ -29,7 +30,6 @@ from tabbit.debating.british_parliamentary import DecidedDebate
 from tabbit.debating.british_parliamentary import Speech
 from tabbit.debating.british_parliamentary import TabbitTiedTeamsError
 from tabbit.debating.british_parliamentary import UndecidedDebate
-from tabbit.exceptions import TabbitBallotChangedError
 from tabbit.http.api.schemas.fields import NonNegativeInt64
 from tabbit.http.views.dependencies import DebateDep
 from tabbit.http.views.dependencies import TournamentDep

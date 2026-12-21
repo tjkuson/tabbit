@@ -12,9 +12,19 @@ from typing import final
 from tabbit.debating.power_pairing._combinatorics import Ticket
 from tabbit.debating.power_pairing._combinatorics import compositions
 from tabbit.debating.power_pairing._combinatorics import multinomial
-from tabbit.exceptions import TabbitTeamCountError
+from tabbit.exceptions import TabbitError
 
 type _Taken = tuple[int, ...]
+
+
+@final
+class TabbitTeamCountError(TabbitError):
+    def __init__(self, team_count: int, teams_per_debate: int) -> None:
+        super().__init__(
+            f"Debates of {teams_per_debate} cannot be filled with {team_count} teams.",
+        )
+        self.team_count = team_count
+        self.teams_per_debate = teams_per_debate
 
 
 @final

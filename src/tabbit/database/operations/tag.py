@@ -1,19 +1,28 @@
+from typing import final
+
 from sqlalchemy import delete
 from sqlalchemy import exists
 from sqlalchemy import select
+from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
+from tabbit.database.operations.speaker import TabbitSpeakersNotFoundError
+from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas.judge import Judge
 from tabbit.database.schemas.speaker import Speaker
 from tabbit.database.schemas.tag import ListTagsQuery
 from tabbit.database.schemas.tag import Tag
 from tabbit.database.schemas.tag import TagCreate
 from tabbit.database.schemas.tag import TagPatch
-from tabbit.exceptions import TabbitJudgesNotFoundError
-from tabbit.exceptions import TabbitSpeakersNotFoundError
-from tabbit.exceptions import TabbitTagNameTakenError
+from tabbit.debating.judges import TabbitJudgesNotFoundError
+from tabbit.exceptions import TabbitError
 from tabbit.sentinel import Unset
+
+
+@final
+class TabbitTagNameTakenError(TabbitError):
+    pass
 
 
 async def create_tag(
@@ -30,9 +39,12 @@ async def create_tag(
         The created tag.
 
     Raises:
-        sqlalchemy.exc.IntegrityError: If the tournament does not exist.
+        TabbitTournamentNotFoundError: If the tournament does not exist.
         TabbitTagNameTakenError: If another tag in the tournament has the name.
     """
+    tournament_model = await session.get(models.Tournament, tag_create.tournament_id)
+    if tournament_model is None:
+        raise TabbitTournamentNotFoundError
     if await _is_name_taken(session, tag_create.tournament_id, tag_create.name):
         raise TabbitTagNameTakenError
 
@@ -162,7 +174,7 @@ async def add_speakers_to_tag(
     tag_id: int,
     speaker_ids: set[int],
 ) -> int | None:
-    """Add speakers to a tag.
+    """Add speakers to a tag. One who already has the tag keeps it.
 
     Args:
         session: The database session to use for the operation.
@@ -189,15 +201,18 @@ async def add_speakers_to_tag(
     if missing_ids != set():
         raise TabbitSpeakersNotFoundError(missing_ids)
 
-    session.add_all(
-        models.SpeakerTag(
-            speaker_id=speaker_id,
-            tag_id=tag_id,
-            tournament_id=tag_model.tournament_id,
+    if len(speaker_ids) > 0:
+        await session.execute(
+            insert(models.SpeakerTag).on_conflict_do_nothing(),
+            [
+                {
+                    "speaker_id": speaker_id,
+                    "tag_id": tag_id,
+                    "tournament_id": tag_model.tournament_id,
+                }
+                for speaker_id in speaker_ids
+            ],
         )
-        for speaker_id in speaker_ids
-    )
-    await session.flush()
     return tag_id
 
 
@@ -256,7 +271,7 @@ async def add_judges_to_tag(
     tag_id: int,
     judge_ids: set[int],
 ) -> int | None:
-    """Add judges to a tag.
+    """Add judges to a tag. One who already has the tag keeps it.
 
     Args:
         session: The database session to use for the operation.
@@ -283,15 +298,18 @@ async def add_judges_to_tag(
     if missing_ids != set():
         raise TabbitJudgesNotFoundError(missing_ids)
 
-    session.add_all(
-        models.JudgeTag(
-            judge_id=judge_id,
-            tag_id=tag_id,
-            tournament_id=tag_model.tournament_id,
+    if len(judge_ids) > 0:
+        await session.execute(
+            insert(models.JudgeTag).on_conflict_do_nothing(),
+            [
+                {
+                    "judge_id": judge_id,
+                    "tag_id": tag_id,
+                    "tournament_id": tag_model.tournament_id,
+                }
+                for judge_id in judge_ids
+            ],
         )
-        for judge_id in judge_ids
-    )
-    await session.flush()
     return tag_id
 
 

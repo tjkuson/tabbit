@@ -20,9 +20,18 @@ async def _in_memory_engine() -> AsyncGenerator[AsyncEngine]:
 
 
 @contextlib.contextmanager
-def http_client() -> Generator[TestClient]:
-    """Create an HTTP test client backed by an in-memory database."""
+def http_client(*, raise_server_exceptions: bool = True) -> Generator[TestClient]:
+    """Create an HTTP test client backed by an in-memory database.
+
+    Args:
+        raise_server_exceptions: Whether a bug in the server fails the test, rather
+            than being answered as it would be for a real client.
+    """
     app = setup_app()
     app.dependency_overrides[get_engine] = _in_memory_engine
-    with TestClient(app, backend_options={"use_uvloop": True}) as client:
+    with TestClient(
+        app,
+        raise_server_exceptions=raise_server_exceptions,
+        backend_options={"use_uvloop": True},
+    ) as client:
         yield client

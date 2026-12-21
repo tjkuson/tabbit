@@ -16,6 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database.operations import conflict_kind as crud
 from tabbit.database.operations import tournament as tournament_crud
+from tabbit.database.operations.conflict_kind import TabbitConflictKindInUseError
+from tabbit.database.operations.conflict_kind import TabbitConflictKindNameTakenError
 from tabbit.database.schemas.conflict_kind import ConflictKind
 from tabbit.database.schemas.conflict_kind import ConflictKindCreate
 from tabbit.database.schemas.conflict_kind import ConflictKindPatch
@@ -23,8 +25,8 @@ from tabbit.database.schemas.tournament import Tournament
 from tabbit.database.schemas.tournament import TournamentPatch
 from tabbit.database.session import SessionDep
 from tabbit.debating.judges import ConflictLevel
+from tabbit.debating.judges import PanelInstitutionRule
 from tabbit.debating.judges import SameInstitutionRule
-from tabbit.exceptions import TabbitConflictKindNameTakenError
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.views.dependencies import ConflictKindsDep
@@ -53,6 +55,13 @@ class SameInstitutionForm(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     rule: SameInstitutionRule
+
+
+@final
+class PanelInstitutionForm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rule: PanelInstitutionRule
 
 
 @final
@@ -91,6 +100,25 @@ async def change_same_institution_rule(
         session,
         tournament.id,
         TournamentPatch(same_institution_rule=form.rule),
+    )
+    return RedirectResponse(
+        request.url_for("conflicts_page", slug=tournament.slug),
+        status_code=http.HTTPStatus.SEE_OTHER,
+    )
+
+
+@conflicts_router.post("/panel-institution")
+async def change_panel_institution_rule(
+    request: Request,
+    tournament: TournamentDep,
+    form: Annotated[PanelInstitutionForm, Form()],
+    session: SessionDep,
+) -> Response:
+    """Change what happens if two judges on a debate share an institution."""
+    await tournament_crud.patch_tournament(
+        session,
+        tournament.id,
+        TournamentPatch(panel_institution_rule=form.rule),
     )
     return RedirectResponse(
         request.url_for("conflicts_page", slug=tournament.slug),
@@ -164,8 +192,12 @@ async def remove_conflict_kind(
     kind: ConflictKindDep,
     session: SessionDep,
 ) -> Response:
-    """Delete a kind of conflict that no judge has."""
-    await crud.delete_conflict_kind(session, kind.id)
+    """Delete a kind of conflict that no recorded conflict is of."""
+    try:
+        await crud.delete_conflict_kind(session, kind.id)
+    except TabbitConflictKindInUseError as exc:
+        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
+
     return RedirectResponse(
         request.url_for("conflicts_page", slug=tournament.slug),
         status_code=http.HTTPStatus.SEE_OTHER,
@@ -182,6 +214,7 @@ async def _conflicts_context(
     return {
         "tournament": tournament,
         "rules": list(SameInstitutionRule),
+        "panel_rules": list(PanelInstitutionRule),
         "kinds": kinds,
         "used_ids": used_ids,
         "levels": list(ConflictLevel),

@@ -1,5 +1,6 @@
 import http
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tabbit.testing import http_client
@@ -52,14 +53,14 @@ def test_speakers_can_be_from_different_institutions() -> None:
                 "name": "Composite A",
                 "first_speaker": "Ada Lovelace",
                 "first_institution_id": 1,
-                "second_speaker": "Nikola Tesla",
+                "second_speaker": "Milka Trnina",
                 "second_institution_id": 2,
             },
         )
         before = client.get("/api/v1/speakers").json()
         client.post(
             "/tournaments/iv/teams/1/speakers/2",
-            data={"name": "Nikola Tesla", "institution_id": "none"},
+            data={"name": "Milka Trnina", "institution_id": "none"},
         )
         after = client.get("/api/v1/speakers").json()
 
@@ -128,6 +129,84 @@ def test_speakers_can_be_replaced() -> None:
         response = client.get("/tournaments/iv/teams")
 
     assert "Marie Stopes, Ada Lovelace" in response.text
+
+
+def test_speaker_conflict_with_an_institution_is_recorded_and_removed() -> None:
+    """The team's page lists it for the speaker who has it, until it is removed."""
+    with http_client() as client:
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/tournaments/iv/institutions",
+            data={"names": "Manchester\nImperial"},
+        )
+        client.post(
+            "/tournaments/iv/teams",
+            data={
+                "name": "Manchester A",
+                "first_speaker": "Alan Turing",
+                "first_institution_id": 1,
+                "second_speaker": "Emmeline Pankhurst",
+                "second_institution_id": 1,
+            },
+        )
+        client.post(
+            "/tournaments/iv/conflicts/kinds",
+            data={"name": "Former member", "level": "avoid"},
+        )
+        recorded = client.post(
+            "/tournaments/iv/teams/1/speakers/1/institution-conflicts",
+            data={"institution_id": 2, "kind_id": 1},
+        )
+        removed = client.post(
+            "/tournaments/iv/teams/1/speakers/1/institution-conflicts/2/1/delete",
+        )
+
+    conflict = "Every judge from Imperial, or with a conflict with it: Former member"
+    assert f"{conflict} (avoid)" in recorded.text
+    assert "Remove Former member: Imperial, for Alan Turing" in recorded.text
+    assert conflict not in removed.text
+
+
+@pytest.mark.parametrize(
+    ("path", "form"),
+    [
+        (
+            "/tournaments/iv/teams",
+            {
+                "name": "Oxford A",
+                "first_speaker": "Marie Stopes",
+                "first_institution_id": "none",
+                "second_speaker": "Ada Lovelace",
+                "second_institution_id": 1,
+            },
+        ),
+        (
+            "/tournaments/iv/teams/1/speakers",
+            {"name": "Marie Stopes", "institution_id": 1},
+        ),
+        (
+            "/tournaments/iv/teams/1/speakers/1",
+            {"name": "Marie Stopes", "institution_id": 1},
+        ),
+        (
+            "/tournaments/iv/teams/1/speakers/1/institution-conflicts",
+            {"institution_id": 1, "kind_id": 1},
+        ),
+    ],
+)
+def test_team_form_cannot_choose_an_institution_that_is_gone(
+    path: str,
+    form: dict[str, str | int],
+) -> None:
+    """Choosing one that was deleted after the page was opened saves nothing."""
+    with http_client() as client:
+        _add_teams(client, "Manchester A")
+        response = client.post(path, data=form)
+        teams = client.get("/tournaments/iv/teams")
+
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert "Nothing was changed" in response.text
+    assert "Marie Stopes" not in teams.text
 
 
 def test_speaker_is_only_found_on_their_own_team() -> None:

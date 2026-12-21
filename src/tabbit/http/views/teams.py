@@ -15,9 +15,17 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tabbit.database.operations import conflict as conflict_crud
 from tabbit.database.operations import debate as debate_crud
 from tabbit.database.operations import speaker as speaker_crud
 from tabbit.database.operations import team as crud
+from tabbit.database.operations.conflict_kind import TabbitConflictKindNotFoundError
+from tabbit.database.operations.institution import TabbitInstitutionNotFoundError
+from tabbit.database.operations.speaker import TabbitSpeakerHasSpokenError
+from tabbit.database.operations.team import TabbitTeamInDrawError
+from tabbit.database.operations.team import TabbitTeamNameTakenError
+from tabbit.database.schemas.conflict_kind import ConflictKind
+from tabbit.database.schemas.institution import Institution
 from tabbit.database.schemas.speaker import Speaker
 from tabbit.database.schemas.speaker import SpeakerCreate
 from tabbit.database.schemas.speaker import SpeakerPatch
@@ -28,9 +36,9 @@ from tabbit.database.schemas.tournament import Tournament
 from tabbit.database.session import SessionDep
 from tabbit.debating.british_parliamentary import DecidedDebate
 from tabbit.debating.british_parliamentary import UndecidedDebate
-from tabbit.exceptions import TabbitTeamNameTakenError
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import PositiveInt64
+from tabbit.http.views.dependencies import ConflictKindsDep
 from tabbit.http.views.dependencies import InstitutionsDep
 from tabbit.http.views.dependencies import TournamentDep
 from tabbit.http.views.forms import InstitutionChoice
@@ -91,6 +99,14 @@ class SpeakerForm(BaseModel):
     institution_id: InstitutionChoice
 
 
+@final
+class SpeakerInstitutionConflictForm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    institution_id: PositiveInt64
+    kind_id: PositiveInt64
+
+
 @teams_router.get("")
 async def teams_page(
     request: Request,
@@ -148,11 +164,17 @@ async def add_team(
         (form.first_speaker, form.first_institution_id),
         (form.second_speaker, form.second_institution_id),
     ]
-    for name, institution_id in speakers:
-        await speaker_crud.create_speaker(
-            session,
-            SpeakerCreate(team_id=team.id, institution_id=institution_id, name=name),
-        )
+    try:
+        for name, institution_id in speakers:
+            speaker_create = SpeakerCreate(
+                team_id=team.id,
+                institution_id=institution_id,
+                name=name,
+            )
+            await speaker_crud.create_speaker(session, speaker_create)
+    except TabbitInstitutionNotFoundError as exc:
+        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
+
     return RedirectResponse(
         request.url_for("teams_page", slug=tournament.slug),
         status_code=http.HTTPStatus.SEE_OTHER,
@@ -165,14 +187,15 @@ async def team_page(
     tournament: TournamentDep,
     team: TeamDep,
     institutions: InstitutionsDep,
+    kinds: ConflictKindsDep,
     session: SessionDep,
 ) -> Response:
-    """Show a team's speakers and debates, with forms to change them."""
-    context = await _team_context(session, tournament, team)
+    """Show a team's speakers, conflicts, and debates, with forms to change them."""
+    context = await _team_context(session, tournament, team, institutions, kinds)
     return templates.TemplateResponse(
         request=request,
         name="team.html",
-        context={**context, "institutions": institutions, "refused": None},
+        context={**context, "refused": None},
     )
 
 
@@ -182,6 +205,7 @@ async def rename_team(
     tournament: TournamentDep,
     team: TeamDep,
     institutions: InstitutionsDep,
+    kinds: ConflictKindsDep,
     form: Annotated[TeamNameForm, Form()],
     session: SessionDep,
 ) -> Response:
@@ -189,11 +213,11 @@ async def rename_team(
     try:
         await crud.patch_team(session, team.id, TeamPatch(name=form.name))
     except TabbitTeamNameTakenError:
-        context = await _team_context(session, tournament, team)
+        context = await _team_context(session, tournament, team, institutions, kinds)
         return templates.TemplateResponse(
             request=request,
             name="team.html",
-            context={**context, "institutions": institutions, "refused": form},
+            context={**context, "refused": form},
             status_code=http.HTTPStatus.CONFLICT,
         )
 
@@ -211,7 +235,11 @@ async def remove_team(
     session: SessionDep,
 ) -> Response:
     """Delete a team that has not been drawn."""
-    await crud.delete_team(session, team.id)
+    try:
+        await crud.delete_team(session, team.id)
+    except TabbitTeamInDrawError as exc:
+        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
+
     return RedirectResponse(
         request.url_for("teams_page", slug=tournament.slug),
         status_code=http.HTTPStatus.SEE_OTHER,
@@ -227,14 +255,16 @@ async def add_speaker(
     session: SessionDep,
 ) -> Response:
     """Add a speaker to a team."""
-    await speaker_crud.create_speaker(
-        session,
-        SpeakerCreate(
-            team_id=team.id,
-            institution_id=form.institution_id,
-            name=form.name,
-        ),
+    speaker_create = SpeakerCreate(
+        team_id=team.id,
+        institution_id=form.institution_id,
+        name=form.name,
     )
+    try:
+        await speaker_crud.create_speaker(session, speaker_create)
+    except TabbitInstitutionNotFoundError as exc:
+        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
+
     return RedirectResponse(
         request.url_for("team_page", slug=tournament.slug, team_id=team.id),
         status_code=http.HTTPStatus.SEE_OTHER,
@@ -250,11 +280,12 @@ async def change_speaker(
     session: SessionDep,
 ) -> Response:
     """Change a speaker's name and institution."""
-    await speaker_crud.patch_speaker(
-        session,
-        speaker.id,
-        SpeakerPatch(institution_id=form.institution_id, name=form.name),
-    )
+    speaker_patch = SpeakerPatch(institution_id=form.institution_id, name=form.name)
+    try:
+        await speaker_crud.patch_speaker(session, speaker.id, speaker_patch)
+    except TabbitInstitutionNotFoundError as exc:
+        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
+
     return RedirectResponse(
         request.url_for("team_page", slug=tournament.slug, team_id=speaker.team_id),
         status_code=http.HTTPStatus.SEE_OTHER,
@@ -269,7 +300,61 @@ async def remove_speaker(
     session: SessionDep,
 ) -> Response:
     """Delete a speaker who has not spoken."""
-    await speaker_crud.delete_speaker(session, speaker.id)
+    try:
+        await speaker_crud.delete_speaker(session, speaker.id)
+    except TabbitSpeakerHasSpokenError as exc:
+        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
+
+    return RedirectResponse(
+        request.url_for("team_page", slug=tournament.slug, team_id=speaker.team_id),
+        status_code=http.HTTPStatus.SEE_OTHER,
+    )
+
+
+@teams_router.post("/{team_id:int}/speakers/{speaker_id:int}/institution-conflicts")
+async def record_speaker_institution_conflict(
+    request: Request,
+    tournament: TournamentDep,
+    speaker: SpeakerDep,
+    form: Annotated[SpeakerInstitutionConflictForm, Form()],
+    session: SessionDep,
+) -> Response:
+    """Record a speaker's conflict with an institution."""
+    try:
+        await conflict_crud.record_speaker_institution_conflict(
+            session,
+            speaker.id,
+            form.institution_id,
+            form.kind_id,
+        )
+    except (TabbitInstitutionNotFoundError, TabbitConflictKindNotFoundError) as exc:
+        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
+
+    return RedirectResponse(
+        request.url_for("team_page", slug=tournament.slug, team_id=speaker.team_id),
+        status_code=http.HTTPStatus.SEE_OTHER,
+    )
+
+
+@teams_router.post(
+    "/{team_id:int}/speakers/{speaker_id:int}"
+    "/institution-conflicts/{institution_id:int}/{kind_id:int}/delete"
+)
+async def remove_speaker_institution_conflict(
+    request: Request,
+    tournament: TournamentDep,
+    speaker: SpeakerDep,
+    institution_id: PositiveInt64,
+    kind_id: PositiveInt64,
+    session: SessionDep,
+) -> Response:
+    """Remove a conflict with an institution. Removing it twice does no harm."""
+    await conflict_crud.remove_speaker_institution_conflict(
+        session,
+        speaker.id,
+        institution_id,
+        kind_id,
+    )
     return RedirectResponse(
         request.url_for("team_page", slug=tournament.slug, team_id=speaker.team_id),
         status_code=http.HTTPStatus.SEE_OTHER,
@@ -280,7 +365,17 @@ async def _team_context(
     session: AsyncSession,
     tournament: Tournament,
     team: TeamDetails,
+    institutions: list[Institution],
+    kinds: list[ConflictKind],
 ) -> dict[str, object]:
+    institution_conflicts = {}
+    for speaker in team.speakers:
+        conflicts = await conflict_crud.list_speaker_institution_conflicts(
+            session,
+            speaker.id,
+        )
+        institution_conflicts[speaker.id] = conflicts
+
     debates = await debate_crud.list_debate_details_with_team(session, team.id)
     missing = []
     entered = []
@@ -302,6 +397,9 @@ async def _team_context(
     return {
         "tournament": tournament,
         "team": team,
+        "institutions": institutions,
+        "kinds": kinds,
+        "institution_conflicts": institution_conflicts,
         "missing": missing,
         "entered": entered,
         "spoken_ids": spoken_ids,

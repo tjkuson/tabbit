@@ -301,15 +301,17 @@ def test_draw_with_a_ballot_is_kept() -> None:
 
 
 def test_speaker_on_a_ballot_is_kept() -> None:
-    """A team's page does not offer to delete a speaker who has given a speech."""
+    """A speaker who has spoken is kept, even if their page was opened before."""
     with http_client() as client:
         _draw_debates(client)
         ballot = _fill_in_ballot(client)
         before = client.get("/tournaments/iv/teams/1")
         client.post("/tournaments/iv/debates/1/ballot", data=ballot)
+        refused = client.post("/tournaments/iv/teams/1/speakers/1/delete")
         after = client.get("/tournaments/iv/teams/1")
 
     assert "Delete Alan Turing" in before.text
+    assert refused.status_code == http.HTTPStatus.CONFLICT
     assert "Delete Alan Turing" not in after.text
 
 

@@ -1,6 +1,7 @@
 import asyncio
 import secrets
 from collections.abc import Mapping
+from typing import final
 
 from sqlalchemy import and_
 from sqlalchemy import delete
@@ -11,15 +12,24 @@ from sqlalchemy.orm import selectinload
 
 from tabbit.database import models
 from tabbit.database.operations.room_allocation import list_room_availability
+from tabbit.database.operations.round import TabbitRoundDrawnError
 from tabbit.database.operations.round import is_round_drawn
 from tabbit.database.operations.team_availability import list_team_availability
 from tabbit.database.schemas.debate import Debate
 from tabbit.debating import british_parliamentary
 from tabbit.debating.rooms import give_out_rooms
-from tabbit.exceptions import TabbitOtherDrawError
-from tabbit.exceptions import TabbitRoundDrawnError
-from tabbit.exceptions import TabbitRoundHasBallotsError
-from tabbit.exceptions import TabbitRoundHasJudgesError
+from tabbit.debating.rounds import TabbitOtherDrawError
+from tabbit.exceptions import TabbitError
+
+
+@final
+class TabbitRoundHasBallotsError(TabbitError):
+    pass
+
+
+@final
+class TabbitRoundHasJudgesError(TabbitError):
+    pass
 
 
 async def create_draw(

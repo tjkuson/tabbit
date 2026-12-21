@@ -1,10 +1,10 @@
-from collections.abc import Mapping
 from typing import final
 
 from pydantic import MISSING
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
+from pydantic import field_validator
 
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import Page
@@ -78,15 +78,57 @@ class RoundPatch(BaseModel):
 
 
 @final
-class DebateRooms(BaseModel):
+class DebateMove(BaseModel):
+    """A debate leaving its room for another."""
+
     model_config = ConfigDict(extra="forbid")
 
-    room_ids: Mapping[PositiveInt64, StrictPositiveInt64] = Field(
+    debate_id: StrictPositiveInt64 = Field(
+        description="The debate ID.",
+        examples=[42],
+    )
+    room_id: StrictPositiveInt64 = Field(
+        description="The ID of the room that the debate moves to.",
+        examples=[7],
+    )
+
+
+@final
+class DebateMoves(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    moves: list[DebateMove] = Field(
+        min_length=1,
         description=(
-            "The ID of the new room for each debate that moves, by debate ID. Two "
-            "debates swap if each is given the other's room."
+            "The move of each debate that moves. Two debates swap if each is given "
+            "the other's room."
         ),
-        examples=[{"42": 7, "43": 19}],
+    )
+
+    @field_validator("moves")
+    @classmethod
+    def check_for_repeats(cls, moves: list[DebateMove]) -> list[DebateMove]:
+        if len({move.debate_id for move in moves}) < len(moves):
+            raise ValueError("Each debate can only make one move.")
+        return moves
+
+    def to_domain(self) -> dict[int, int]:
+        return {move.debate_id: move.room_id for move in self.moves}
+
+
+@final
+class AnnouncedRoom(BaseModel):
+    """The room that has been announced for a debate."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    debate_id: StrictPositiveInt64 = Field(
+        description="The debate ID.",
+        examples=[42],
+    )
+    room_name: NonBlankStr = Field(
+        description="The name of the room.",
+        examples=["Room 3.204"],
     )
 
 
@@ -94,13 +136,20 @@ class DebateRooms(BaseModel):
 class AnnouncedRooms(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    room_names: Mapping[PositiveInt64, NonBlankStr] = Field(
-        description=(
-            "The name of the room that has been announced for each debate in the draw, "
-            "by debate ID."
-        ),
-        examples=[{"42": "Room 3.204", "43": "Room 4.209"}],
+    rooms: list[AnnouncedRoom] = Field(
+        min_length=1,
+        description="The room that has been announced for each debate in the draw.",
     )
+
+    @field_validator("rooms")
+    @classmethod
+    def check_for_repeats(cls, rooms: list[AnnouncedRoom]) -> list[AnnouncedRoom]:
+        if len({room.debate_id for room in rooms}) < len(rooms):
+            raise ValueError("Each debate can only have one announced room.")
+        return rooms
+
+    def to_domain(self) -> dict[int, str]:
+        return {room.debate_id: room.room_name for room in self.rooms}
 
 
 @final

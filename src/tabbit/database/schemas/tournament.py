@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import final
 
+from tabbit.debating.judges import PanelInstitutionRule
 from tabbit.debating.judges import SameInstitutionRule
 from tabbit.sentinel import Unset
 
@@ -16,6 +17,7 @@ class TournamentCreate:
     abbreviation: str | None
     slug: str
     same_institution_rule: SameInstitutionRule
+    panel_institution_rule: PanelInstitutionRule
 
 
 @final
@@ -28,6 +30,7 @@ class Tournament:
     abbreviation: str | None
     slug: str
     same_institution_rule: SameInstitutionRule
+    panel_institution_rule: PanelInstitutionRule
 
 
 @final
@@ -39,6 +42,7 @@ class TournamentPatch:
     abbreviation: str | Unset | None = Unset
     slug: str | Unset = Unset
     same_institution_rule: SameInstitutionRule | Unset = Unset
+    panel_institution_rule: PanelInstitutionRule | Unset = Unset
 
 
 @final
