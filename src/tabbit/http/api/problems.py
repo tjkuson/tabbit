@@ -17,6 +17,7 @@ from pydantic import Field
 from tabbit.debating import judges
 from tabbit.debating import panels
 from tabbit.debating.judges import JudgeId
+from tabbit.http.api.schemas.announcement import Changes
 from tabbit.http.api.schemas.conflict import Conflict
 from tabbit.http.api.schemas.panel import CurrentPlace
 from tabbit.http.api.schemas.panel import Place
@@ -356,6 +357,22 @@ class RoomShortage(Refusal):
 class DebatesNotInDraw(Refusal):
     type: Literal["/problems/debates-not-in-draw"] = "/problems/debates-not-in-draw"
     title: str = "These are not the debates in the round's draw."
+
+
+@final
+class DrawChanged(Refusal):
+    type: Literal["/problems/draw-changed"] = "/problems/draw-changed"
+    title: str = "The draw is not as the request gives it."
+    changes: Changes = Field(
+        description="What has changed since the draw was as the request gives it.",
+    )
+
+
+@final
+class ChangesOutOfDate(Refusal):
+    type: Literal["/problems/changes-out-of-date"] = "/problems/changes-out-of-date"
+    title: str = "These are not the changes since the draw was announced."
+    changes: Changes = Field(description="The changes since the draw was announced.")
 
 
 @final

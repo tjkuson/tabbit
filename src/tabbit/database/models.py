@@ -803,7 +803,6 @@ class Debate(Base):
     )
 
     ballot_revision: Mapped[int]
-    announced_room_name: Mapped[str]
 
     round: Mapped[Round] = relationship(lazy="raise")
     debate_room: Mapped[DebateRoom] = relationship(lazy="raise")
@@ -814,7 +813,6 @@ class Debate(Base):
             id=self.id,
             round_id=self.round_id,
             room_id=self.debate_room.room_id,
-            announced_room_name=self.announced_room_name,
             team_ids={team.position: team.team_id for team in self.teams},
         )
 
@@ -824,7 +822,6 @@ class Debate(Base):
             id=self.id,
             round=self.round.to_schema(),
             room=self.debate_room.room.to_schema(),
-            announced_room_name=self.announced_room_name,
             teams={position: teams[position] for position in DebatePosition},
             debate=self.to_domain(),
             ballot_revision=self.ballot_revision,
@@ -835,15 +832,14 @@ class Debate(Base):
         cls,
         round_model: Round,
         debate: british_parliamentary.UndecidedDebate,
-        room: RoomSchema,
+        room_id: int,
     ) -> Debate:
         return cls(
             round_id=round_model.id,
             ballot_revision=0,
-            announced_room_name=room.name,
             debate_room=DebateRoom(
                 tournament_id=round_model.tournament_id,
-                room_id=room.id,
+                room_id=room_id,
             ),
             teams=[
                 DebateTeam(
@@ -1003,6 +999,89 @@ Index(
     DebateJudge.debate_id,
     unique=True,
     sqlite_where=DebateJudge.role == JudgeRole.CHAIR,
+)
+
+
+@final
+class AnnouncedDebate(Base):
+    """The room that people were told a debate is in, by the name that it had then.
+
+    A debate has one once the draw of its round has been announced. The round can
+    also be found through the debate. It is stored here too so that the database
+    can ensure that only one debate per round is announced in a room.
+    """
+
+    __tablename__ = TableName.ANNOUNCED_DEBATE
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["round_id", "debate_id"],
+            [f"{TableName.DEBATE}.round_id", f"{TableName.DEBATE}.id"],
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint(
+            "round_id",
+            "debate_id",
+            name="uq_announced_debate_round_debate",
+        ),
+        UniqueConstraint(
+            "round_id",
+            "room_name",
+            name="uq_announced_debate_round_room_name",
+        ),
+    )
+
+    debate_id: Mapped[int] = mapped_column(primary_key=True)
+    round_id: Mapped[int]
+    room_name: Mapped[str]
+
+
+@final
+class AnnouncedJudge(Base):
+    """The seat that people were told a judge has on a debate that was announced.
+
+    It has the same rules as a seat: a debate has at most one chair, and a judge is
+    on only one debate per round, in their own tournament. Deleting the judge
+    deletes it, because only a seat records who judged.
+    """
+
+    __tablename__ = TableName.ANNOUNCED_JUDGE
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "round_id"],
+            [f"{TableName.ROUND}.tournament_id", f"{TableName.ROUND}.id"],
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "judge_id"],
+            [f"{TableName.JUDGE}.tournament_id", f"{TableName.JUDGE}.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["round_id", "debate_id"],
+            [
+                f"{TableName.ANNOUNCED_DEBATE}.round_id",
+                f"{TableName.ANNOUNCED_DEBATE}.debate_id",
+            ],
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint(
+            "round_id",
+            "judge_id",
+            name="uq_announced_judge_round_judge",
+        ),
+    )
+
+    debate_id: Mapped[int] = mapped_column(primary_key=True)
+    judge_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    round_id: Mapped[int]
+    tournament_id: Mapped[int]
+    role: Mapped[JudgeRole] = mapped_column(Enum(JudgeRole, create_constraint=True))
+
+
+Index(
+    "uq_announced_judge_chair",
+    AnnouncedJudge.debate_id,
+    unique=True,
+    sqlite_where=AnnouncedJudge.role == JudgeRole.CHAIR,
 )
 
 

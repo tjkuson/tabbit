@@ -22,7 +22,7 @@ from pydantic import Json
 from pydantic import StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tabbit.database.operations import debate as debate_crud
+from tabbit.database.operations import announcement
 from tabbit.database.operations import institution as institution_crud
 from tabbit.database.operations import judge as judge_crud
 from tabbit.database.operations import judge_availability
@@ -37,6 +37,8 @@ from tabbit.database.schemas.round import AvailableCounts
 from tabbit.database.schemas.round import RoundDetails
 from tabbit.database.schemas.tournament import Tournament
 from tabbit.database.session import SessionDep
+from tabbit.debating.announcements import Announcement
+from tabbit.debating.announcements import Unannounced
 from tabbit.debating.british_parliamentary import Turnout
 from tabbit.debating.rooms import TabbitRoomShortageError
 from tabbit.debating.rounds import Progress
@@ -326,7 +328,7 @@ async def _summarise_rounds(
     counts = await count_available(session, tournament.id)
     summaries = []
     for round_ in open_rounds:
-        moved_debates = await _count_moved_debates(session, round_)
+        moved_debates = await _count_moved_debates(session, round_.id)
         without_chair = await panel.count_debates_without_chair(session, round_.id)
         absent_judges = await panel.count_absent_judges(session, round_.id)
         summary = RoundSummary(
@@ -340,12 +342,21 @@ async def _summarise_rounds(
     return summaries
 
 
-async def _count_moved_debates(session: AsyncSession, round_: RoundDetails) -> int:
-    if not round_.progress.is_drawn:
-        return 0
-
-    debates = await debate_crud.list_debate_details_in_round(session, round_.id)
-    return sum(details.has_moved for details in debates)
+async def _count_moved_debates(session: AsyncSession, round_id: int) -> int:
+    """Count a round's debates that are not in the room that was announced."""
+    announced = await announcement.get_announcement(session, round_id)
+    match announced:
+        case Unannounced():
+            return 0
+        case Announcement():
+            changes = await announcement.list_changes_since(
+                session,
+                round_id,
+                announced,
+            )
+            return len(changes.moved_debates)
+        case _:  # pragma: no cover
+            assert_never(announced)
 
 
 async def _list_absences(

@@ -117,42 +117,6 @@ class DebateMoves(BaseModel):
 
 
 @final
-class AnnouncedRoom(BaseModel):
-    """The room that has been announced for a debate."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    debate_id: StrictPositiveInt64 = Field(
-        description="The debate ID.",
-        examples=[42],
-    )
-    room_name: NonBlankStr = Field(
-        description="The name of the room.",
-        examples=["Room 3.204"],
-    )
-
-
-@final
-class AnnouncedRooms(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    rooms: list[AnnouncedRoom] = Field(
-        min_length=1,
-        description="The room that has been announced for each debate in the draw.",
-    )
-
-    @field_validator("rooms")
-    @classmethod
-    def check_for_repeats(cls, rooms: list[AnnouncedRoom]) -> list[AnnouncedRoom]:
-        if len({room.debate_id for room in rooms}) < len(rooms):
-            raise ValueError("Each debate can only have one announced room.")
-        return rooms
-
-    def to_domain(self) -> dict[int, str]:
-        return {room.debate_id: room.room_name for room in self.rooms}
-
-
-@final
 class ListRoundsQuery(Page):
     name: str | None = Field(
         default=None,

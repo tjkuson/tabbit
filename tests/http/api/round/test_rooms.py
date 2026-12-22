@@ -183,21 +183,6 @@ def test_debate_can_move_to_a_room_from_an_earlier_round() -> None:
     assert response.status_code == http.HTTPStatus.NO_CONTENT
 
 
-def test_rooms_are_announced_for_one_round() -> None:
-    """An announcement leaves out the debates of earlier rounds."""
-    with http_client() as client:
-        _create_rounds(client, teams=4, rooms=1)
-        client.post("/api/v1/rounds/1/draw")
-        _save_ballot(client, 1)
-        client.post("/api/v1/rounds/2/draw")
-        response = client.put(
-            "/api/v1/rounds/2/draw/announced-rooms",
-            json={"rooms": [{"debate_id": 2, "room_name": "Room 1"}]},
-        )
-
-    assert response.status_code == http.HTTPStatus.NO_CONTENT
-
-
 def test_draw_can_be_deleted_after_an_earlier_round() -> None:
     """Ballots from an earlier round do not keep the draw, and are not deleted."""
     with http_client() as client:

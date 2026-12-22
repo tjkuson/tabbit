@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import count, delete_form, position_name, team_result %}
+{% from "macros.html" import changes_to_announce, count, delete_form, position_name, team_result %}
 {% block title %}{{ round.name }} - {{ tournament.name }}{% endblock %}
 {% block content %}
 {% set teams_url = url_for("availability_page", slug=tournament.slug, grid="teams") %}
@@ -48,32 +48,15 @@
 <p>{{ round.progress.ballots }} of {{ count(round.progress.debates, "ballot") }} entered.</p>
 {% endif %}
 
-<p><a href="{{ url_for('draw_page', slug=tournament.slug, round_id=round.id) }}">See the draw</a>.</p>
+<p><a href="{{ url_for('draw_page', slug=tournament.slug, round_id=round.id) }}">See the draw</a>.{% if not is_announced and not round.progress.is_finished %} It has not been announced. Once people have seen it, mark it as announced on that page.{% endif %}</p>
 <p><a href="{{ url_for('panels_page', slug=tournament.slug, round_id=round.id) }}">Put judges on the debates</a>{% if debates_without_chair > 0 %}: {{ count(debates_without_chair, "debate") }} without a chair{% endif %}.{% if absent_judges > 0 %} {{ count(absent_judges, "judge") }} on a debate {{ "is" if absent_judges == 1 else "are" }} not available.{% endif %}{% if debates_with_unaccepted_conflicts > 0 %} {{ count(debates_with_unaccepted_conflicts, "debate") }} {{ "has" if debates_with_unaccepted_conflicts == 1 else "have" }} a conflict that has not been accepted.{% endif %}</p>
-{% if moved %}
-<h2>Debates that have moved</h2>
-<p>These moves have not been announced yet.</p>
-<table>
-    <thead>
-        <tr>
-            <th scope="col">Announced room</th>
-            <th scope="col">New room</th>
-            <th scope="col">Teams</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for details in moved %}
-        <tr>
-            <td>{{ details.announced_room_name }}</td>
-            <td>{{ details.room.name }}</td>
-            <td>{{ details.teams.values() | map(attribute="name") | join(", ") }}</td>
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
-<form method="post" action="{{ url_for('set_announced_rooms', slug=tournament.slug, round_id=round.id) }}">
-    <input type="hidden" name="room_names" value='{{ room_names | tojson }}'>
-    <button>Mark as announced</button>
+{% if to_announce.moved_debates or to_announce.moved_judges %}
+<h2>Changes to announce</h2>
+<p>The draw has changed since it was announced.</p>
+{{ changes_to_announce(to_announce) }}
+<form method="post" action="{{ url_for('announce_changes', slug=tournament.slug, round_id=round.id) }}">
+    <input type="hidden" name="changes" value="{{ changes.model_dump_json() }}">
+    <button>Mark these changes as announced</button>
 </form>
 {% endif %}
 

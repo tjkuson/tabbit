@@ -3,6 +3,7 @@ from typing import Final
 
 from fastapi import APIRouter
 
+from tabbit.http.api.announcements import announcements_router
 from tabbit.http.api.ballots import ballots_router
 from tabbit.http.api.conflict_kinds import conflict_kinds_router
 from tabbit.http.api.debates import debates_router
@@ -22,6 +23,7 @@ api_router: Final = APIRouter(
     prefix="/api/v1",
     responses={http.HTTPStatus.UNPROCESSABLE_CONTENT: {"model": InvalidRequest}},
 )
+api_router.include_router(announcements_router)
 api_router.include_router(ballots_router)
 api_router.include_router(conflict_kinds_router)
 api_router.include_router(debates_router)

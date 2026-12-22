@@ -1,3 +1,4 @@
+import html
 import http
 
 from fastapi.testclient import TestClient
@@ -24,25 +25,6 @@ def _draw_round(client: TestClient, rooms: str, *extra_teams: str) -> None:
         )
     client.post("/tournaments/iv/rooms", data={"names": rooms})
     client.post("/tournaments/iv/rounds/1/draw")
-
-
-def _save_ballot(client: TestClient) -> None:
-    """Save a ballot for debate 1 that ranks the teams by their position."""
-    team_ids = client.get("/api/v1/debates/1").json()["team_ids"]
-    points = {
-        "opening_government": 80,
-        "opening_opposition": 75,
-        "closing_government": 70,
-        "closing_opposition": 65,
-    }
-    speeches = {
-        position: [{"speaker_id": team_id * 2, "points": points[position]}] * 2
-        for position, team_id in team_ids.items()
-    }
-    client.put(
-        "/api/v1/debates/1/ballot",
-        json={"revision": 0, "speeches": speeches},
-    ).raise_for_status()
 
 
 def test_rooms_are_added_from_a_list() -> None:
@@ -155,37 +137,120 @@ def test_undrawn_round_has_no_draw_page() -> None:
         client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         page = client.get("/tournaments/iv/rounds/1/draw")
         announced = client.post(
-            "/tournaments/iv/rounds/1/draw/announced-rooms",
-            data={"room_names": '{"1": "Simon 3.40"}'},
+            "/tournaments/iv/rounds/1/draw/announcement",
+            data={
+                "draw": (
+                    '{"debates":[{"debate_id":1,"room_name":"Simon 3.40","judges":[]}]}'
+                ),
+            },
         )
 
     assert page.status_code == http.HTTPStatus.NOT_FOUND
-    assert announced.status_code == http.HTTPStatus.CONFLICT
+    assert announced.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_round_lists_moves_to_announce() -> None:
-    """A debate that moves after the draw is listed until its new room is announced."""
+    """A debate that moves after the announcement is listed until that is announced."""
+    shown = '{"debates":[{"debate_id":1,"room_name":"Simon 3.40","judges":[]}]}'
+    listed = (
+        '{"moved_debates":[{"debate_id":1,"announced_room_name":"Simon 3.40",'
+        '"room_name":"Simon 3.41"}],"moved_judges":[]}'
+    )
     with http_client() as client:
         _draw_round(client, "Simon 3.40\nSimon 3.41")
         drawn = client.get("/tournaments/iv/rounds/1")
+        client.post(
+            "/tournaments/iv/rounds/1/draw/announcement",
+            data={"draw": shown},
+        ).raise_for_status()
+        told = client.get("/tournaments/iv/rounds/1")
         moved = client.post(
             "/tournaments/iv/rounds/1/draw/rooms",
             data={"room_ids": '{"1": 2}'},
         )
         announced = client.post(
-            "/tournaments/iv/rounds/1/draw/announced-rooms",
-            data={"room_names": '{"1": "Simon 3.41"}'},
+            "/tournaments/iv/rounds/1/draw/announcement/changes",
+            data={"changes": listed},
         )
 
-    _, to_announce = moved.text.split("Debates that have moved")
+    _, to_announce = moved.text.split("Changes to announce")
     assert (
         to_announce.index("Simon 3.40")
         < to_announce.index("Simon 3.41")
         < to_announce.index("Manchester A")
     )
-    assert """value='{"1": "Simon 3.41"}'""" in to_announce
-    assert "Debates that have moved" not in drawn.text
-    assert "Debates that have moved" not in announced.text
+    assert listed in html.unescape(to_announce)
+    assert "It has not been announced" in drawn.text
+    for page in (told, announced):
+        assert "It has not been announced" not in page.text
+        assert "Changes to announce" not in page.text
+
+
+def test_draw_page_can_be_marked_as_announced_until_it_is() -> None:
+    """It sends back what it shows, stays on show, and offers to again once changed."""
+    first = '{"debates":[{"debate_id":1,"room_name":"Simon 3.40","judges":[]}]}'
+    with http_client() as client:
+        _draw_round(client, "Simon 3.40\nSimon 3.41")
+        shown = client.get("/tournaments/iv/rounds/1/draw")
+        announced = client.post(
+            "/tournaments/iv/rounds/1/draw/announcement",
+            data={"draw": first},
+        )
+        client.post(
+            "/tournaments/iv/rounds/1/draw/rooms",
+            data={"room_ids": '{"1": 2}'},
+        )
+        moved = client.get("/tournaments/iv/rounds/1/draw")
+
+    assert first in html.unescape(shown.text)
+    assert "This draw has been announced" in announced.text
+    assert "Mark this draw as announced" not in announced.text
+    assert "This draw has been announced" not in moved.text
+    assert "Mark this draw as announced" in moved.text
+
+
+def test_old_draw_page_cannot_announce_a_newer_draw() -> None:
+    """A draw is not marked as announced by a page that shows the one before it."""
+    first = '{"debates":[{"debate_id":1,"room_name":"Simon 3.40","judges":[]}]}'
+    with http_client() as client:
+        _draw_round(client, "Simon 3.40")
+        client.post("/tournaments/iv/rounds/1/draw/delete", data={"debate_ids": [1]})
+        client.post("/tournaments/iv/rounds/1/draw")
+        refused = client.post(
+            "/tournaments/iv/rounds/1/draw/announcement",
+            data={"draw": first},
+        )
+        page = client.get("/tournaments/iv/rounds/1")
+
+    assert refused.status_code == http.HTTPStatus.CONFLICT
+    assert "It has not been announced" in page.text
+
+
+def test_old_round_page_cannot_mark_newer_changes_as_announced() -> None:
+    """Only the changes that the page listed were announced, so a later one stops it."""
+    shown = '{"debates":[{"debate_id":1,"room_name":"Simon 3.40","judges":[]}]}'
+    listed = (
+        '{"moved_debates":[{"debate_id":1,"announced_room_name":"Simon 3.40",'
+        '"room_name":"Simon 3.41"}],"moved_judges":[]}'
+    )
+    with http_client() as client:
+        _draw_round(client, "Simon 3.40\nSimon 3.41\nSimon 3.42")
+        client.post(
+            "/tournaments/iv/rounds/1/draw/announcement",
+            data={"draw": shown},
+        ).raise_for_status()
+        client.post(
+            "/tournaments/iv/rounds/1/draw/rooms",
+            data={"room_ids": '{"1": 3}'},
+        )
+        refused = client.post(
+            "/tournaments/iv/rounds/1/draw/announcement/changes",
+            data={"changes": listed},
+        )
+        page = client.get("/tournaments/iv/rounds/1")
+
+    assert refused.status_code == http.HTTPStatus.CONFLICT
+    assert "Changes to announce" in page.text
 
 
 def test_move_page_offers_spare_rooms_and_swaps() -> None:
@@ -219,17 +284,3 @@ def test_debate_cannot_move_to_a_room_that_is_gone() -> None:
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert "Nothing was changed" in response.text
-
-
-def test_renamed_room_has_to_be_announced() -> None:
-    """A new name counts as a new room, until the debate has been held."""
-    with http_client() as client:
-        _draw_round(client, "To be confirmed")
-        client.post("/tournaments/iv/rooms/1", data={"name": "Simon 3.40"})
-        renamed = client.get("/tournaments/iv/rounds/1")
-        _save_ballot(client)
-        held = client.get("/tournaments/iv/rounds/1")
-
-    assert "To be confirmed" in renamed.text
-    assert "Debates that have moved" in renamed.text
-    assert "Debates that have moved" not in held.text

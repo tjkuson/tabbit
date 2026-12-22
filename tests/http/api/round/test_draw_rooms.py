@@ -1,6 +1,5 @@
 import http
 
-import pytest
 from fastapi.testclient import TestClient
 
 from tabbit.testing import http_client
@@ -177,95 +176,26 @@ def test_debate_from_another_draw_does_not_move() -> None:
     assert response.json()["type"] == "/problems/debates-not-in-draw"
 
 
-def test_announced_room_is_the_last_one_announced() -> None:
-    """A debate can move again before the announcement of its last move is recorded."""
+def test_debate_cannot_move_to_two_rooms() -> None:
+    """A request that names a debate twice is invalid, and the error says where."""
     with http_client() as client:
-        _draw_two_debates(client)
-        drawn = client.get("/api/v1/debates/1").json()
-        client.patch(
+        response = client.patch(
             "/api/v1/rounds/1/draw/rooms",
-            json={"moves": [{"debate_id": 1, "room_id": 3}]},
-        )
-        client.patch(
-            "/api/v1/rounds/1/draw/rooms",
-            json={"moves": [{"debate_id": 1, "room_id": drawn["room_id"]}]},
-        )
-        response = client.put(
-            "/api/v1/rounds/1/draw/announced-rooms",
             json={
-                "rooms": [
-                    {"debate_id": 1, "room_name": "Room 3"},
-                    {"debate_id": 2, "room_name": "Room 2"},
-                ],
-            },
-        )
-        debate = client.get("/api/v1/debates/1").json()
-
-    assert response.status_code == http.HTTPStatus.NO_CONTENT
-    assert debate["room_id"] == drawn["room_id"]
-    assert debate["announced_room_name"] == "Room 3"
-
-
-def test_announced_rooms_cover_the_whole_draw() -> None:
-    """The rooms of other debates, such as an earlier draw's, are refused."""
-    with http_client() as client:
-        _draw_two_debates(client)
-        before = client.get("/api/v1/debates/1").json()
-        response = client.put(
-            "/api/v1/rounds/1/draw/announced-rooms",
-            json={"rooms": [{"debate_id": 1, "room_name": "Room 3"}]},
-        )
-        after = client.get("/api/v1/debates/1").json()
-
-    assert response.status_code == http.HTTPStatus.CONFLICT
-    assert after == before
-
-
-@pytest.mark.parametrize(
-    ("method", "path", "body", "loc"),
-    [
-        (
-            http.HTTPMethod.PATCH,
-            "/api/v1/rounds/1/draw/rooms",
-            {
                 "moves": [
                     {"debate_id": 1, "room_id": 2},
                     {"debate_id": 1, "room_id": 3},
                 ],
             },
-            ["body", "moves"],
-        ),
-        (
-            http.HTTPMethod.PUT,
-            "/api/v1/rounds/1/draw/announced-rooms",
-            {
-                "rooms": [
-                    {"debate_id": 1, "room_name": "Room 3.204"},
-                    {"debate_id": 1, "room_name": "Room 4.209"},
-                ],
-            },
-            ["body", "rooms"],
-        ),
-    ],
-    ids=["moved to two rooms", "announced in two rooms"],
-)
-def test_debate_cannot_be_given_two_rooms(
-    method: http.HTTPMethod,
-    path: str,
-    body: dict[str, object],
-    loc: list[str],
-) -> None:
-    """A request that names a debate twice is invalid, and the error says where."""
-    with http_client() as client:
-        response = client.request(method, path, json=body)
+        )
 
     [error] = response.json()["errors"]
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
-    assert error["loc"] == loc
+    assert error["loc"] == ["body", "moves"]
 
 
 def test_round_without_a_draw_has_no_debate_rooms() -> None:
-    """There are no debates to move or announce until the round is drawn."""
+    """There are no debates to move until the round is drawn."""
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
@@ -279,10 +209,5 @@ def test_round_without_a_draw_has_no_debate_rooms() -> None:
             "/api/v1/rounds/1/draw/rooms",
             json={"moves": [{"debate_id": 1, "room_id": 1}]},
         )
-        announced = client.put(
-            "/api/v1/rounds/1/draw/announced-rooms",
-            json={"rooms": [{"debate_id": 1, "room_name": "Room 3.204"}]},
-        )
 
     assert moved.status_code == http.HTTPStatus.NOT_FOUND
-    assert announced.status_code == http.HTTPStatus.NOT_FOUND

@@ -335,7 +335,7 @@ def test_page_lists_what_the_panels_still_need() -> None:
 
 
 def test_held_debate_asks_for_nothing_more() -> None:
-    """Its panel records who judged, so no chair, judge, or acceptance is chased."""
+    """It is over, so no chair, judge, acceptance, or announcement is chased."""
     with http_client() as client:
         _draw_round(client)
         client.post(
@@ -353,6 +353,7 @@ def test_held_debate_asks_for_nothing_more() -> None:
         _save_ballot(client)
         page = client.get("/tournaments/iv/rounds/1/draw/judges")
         round_page = client.get("/tournaments/iv/rounds/1")
+        draw_page = client.get("/tournaments/iv/rounds/1/draw")
 
     assert "Marie Stopes: panellist" in page.text
     assert "Debates without a chair" not in page.text
@@ -360,6 +361,8 @@ def test_held_debate_asks_for_nothing_more() -> None:
     assert "Conflicts that have not been accepted" not in page.text
     assert "on a debate is not available" not in round_page.text
     assert "a conflict that has not been accepted" not in round_page.text
+    assert "It has not been announced" not in round_page.text
+    assert "Mark this draw as announced" not in draw_page.text
 
 
 def test_judge_who_is_not_available_is_offered_only_to_a_held_debate() -> None:
@@ -657,3 +660,79 @@ def test_round_without_a_draw_has_no_panels_page() -> None:
 
     assert round_page.status_code == http.HTTPStatus.OK
     assert response.status_code == http.HTTPStatus.NOT_FOUND
+
+
+def test_round_lists_judges_who_moved_since_the_announcement() -> None:
+    """Each is listed with the seat and room that people were told, and the new ones."""
+    first = (
+        '{"debates":[{"debate_id":1,"room_name":"Room 3.204",'
+        '"judges":[{"judge_id":3,"role":"chair"}]}]}'
+    )
+    with http_client() as client:
+        _draw_round(client)
+        client.post("/tournaments/iv/rooms", data={"names": "Room 4.209"})
+        client.post(
+            "/tournaments/iv/debates/1/judges",
+            data={"judge_id": 3, "role": "chair"},
+        )
+        shown = client.get("/tournaments/iv/rounds/1/draw")
+        client.post(
+            "/tournaments/iv/rounds/1/draw/announcement",
+            data={"draw": first},
+        ).raise_for_status()
+        client.post(
+            "/tournaments/iv/rounds/1/draw/rooms",
+            data={"room_ids": '{"1": 2}'},
+        )
+        client.post(
+            "/tournaments/iv/debates/1/judges/3/role",
+            data={"role": "panellist"},
+        )
+        client.post(
+            "/tournaments/iv/debates/1/judges",
+            data={"judge_id": 2, "role": "chair"},
+        )
+        page = client.get("/tournaments/iv/rounds/1")
+
+    _, to_announce = page.text.split("Changes to announce")
+    moved_debates, moved_judges = to_announce.split('<th scope="col">Judge</th>')
+    assert first in html.unescape(shown.text)
+    assert "<td>Ivana Horvat, Marie Stopes</td>" in moved_debates
+    assert (
+        moved_judges.index("Ivana Horvat")
+        < moved_judges.index("Chair in Room 3.204")
+        < moved_judges.index("Panellist in Room 4.209")
+        < moved_judges.index("Marie Stopes")
+        < moved_judges.index("Not on a debate")
+        < moved_judges.index("Chair in Room 4.209")
+    )
+    assert (
+        '{"judge_id":2,"announced_place":{"type":"unplaced"},'
+        '"place":{"type":"seat","debate_id":1,"role":"chair"}}'
+        in html.unescape(moved_judges)
+    )
+
+
+def test_draw_that_changed_while_on_show_is_not_marked_as_announced() -> None:
+    """Those who saw it are owed the changes, which are listed with the draw to mark."""
+    shown = '{"debates":[{"debate_id":1,"room_name":"Room 3.204","judges":[]}]}'
+    with http_client() as client:
+        _draw_round(client)
+        client.post(
+            "/tournaments/iv/debates/1/judges",
+            data={"judge_id": 3, "role": "chair"},
+        )
+        refused = client.post(
+            "/tournaments/iv/rounds/1/draw/announcement",
+            data={"draw": shown},
+        )
+        page = client.get("/tournaments/iv/rounds/1")
+
+    assert refused.status_code == http.HTTPStatus.CONFLICT
+    assert (
+        refused.text.index("Ivana Horvat")
+        < refused.text.index("Not on a debate")
+        < refused.text.index("Chair in Room 3.204")
+    )
+    assert '"judges":[{"judge_id":3,"role":"chair"}]' in html.unescape(refused.text)
+    assert "It has not been announced" in page.text

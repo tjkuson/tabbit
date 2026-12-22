@@ -269,6 +269,14 @@ def test_moved_debate_is_pointed_out() -> None:
     with http_client() as client:
         _add_tournament(client)
         client.post("/tournaments/iv/rounds/1/draw")
+        client.post(
+            "/tournaments/iv/rounds/1/draw/announcement",
+            data={
+                "draw": (
+                    '{"debates":[{"debate_id":1,"room_name":"Room 3.204","judges":[]}]}'
+                ),
+            },
+        ).raise_for_status()
         box = "/tournaments/iv/availability/rooms/1/rounds/1"
         unticked = client.post(box, data={"shown_round_ids": "[1, 2, 3]"})
         ticked = client.post(
@@ -276,8 +284,12 @@ def test_moved_debate_is_pointed_out() -> None:
             data={"is_available": "true", "shown_round_ids": "[1, 2, 3]"},
         )
         client.post(
-            "/tournaments/iv/rounds/1/draw/announced-rooms",
-            data={"room_names": '{"1": "Room 4.209"}'},
+            "/tournaments/iv/rounds/1/draw/announcement",
+            data={
+                "draw": (
+                    '{"debates":[{"debate_id":1,"room_name":"Room 4.209","judges":[]}]}'
+                ),
+            },
         ).raise_for_status()
         announced = client.get("/tournaments/iv/availability/rooms")
 

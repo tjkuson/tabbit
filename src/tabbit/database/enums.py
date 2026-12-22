@@ -10,6 +10,8 @@ class TableName(enum.StrEnum):
     ACCEPTED_SAME_INSTITUTION = "accepted_same_institution"
     ACCEPTED_SHARED_INSTITUTION = "accepted_shared_institution"
     ACCEPTED_SPEAKER_INSTITUTION_CONFLICT = "accepted_speaker_institution_conflict"
+    ANNOUNCED_DEBATE = "announced_debate"
+    ANNOUNCED_JUDGE = "announced_judge"
     CONFLICT_KIND = "conflict_kind"
     DEBATE = "debate"
     DEBATE_JUDGE = "debate_judge"
