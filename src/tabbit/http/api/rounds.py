@@ -56,7 +56,6 @@ from tabbit.http.api.schemas.judge import JudgeAvailability
 from tabbit.http.api.schemas.judge import JudgeAvailabilityChange
 from tabbit.http.api.schemas.room import RoomAvailability
 from tabbit.http.api.schemas.room import RoomAvailabilityChange
-from tabbit.http.api.schemas.round import AnnouncedRooms
 from tabbit.http.api.schemas.round import DebateMoves
 from tabbit.http.api.schemas.round import ListRoundsQuery
 from tabbit.http.api.schemas.round import Round
@@ -287,27 +286,6 @@ async def patch_debate_rooms(
         raise RefusalError(RoomUnavailable()) from exc
     except TabbitRoomTakenError as exc:
         raise RefusalError(RoomTaken()) from exc
-
-
-@rounds_router.put(
-    "/{round_id}/draw/announced-rooms",
-    status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("draw")
-    | conflict_response("These are not the debates in the draw", DebatesNotInDraw),
-)
-async def put_announced_rooms(
-    round_id: PositiveInt64,
-    announced_rooms: AnnouncedRooms,
-    session: SessionDep,
-) -> None:
-    """Record the room that has been announced for each debate in the draw."""
-    if not await crud.is_round_drawn(session, round_id):
-        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Draw not found.")
-
-    try:
-        await draw.set_announced_rooms(session, round_id, announced_rooms.to_domain())
-    except TabbitOtherDrawError as exc:
-        raise RefusalError(DebatesNotInDraw()) from exc
 
 
 @rounds_router.get(

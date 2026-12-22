@@ -18,6 +18,58 @@
 </details>
 {% endmacro %}
 
+{% macro announce_form(action, draw, label) %}
+<form method="post" action="{{ action }}">
+    <input type="hidden" name="draw" value="{{ draw.model_dump_json() }}">
+    <button>{{ label }}</button>
+</form>
+{% endmacro %}
+
+{% macro changes_to_announce(changes) %}
+{% if changes.moved_debates %}
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Announced room</th>
+            <th scope="col">New room</th>
+            <th scope="col">Teams</th>
+            <th scope="col">Judges</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for debate in changes.moved_debates %}
+        <tr>
+            <td>{{ debate.announced_room_name }}</td>
+            <td>{{ debate.room_name }}</td>
+            <td>{{ debate.team_names | join(", ") }}</td>
+            <td>{{ debate.judge_names | join(", ") }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+{% if changes.moved_judges %}
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Judge</th>
+            <th scope="col">Announced</th>
+            <th scope="col">Now</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for judge in changes.moved_judges | sort(attribute="name") %}
+        <tr>
+            <th scope="row">{{ judge.name }}</th>
+            <td>{{ judge.announced_place }}</td>
+            <td>{{ judge.place }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+{% endmacro %}
+
 {% macro institution_field(id, name, label, institutions, selected_id) %}
 <label for="{{ id }}">{{ label }}</label>
 <select id="{{ id }}" name="{{ name }}" required>

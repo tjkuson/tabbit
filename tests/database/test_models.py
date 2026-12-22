@@ -1,5 +1,4 @@
 from tabbit.database import models
-from tabbit.database.schemas.room import Room
 from tabbit.debating.british_parliamentary import DebatePosition
 from tabbit.debating.british_parliamentary import UndecidedDebate
 
@@ -14,7 +13,7 @@ def test_debate_model_keeps_its_pull_ups() -> None:
     saved = models.Debate.from_domain(
         models.Round(id=2, tournament_id=1),
         drawn,
-        Room(id=3, tournament_id=1, name="Simon 3.40"),
+        room_id=3,
     )
 
     assert saved.to_domain() == drawn

@@ -1,6 +1,5 @@
 import asyncio
 import secrets
-from collections.abc import Mapping
 from typing import final
 
 from sqlalchemy import and_
@@ -18,7 +17,6 @@ from tabbit.database.operations.team_availability import list_team_availability
 from tabbit.database.schemas.debate import Debate
 from tabbit.debating import british_parliamentary
 from tabbit.debating.rooms import give_out_rooms
-from tabbit.debating.rounds import TabbitOtherDrawError
 from tabbit.exceptions import TabbitError
 
 
@@ -68,10 +66,9 @@ async def create_draw(
         if entry.is_available
     }
     availability = await list_room_availability(session, round_id)
-    rooms = {entry.room.id: entry.room for entry in availability if entry.is_available}
     room_ids = give_out_rooms(
         british_parliamentary.Turnout(len(histories)).full_debates,
-        list(rooms),
+        [entry.room.id for entry in availability if entry.is_available],
         secrets.SystemRandom(),
     )
     debates = await asyncio.to_thread(
@@ -80,7 +77,7 @@ async def create_draw(
         secrets.randbelow,
     )
     debate_models = [
-        models.Debate.from_domain(round_model, debate, rooms[room_id])
+        models.Debate.from_domain(round_model, debate, room_id)
         for debate, room_id in zip(debates, room_ids, strict=True)
     ]
     session.add_all(debate_models)
@@ -130,33 +127,6 @@ async def _histories(
         team_ids.all(),
         debates_by_round.values(),
     )
-
-
-async def set_announced_rooms(
-    session: AsyncSession,
-    round_id: int,
-    room_names: Mapping[int, str],
-) -> None:
-    """Record the room that has been announced for each debate in a round.
-
-    Args:
-        session: The database session to use for the operation.
-        round_id: The ID of the round.
-        room_names: The names of the rooms that were announced, by debate ID.
-
-    Raises:
-        TabbitOtherDrawError: If these are not the debates in the round.
-    """
-    debate_models = await session.scalars(
-        select(models.Debate).where(models.Debate.round_id == round_id),
-    )
-    debates = {debate_model.id: debate_model for debate_model in debate_models}
-    if debates.keys() != room_names.keys():
-        raise TabbitOtherDrawError
-
-    for debate_id, debate_model in debates.items():
-        debate_model.announced_room_name = room_names[debate_id]
-    await session.flush()
 
 
 async def delete_draw(

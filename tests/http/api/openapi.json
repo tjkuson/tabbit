@@ -25,6 +25,254 @@
         }
       }
     },
+    "/api/v1/rounds/{round_id}/draw/announcement": {
+      "put": {
+        "tags": ["round"],
+        "summary": "Put Announcement",
+        "description": "Record that people have been told about the draw, as it is now.\n\nGive the draw as it was shown to them. If it has changed since then in a way\nthat they have to be told, nothing is recorded, and the refusal lists what they\nhave yet to be told. This replaces what they were told before, and can be done\nbefore every debate has a chair.",
+        "operationId": "put_announcement_api_v1_rounds__round_id__draw_announcement_put",
+        "parameters": [
+          {
+            "name": "round_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Round Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Announcement"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Draw not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A judge is not in the tournament; the request does not give the draw's debates; or people have to be told how the draw differs from the one that the request gives",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/JudgesNotFound"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DebatesNotInDraw"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DrawChanged"
+                    }
+                  ],
+                  "title": "Response 409 Put Announcement Api V1 Rounds  Round Id  Draw Announcement Put"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The draw had not been announced."
+          }
+        }
+      },
+      "get": {
+        "tags": ["round"],
+        "summary": "Get Announcement",
+        "description": "Get the draw as it was when people were last told about it.\n\nThe debates, and the judges on each, are in order of ID.",
+        "operationId": "get_announcement_api_v1_rounds__round_id__draw_announcement_get",
+        "parameters": [
+          {
+            "name": "round_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Round Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Announcement"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Announcement not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["round"],
+        "summary": "Patch Announcement",
+        "description": "Record that people have been told what has changed since the announcement.\n\nGive the changes as they were listed for them. If those are not the changes\nthere are now, nothing is recorded, and the refusal lists the ones there are.\nPeople then know the draw as it is now, which replaces what they were told\nbefore.",
+        "operationId": "patch_announcement_api_v1_rounds__round_id__draw_announcement_patch",
+        "parameters": [
+          {
+            "name": "round_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Round Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Changes"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Announcement not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request does not give the changes since the draw was announced",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangesOutOfDate"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rounds/{round_id}/draw/announcement/changes": {
+      "get": {
+        "tags": ["round"],
+        "summary": "List Changes",
+        "description": "List what has changed in the draw since people were told about it.\n\nA debate that has a ballot has been held, so nobody has to be told about it. A\nroom that has been renamed counts as another room.",
+        "operationId": "list_changes_api_v1_rounds__round_id__draw_announcement_changes_get",
+        "parameters": [
+          {
+            "name": "round_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Round Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changes"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Announcement not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/debates/{debate_id}/ballot": {
       "put": {
         "tags": ["ballot"],
@@ -3325,72 +3573,6 @@
         }
       }
     },
-    "/api/v1/rounds/{round_id}/draw/announced-rooms": {
-      "put": {
-        "tags": ["round"],
-        "summary": "Put Announced Rooms",
-        "description": "Record the room that has been announced for each debate in the draw.",
-        "operationId": "put_announced_rooms_api_v1_rounds__round_id__draw_announced_rooms_put",
-        "parameters": [
-          {
-            "name": "round_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 9223372036854775807,
-              "minimum": 1,
-              "title": "Round Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AnnouncedRooms"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidRequest"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "404": {
-            "description": "Draw not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "These are not the debates in the draw",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DebatesNotInDraw"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/rounds/{round_id}/teams": {
       "get": {
         "tags": ["round"],
@@ -6089,7 +6271,7 @@
         "required": ["speaker_ids"],
         "title": "AddSpeakersToTag"
       },
-      "AnnouncedRoom": {
+      "AnnouncedDebate": {
         "properties": {
           "debate_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
@@ -6098,32 +6280,60 @@
           },
           "room_name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The name of the room.",
+            "description": "The name of the room that the debate is in.",
             "examples": ["Room 3.204"]
+          },
+          "judges": {
+            "items": {
+              "$ref": "#/components/schemas/AnnouncedJudge"
+            },
+            "type": "array",
+            "title": "Judges",
+            "description": "The judges on the debate."
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": ["debate_id", "room_name"],
-        "title": "AnnouncedRoom",
-        "description": "The room that has been announced for a debate."
+        "required": ["debate_id", "room_name", "judges"],
+        "title": "AnnouncedDebate",
+        "description": "Where a debate is and who judges it, as people are told."
       },
-      "AnnouncedRooms": {
+      "AnnouncedJudge": {
         "properties": {
-          "rooms": {
+          "judge_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The judge ID.",
+            "examples": [42]
+          },
+          "role": {
+            "$ref": "#/components/schemas/JudgeRole",
+            "description": "What the judge does in the debate.",
+            "examples": ["chair"]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["judge_id", "role"],
+        "title": "AnnouncedJudge",
+        "description": "A judge on a debate, as people are told."
+      },
+      "Announcement": {
+        "properties": {
+          "debates": {
             "items": {
-              "$ref": "#/components/schemas/AnnouncedRoom"
+              "$ref": "#/components/schemas/AnnouncedDebate"
             },
             "type": "array",
             "minItems": 1,
-            "title": "Rooms",
-            "description": "The room that has been announced for each debate in the draw."
+            "title": "Debates",
+            "description": "Every debate in the draw."
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": ["rooms"],
-        "title": "AnnouncedRooms"
+        "required": ["debates"],
+        "title": "Announcement",
+        "description": "Where a draw's debates and judges are, as people are told."
       },
       "Ballot": {
         "properties": {
@@ -6215,6 +6425,59 @@
         "type": "object",
         "required": ["type", "title", "status", "debate_ids"],
         "title": "ChairTaken"
+      },
+      "Changes": {
+        "properties": {
+          "moved_debates": {
+            "items": {
+              "$ref": "#/components/schemas/MovedDebate"
+            },
+            "type": "array",
+            "title": "Moved Debates",
+            "description": "The debates that are in another room, in order of ID."
+          },
+          "moved_judges": {
+            "items": {
+              "$ref": "#/components/schemas/MovedJudge"
+            },
+            "type": "array",
+            "title": "Moved Judges",
+            "description": "The judges who are in another place, in order of ID."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["moved_debates", "moved_judges"],
+        "title": "Changes",
+        "description": "What people have to be told for them to know a draw as it is now."
+      },
+      "ChangesOutOfDate": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/changes-out-of-date",
+            "title": "Type",
+            "default": "/problems/changes-out-of-date"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "These are not the changes since the draw was announced."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "changes": {
+            "$ref": "#/components/schemas/Changes",
+            "description": "The changes since the draw was announced."
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "changes"],
+        "title": "ChangesOutOfDate"
       },
       "Conflict": {
         "oneOf": [
@@ -6551,12 +6814,6 @@
             "description": "The ID of the room that the debate is in.",
             "examples": [42]
           },
-          "announced_room_name": {
-            "type": "string",
-            "title": "Announced Room Name",
-            "description": "The name of the room that the debate was drawn in, or the one that has been announced since.",
-            "examples": ["Room 3.204"]
-          },
           "team_ids": {
             "additionalProperties": {
               "type": "integer"
@@ -6578,7 +6835,7 @@
           }
         },
         "type": "object",
-        "required": ["id", "round_id", "room_id", "announced_room_name", "team_ids"],
+        "required": ["id", "round_id", "room_id", "team_ids"],
         "title": "Debate"
       },
       "DebateHeld": {
@@ -6674,6 +6931,34 @@
         "type": "object",
         "required": ["type", "title", "status"],
         "title": "DebatesNotInDraw"
+      },
+      "DrawChanged": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/draw-changed",
+            "title": "Type",
+            "default": "/problems/draw-changed"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The draw is not as the request gives it."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "changes": {
+            "$ref": "#/components/schemas/Changes",
+            "description": "What has changed since the draw was as the request gives it."
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "changes"],
+        "title": "DrawChanged"
       },
       "EarlierRoundUnfinished": {
         "properties": {
@@ -7475,6 +7760,52 @@
         "additionalProperties": false,
         "type": "object",
         "title": "MotionPatch"
+      },
+      "MovedDebate": {
+        "properties": {
+          "debate_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The debate ID.",
+            "examples": [42]
+          },
+          "announced_room_name": {
+            "$ref": "#/components/schemas/NonBlankStr",
+            "description": "The name of the room that was announced.",
+            "examples": ["Room 3.204"]
+          },
+          "room_name": {
+            "$ref": "#/components/schemas/NonBlankStr",
+            "description": "The name of the room that the debate is in.",
+            "examples": ["Room 4.209"]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["debate_id", "announced_room_name", "room_name"],
+        "title": "MovedDebate",
+        "description": "A debate still to be held that is not in the room announced for it."
+      },
+      "MovedJudge": {
+        "properties": {
+          "judge_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The judge ID.",
+            "examples": [42]
+          },
+          "announced_place": {
+            "$ref": "#/components/schemas/Place",
+            "description": "Where the judge was announced."
+          },
+          "place": {
+            "$ref": "#/components/schemas/Place",
+            "description": "Where the judge is."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["judge_id", "announced_place", "place"],
+        "title": "MovedJudge",
+        "description": "A judge who is not where they were announced."
       },
       "NameTaken": {
         "properties": {
