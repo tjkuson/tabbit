@@ -4,6 +4,11 @@
 {% block content %}
 <h1>Judges for <a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a></h1>
 
+{% set to_hold = panels | rejectattr("debate.has_ballot") | list %}
+{% if spare_judges and to_hold %}
+<p><a href="{{ url_for('proposal_page', slug=tournament.slug, round_id=round.id) }}">Propose debates for the judges without one</a>.</p>
+{% endif %}
+
 {% set without_chair = panels | selectattr("needs_chair") | list %}
 {% if without_chair %}
 <h2>Debates without a chair</h2>
@@ -17,7 +22,6 @@
 {% set with_unaccepted = panels | selectattr("conflicts_to_accept") | list %}
 {% if with_unaccepted %}
 <h2>Conflicts that have not been accepted</h2>
-<p>These came about after the judges were put on their debates. Accept each one, or take a judge off.</p>
 <ul>
     {% for panel in with_unaccepted %}
     {% for conflict in panel.conflicts_to_accept %}
@@ -36,7 +40,7 @@
 {% set with_absent = panels | selectattr("absent_judges") | list %}
 {% if with_absent %}
 <h2>Judges who are not available</h2>
-<p>Take them off their debates, or <a href="{{ url_for('availability_page', slug=tournament.slug, grid='judges') }}">make them available</a>.</p>
+<p><a href="{{ url_for('availability_page', slug=tournament.slug, grid='judges') }}">Make them available</a>.</p>
 <ul>
     {% for panel in with_absent %}
     {% for seated in panel.absent_judges %}

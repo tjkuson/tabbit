@@ -7,10 +7,7 @@ from tabbit.testing import http_client
 
 
 def _add_teams_and_rounds(client: TestClient, *, teams: int) -> None:
-    """Add a tournament with two rounds, and teams that have one speaker each.
-
-    Each speaker's ID is the same as their team's.
-    """
+    """Add a tournament with two rounds, and teams that have one speaker each."""
     client.post("/api/v1/tournaments", json={"name": "Manchester IV", "slug": "iv"})
     for team_id in range(1, teams + 1):
         client.post(

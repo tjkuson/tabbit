@@ -29,7 +29,6 @@ async def get_debate(
     debate_id: PositiveInt64,
     session: SessionDep,
 ) -> Debate:
-    """Get a debate using its ID."""
     db_debate = await crud.get_debate(session, debate_id)
     if db_debate is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Debate not found.")
@@ -42,7 +41,6 @@ async def list_debates(
     query: Annotated[ListDebatesQuery, Query()],
     session: SessionDep,
 ) -> list[Debate]:
-    """List debates with optional filtering and pagination."""
     db_query = DBListDebatesQuery(**query.model_dump())
     db_debates = await crud.list_debates(session, db_query)
     return [Debate.model_validate(db_debate) for db_debate in db_debates]

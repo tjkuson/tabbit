@@ -18,11 +18,6 @@ from tabbit.http.views.root import views_router
 
 
 def setup_app() -> FastAPI:
-    """Configure and initialize the ASGI application.
-
-    Returns:
-        An ASGI application.
-    """
     app = FastAPI(
         title="Tabbit",
         dependencies=[Depends(require_same_origin)],

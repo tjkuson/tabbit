@@ -49,7 +49,6 @@ async def create_team(
     team: TeamCreate,
     session: SessionDep,
 ) -> Team:
-    """Create a team."""
     team_create = db_schemas.TeamCreate(
         tournament_id=team.tournament_id,
         name=team.name,
@@ -73,7 +72,6 @@ async def get_team(
     team_id: PositiveInt64,
     session: SessionDep,
 ) -> Team:
-    """Get a team using its ID."""
     db_team = await crud.get_team(session, team_id)
     if db_team is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Team not found.")
@@ -113,7 +111,6 @@ async def patch_team(
     team_patch: TeamPatch,
     session: SessionDep,
 ) -> Team:
-    """Patch an existing team."""
     patch_data = team_patch.model_dump()
     db_patch = db_schemas.TeamPatch(**patch_data)
     try:
@@ -131,7 +128,6 @@ async def list_teams(
     query: Annotated[ListTeamsQuery, Query()],
     session: SessionDep,
 ) -> list[Team]:
-    """List teams with optional filtering and pagination."""
     db_query = db_schemas.ListTeamsQuery(**query.model_dump())
     db_teams = await crud.list_teams(session, db_query)
     return [Team.model_validate(db_team) for db_team in db_teams]

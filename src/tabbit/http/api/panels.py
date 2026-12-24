@@ -1,5 +1,3 @@
-"""HTTP API endpoints for the judges on a round's debates."""
-
 import http
 from typing import Final
 
@@ -7,7 +5,9 @@ from fastapi import APIRouter
 from fastapi import HTTPException
 
 from tabbit.database.operations import panel as crud
+from tabbit.database.operations import proposal as proposal_crud
 from tabbit.database.operations import round as round_crud
+from tabbit.database.operations.proposal import TabbitProposalOutOfDateError
 from tabbit.database.session import SessionDep
 from tabbit.debating.judges import JudgeId
 from tabbit.debating.judges import TabbitJudgesNotFoundError
@@ -26,6 +26,7 @@ from tabbit.http.api.problems import DebatesNotInDraw
 from tabbit.http.api.problems import JudgesElsewhere
 from tabbit.http.api.problems import JudgesNotFound
 from tabbit.http.api.problems import JudgesUnavailable
+from tabbit.http.api.problems import ProposalOutOfDate
 from tabbit.http.api.problems import RefusalError
 from tabbit.http.api.problems import conflict_response
 from tabbit.http.api.problems import not_found_response
@@ -33,6 +34,7 @@ from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.panel import AcceptedConflicts
 from tabbit.http.api.schemas.panel import JudgeMoves
 from tabbit.http.api.schemas.panel import JudgePlace
+from tabbit.http.api.schemas.proposal import Proposal
 
 panels_router: Final = APIRouter(tags=[Tags.PANEL])
 
@@ -105,6 +107,57 @@ async def move_judges(
     return [JudgePlace.from_schema(place) for place in places]
 
 
+@panels_router.get(
+    "/rounds/{round_id}/draw/judges/proposal",
+    responses=not_found_response("draw"),
+)
+async def get_proposal(round_id: PositiveInt64, session: SessionDep) -> Proposal:
+    """Propose a debate and a role for each judge who is free, without moving anyone.
+
+    A judge is free if they are available and on no debate. To make the moves, send
+    them back as they are with `POST`.
+    """
+    if not await round_crud.is_round_drawn(session, round_id):
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Draw not found.")
+
+    proposal = await proposal_crud.get_proposal(session, round_id)
+    return Proposal.from_domain(proposal)
+
+
+@panels_router.post(
+    "/rounds/{round_id}/draw/judges/proposal",
+    responses=not_found_response("draw")
+    | conflict_response(
+        "The request does not give the moves that are proposed now",
+        ProposalOutOfDate,
+    ),
+)
+async def make_proposed_moves(
+    round_id: PositiveInt64,
+    judge_moves: JudgeMoves,
+    session: SessionDep,
+) -> list[JudgePlace]:
+    """Put the free judges on the debates that are proposed for them.
+
+    Give the moves as the proposal lists them.
+    """
+    if not await round_crud.is_round_drawn(session, round_id):
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Draw not found.")
+
+    try:
+        await proposal_crud.make_proposed_moves(
+            session,
+            round_id,
+            judge_moves.to_domain(),
+        )
+    except TabbitProposalOutOfDateError as exc:
+        current = Proposal.from_domain(exc.proposal)
+        raise RefusalError(ProposalOutOfDate(proposal=current)) from exc
+
+    places = await crud.list_judge_places(session, round_id)
+    return [JudgePlace.from_schema(place) for place in places]
+
+
 @panels_router.post(
     "/debates/{debate_id}/judges/{judge_id}/accepted-conflicts",
     status_code=http.HTTPStatus.NO_CONTENT,
@@ -122,7 +175,6 @@ async def accept_conflicts(
 ) -> None:
     """Accept conflicts that a judge has with speakers or judges in their debate.
 
-    This is for a conflict that came about after the judge was put on the debate.
     One between two judges is accepted for both of them, whichever of the two it is
     accepted through. One that is already accepted can be accepted again.
     """

@@ -61,7 +61,6 @@ async def get_conflict_kind(
     session: AsyncSession,
     kind_id: int,
 ) -> ConflictKind | None:
-    """Get a kind of conflict via its ID, or None if it was not found."""
     kind_model = await session.get(models.ConflictKind, kind_id)
     if kind_model is None:
         return None
@@ -74,9 +73,6 @@ async def delete_conflict_kind(
     kind_id: int,
 ) -> int | None:
     """Delete a kind of conflict via its ID.
-
-    Returns:
-        The kind's ID if deleted, None if it was not found.
 
     Raises:
         TabbitConflictKindInUseError: If a recorded conflict is of this kind.
@@ -101,9 +97,6 @@ async def patch_conflict_kind(
 ) -> ConflictKind | None:
     """Patch a kind of conflict.
 
-    Returns:
-        The updated kind, None if it was not found.
-
     Raises:
         TabbitConflictKindNameTakenError: If another kind in the tournament has the
             new name.
@@ -127,7 +120,6 @@ async def list_conflict_kinds(
     session: AsyncSession,
     list_kinds_query: ListConflictKindsQuery,
 ) -> list[ConflictKind]:
-    """List kinds of conflict with optional filtering and pagination."""
     query = (
         select(models.ConflictKind)
         .order_by(models.ConflictKind.id)
@@ -192,7 +184,6 @@ async def is_conflict_kind_missing(
     tournament_id: int,
     kind_id: int,
 ) -> bool:
-    """Say whether a kind of conflict is not in the tournament."""
     is_in_tournament = await session.scalars(
         select(
             exists().where(
@@ -209,7 +200,6 @@ async def _is_name_taken(
     tournament_id: int,
     name: str,
 ) -> bool:
-    """Say whether a kind of conflict in the tournament has this name."""
     is_taken = await session.scalars(
         select(
             exists().where(

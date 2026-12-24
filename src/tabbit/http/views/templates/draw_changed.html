@@ -3,10 +3,9 @@
 {% block title %}The draw for {{ round.name }} has changed - {{ tournament.name }}{% endblock %}
 {% block content %}
 <h1>The draw for <a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a> has changed</h1>
-<p>It changed while the page that you marked was open, so nothing was recorded.</p>
-<p>The people who saw that page have yet to be told:</p>
+<p>Nothing was recorded. <a href="{{ url_for('draw_page', slug=tournament.slug, round_id=round.id) }}">See the draw</a>.</p>
+<h2>Changes to announce</h2>
 {{ changes_to_announce(to_announce) }}
-<p>Once they know, mark the draw as announced, or go back to <a href="{{ url_for('draw_page', slug=tournament.slug, round_id=round.id) }}">the draw</a> to show it again.</p>
 {{ announce_form(
     url_for("announce_draw", slug=tournament.slug, round_id=round.id),
     draw,

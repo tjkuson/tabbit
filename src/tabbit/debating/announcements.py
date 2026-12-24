@@ -59,8 +59,7 @@ class Announcement:
     """Where a draw's debates and judges are, as people are told.
 
     A room is given by its name, which is what people go by. A room that is renamed
-    is another room to them. A team or a judge that is renamed is still the same
-    one, so their names are no part of this.
+    is another room to them.
     """
 
     room_names: Mapping[DebateId, str]
@@ -79,8 +78,6 @@ class Announcement:
 
     def changes_to(self, now: Announcement, held: Collection[DebateId]) -> Changes:
         """List what people have to be told for them to know the draw as it is now.
-
-        A debate that has been held is over, so nobody has to be told about it.
 
         Raises:
             TabbitOtherDrawError: If the two do not give the same debates.
@@ -115,7 +112,6 @@ class Announcement:
 
 
 def _is_to_be_held(place: Place, held: Collection[DebateId]) -> bool:
-    """Say whether a place is on a debate that is still to be held."""
     match place:
         case Seat(debate_id=debate_id):
             return debate_id not in held

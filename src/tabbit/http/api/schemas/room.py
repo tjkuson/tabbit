@@ -14,8 +14,6 @@ from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
 class RoomBase(BaseModel):
-    """Shared room properties."""
-
     name: NonBlankStr = Field(
         description="The name of the room.",
         examples=["Room 3.204"],
@@ -66,8 +64,6 @@ class ListRoomsQuery(Page):
 
 @final
 class RoomAvailability(BaseModel):
-    """Whether a round can use a room."""
-
     room_id: int = Field(
         description="The room ID.",
         examples=[42],

@@ -19,12 +19,6 @@ from tabbit.debating.judges import JudgeRole
 from tabbit.http.api.schemas.conflict import Conflict
 from tabbit.http.api.schemas.conflict import ConflictWithJudgeReason
 from tabbit.http.api.schemas.conflict import ConflictWithSpeakerReason
-from tabbit.http.api.schemas.conflict import JudgeInstitutionConflictReason
-from tabbit.http.api.schemas.conflict import JudgeJudgeConflictReason
-from tabbit.http.api.schemas.conflict import JudgeSpeakerConflictReason
-from tabbit.http.api.schemas.conflict import SameInstitutionReason
-from tabbit.http.api.schemas.conflict import SharedInstitutionReason
-from tabbit.http.api.schemas.conflict import SpeakerInstitutionConflictReason
 from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
@@ -43,6 +37,10 @@ class Seat(BaseModel):
         description="What the judge does in the debate.",
         examples=[JudgeRole.CHAIR],
     )
+
+    @classmethod
+    def from_domain(cls, seat: panels.Seat) -> Self:
+        return cls(type="seat", debate_id=seat.debate_id, role=seat.role)
 
     def to_domain(self) -> panels.Seat:
         return panels.Seat(debate_id=panels.DebateId(self.debate_id), role=self.role)
@@ -67,8 +65,8 @@ class Place(RootModel[Annotated[Seat | Unplaced, Field(discriminator="type")]]):
     @classmethod
     def from_domain(cls, place: panels.Place) -> Self:
         match place:
-            case panels.Seat(debate_id=debate_id, role=role):
-                return cls(Seat(type="seat", debate_id=debate_id, role=role))
+            case panels.Seat():
+                return cls(Seat.from_domain(place))
             case panels.Unplaced():
                 return cls(Unplaced(type="unplaced"))
             case _:  # pragma: no cover
@@ -97,33 +95,19 @@ class AcceptedConflictWithSpeaker(BaseModel):
         description="Where the conflict comes from.",
     )
 
+    @classmethod
+    def from_domain(cls, accepted: panels.AcceptedConflictWithSpeaker) -> Self:
+        return cls(
+            type="with_speaker",
+            speaker_id=accepted.speaker_id,
+            level=accepted.level,
+            reason=ConflictWithSpeakerReason.from_domain(accepted.reason),
+        )
+
     def to_domain(self) -> panels.AcceptedConflictWithSpeaker:
-        match self.reason:
-            case SameInstitutionReason(institution_id=institution_id):
-                reason = judges.SameInstitution(institution_id=institution_id)
-            case JudgeInstitutionConflictReason(
-                institution_id=institution_id,
-                kind_id=kind_id,
-            ):
-                reason = judges.JudgeInstitutionConflict(
-                    institution_id=institution_id,
-                    kind_id=kind_id,
-                )
-            case JudgeSpeakerConflictReason(kind_id=kind_id):
-                reason = judges.JudgeSpeakerConflict(kind_id=kind_id)
-            case SpeakerInstitutionConflictReason(
-                institution_id=institution_id,
-                kind_id=kind_id,
-            ):
-                reason = judges.SpeakerInstitutionConflict(
-                    institution_id=institution_id,
-                    kind_id=kind_id,
-                )
-            case _:  # pragma: no cover
-                assert_never(self.reason)
         return panels.AcceptedConflictWithSpeaker(
             speaker_id=self.speaker_id,
-            reason=reason,
+            reason=self.reason.to_domain(),
             level=self.level,
         )
 
@@ -147,17 +131,19 @@ class AcceptedConflictWithJudge(BaseModel):
         description="Where the conflict comes from.",
     )
 
+    @classmethod
+    def from_domain(cls, accepted: panels.AcceptedConflictWithJudge) -> Self:
+        return cls(
+            type="with_judge",
+            other_judge_id=accepted.other_judge_id,
+            level=accepted.level,
+            reason=ConflictWithJudgeReason.from_domain(accepted.reason),
+        )
+
     def to_domain(self) -> panels.AcceptedConflictWithJudge:
-        match self.reason:
-            case SharedInstitutionReason(institution_id=institution_id):
-                reason = judges.SharedInstitution(institution_id=institution_id)
-            case JudgeJudgeConflictReason(kind_id=kind_id):
-                reason = judges.JudgeJudgeConflict(kind_id=kind_id)
-            case _:  # pragma: no cover
-                assert_never(self.reason)
         return panels.AcceptedConflictWithJudge(
             other_judge_id=judges.JudgeId(self.other_judge_id),
-            reason=reason,
+            reason=self.reason.to_domain(),
             level=self.level,
         )
 
@@ -172,6 +158,16 @@ class AcceptedConflict(
     ],
 ):
     """A conflict that a judge is allowed to sit in spite of."""
+
+    @classmethod
+    def from_domain(cls, accepted: panels.AcceptedConflict) -> Self:
+        match accepted:
+            case panels.AcceptedConflictWithSpeaker():
+                return cls(AcceptedConflictWithSpeaker.from_domain(accepted))
+            case panels.AcceptedConflictWithJudge():
+                return cls(AcceptedConflictWithJudge.from_domain(accepted))
+            case _:  # pragma: no cover
+                assert_never(accepted)
 
     def to_domain(self) -> panels.AcceptedConflict:
         return self.root.to_domain()
@@ -225,7 +221,7 @@ class JudgeMove(BaseModel):
         return panels.Move(
             origin=self.origin.to_domain(),
             destination=self.destination.to_domain(),
-            accepting=[accepted.to_domain() for accepted in self.accepting],
+            accepting=frozenset(accepted.to_domain() for accepted in self.accepting),
         )
 
 
@@ -234,7 +230,6 @@ class JudgeMoves(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     moves: list[JudgeMove] = Field(
-        min_length=1,
         description=(
             "The move of each judge who moves. Two judges swap if each is given the "
             "other's place."
@@ -279,10 +274,7 @@ class JudgePlace(BaseModel):
         description="The conflicts that were accepted for the judge's seat.",
     )
     unaccepted_conflicts: list[Conflict] = Field(
-        description=(
-            "The conflicts that have not been accepted, such as one that was "
-            "recorded after the judge was put on the debate."
-        ),
+        description="The conflicts that have not been accepted.",
     )
 
     @classmethod

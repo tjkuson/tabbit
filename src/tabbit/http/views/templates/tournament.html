@@ -12,7 +12,7 @@
 {% elif current is none %}
 <p>
     {% if rounds %}
-    Every round so far is finished. See the <a href="{{ url_for('standings_page', slug=tournament.slug) }}">standings</a>, or add another round.
+    Every round so far is finished.
     {% else %}
     Add the first round.
     {% endif %}
@@ -55,7 +55,7 @@
     <button>Add Round {{ next_sequence }}</button>
 </form>
 {% if rounds %}
-<p>A new round starts with the same teams, judges, and rooms as the round before it. <a href="{{ url_for('availability_page', slug=tournament.slug, grid='teams') }}">Plan who is available for each round</a>.</p>
+<p><a href="{{ url_for('availability_page', slug=tournament.slug, grid='teams') }}">Plan who is available for each round</a>.</p>
 {% endif %}
 
 <h2>Teams</h2>

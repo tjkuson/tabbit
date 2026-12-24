@@ -12,8 +12,6 @@ from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
 class TagBase(BaseModel):
-    """Shared tag properties."""
-
     name: NonBlankStr = Field(
         description="The name of the tag.",
         examples=[

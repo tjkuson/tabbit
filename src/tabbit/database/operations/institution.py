@@ -39,13 +39,6 @@ async def create_institution(
 ) -> Institution:
     """Create an institution.
 
-    Args:
-        session: The database session to use for the operation.
-        institution_create: The institution creation data.
-
-    Returns:
-        The created institution.
-
     Raises:
         TabbitTournamentNotFoundError: If the tournament does not exist.
         TabbitInstitutionNameTakenError: If another institution in the tournament has
@@ -90,15 +83,6 @@ async def get_institution(
     session: AsyncSession,
     institution_id: int,
 ) -> Institution | None:
-    """Get an institution via its ID.
-
-    Args:
-        session: The database session to use for the operation.
-        institution_id: The ID of the institution to retrieve.
-
-    Returns:
-        The institution if found, None otherwise.
-    """
     institution_model = await session.get(models.Institution, institution_id)
     if institution_model is None:
         return None
@@ -111,13 +95,6 @@ async def delete_institution(
     institution_id: int,
 ) -> int | None:
     """Delete an institution via its ID.
-
-    Args:
-        session: The database session to use for the operation.
-        institution_id: The ID of the institution to delete.
-
-    Returns:
-        The institution ID if deleted, None if the institution was not found.
 
     Raises:
         TabbitInstitutionInUseError: If a speaker or judge is from the institution, or
@@ -142,14 +119,6 @@ async def patch_institution(
     institution_patch: InstitutionPatch,
 ) -> Institution | None:
     """Patch an institution.
-
-    Args:
-        session: The database session to use for the operation.
-        institution_id: The ID of the institution to patch.
-        institution_patch: The partial institution data to apply.
-
-    Returns:
-        The updated institution, None if no institution was found with the given ID.
 
     Raises:
         TabbitInstitutionNameTakenError: If another institution in the tournament has
@@ -178,15 +147,6 @@ async def list_institutions(
     session: AsyncSession,
     list_institutions_query: ListInstitutionsQuery,
 ) -> list[Institution]:
-    """List institutions with optional filtering and pagination.
-
-    Args:
-        session: The database session to use for the operation.
-        list_institutions_query: The query parameters.
-
-    Returns:
-        The list of institutions matching the criteria.
-    """
     query = (
         select(models.Institution)
         .order_by(models.Institution.id)
@@ -226,10 +186,7 @@ async def list_used_institution_ids(
     session: AsyncSession,
     tournament_id: int,
 ) -> set[int]:
-    """List the institutions that cannot be deleted.
-
-    They are the ones that a speaker or a judge is from, or has a conflict with.
-    """
+    """List the institutions that cannot be deleted."""
     used_ids = await session.scalars(
         select(models.Institution.id).where(
             models.Institution.tournament_id == tournament_id,
@@ -287,7 +244,6 @@ async def _is_name_key_taken(
     tournament_id: int,
     name_key: str,
 ) -> bool:
-    """Say whether an institution in the tournament has this name key."""
     is_taken = await session.scalars(
         select(
             exists().where(

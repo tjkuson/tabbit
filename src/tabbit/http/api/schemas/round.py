@@ -13,8 +13,6 @@ from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
 class RoundBase(BaseModel):
-    """Shared round properties."""
-
     name: NonBlankStr = Field(
         description="The full name of the round.",
         examples=["Round 1"],

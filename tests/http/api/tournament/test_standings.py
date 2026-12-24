@@ -6,10 +6,7 @@ from tabbit.testing import http_client
 
 
 def _create_teams(client: TestClient) -> None:
-    """Create a tournament with four teams and a room.
-
-    Each team has one speaker, whose ID is the same as the team's.
-    """
+    """Create a tournament with four teams and a room."""
     client.post(
         "/api/v1/tournaments",
         json={"name": "Manchester IV", "slug": "manchesteriv"},
@@ -27,10 +24,7 @@ def _create_teams(client: TestClient) -> None:
 
 
 def _draw_round(client: TestClient, sequence: int) -> None:
-    """Draw a round with one debate.
-
-    The IDs of the round and debate are both the sequence.
-    """
+    """Draw a round with one debate. The ID of each is the sequence."""
     client.post(
         "/api/v1/rounds",
         json={

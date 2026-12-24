@@ -29,7 +29,7 @@
       "put": {
         "tags": ["round"],
         "summary": "Put Announcement",
-        "description": "Record that people have been told about the draw, as it is now.\n\nGive the draw as it was shown to them. If it has changed since then in a way\nthat they have to be told, nothing is recorded, and the refusal lists what they\nhave yet to be told. This replaces what they were told before, and can be done\nbefore every debate has a chair.",
+        "description": "Record that people have been told about the draw, as it is now.\n\nGive the draw as it was shown to them.",
         "operationId": "put_announcement_api_v1_rounds__round_id__draw_announcement_put",
         "parameters": [
           {
@@ -158,7 +158,7 @@
       "patch": {
         "tags": ["round"],
         "summary": "Patch Announcement",
-        "description": "Record that people have been told what has changed since the announcement.\n\nGive the changes as they were listed for them. If those are not the changes\nthere are now, nothing is recorded, and the refusal lists the ones there are.\nPeople then know the draw as it is now, which replaces what they were told\nbefore.",
+        "description": "Record that people have been told what has changed since the announcement.\n\nGive the changes as they were listed for them.",
         "operationId": "patch_announcement_api_v1_rounds__round_id__draw_announcement_patch",
         "parameters": [
           {
@@ -352,7 +352,6 @@
       "get": {
         "tags": ["ballot"],
         "summary": "Get Ballot",
-        "description": "Get a debate's ballot.",
         "operationId": "get_ballot_api_v1_debates__debate_id__ballot_get",
         "parameters": [
           {
@@ -405,7 +404,6 @@
       "post": {
         "tags": ["conflict kind"],
         "summary": "Create Conflict Kind",
-        "description": "Create a kind of conflict.",
         "operationId": "create_conflict_kind_api_v1_conflict_kinds_post",
         "requestBody": {
           "required": true,
@@ -461,7 +459,6 @@
       "get": {
         "tags": ["conflict kind"],
         "summary": "List Conflict Kinds",
-        "description": "List kinds of conflict with optional filtering and pagination.",
         "operationId": "list_conflict_kinds_api_v1_conflict_kinds_get",
         "parameters": [
           {
@@ -561,7 +558,6 @@
       "get": {
         "tags": ["conflict kind"],
         "summary": "Get Conflict Kind",
-        "description": "Get a kind of conflict using its ID.",
         "operationId": "get_conflict_kind_api_v1_conflict_kinds__kind_id__get",
         "parameters": [
           {
@@ -666,7 +662,6 @@
       "patch": {
         "tags": ["conflict kind"],
         "summary": "Patch Conflict Kind",
-        "description": "Patch an existing kind of conflict.",
         "operationId": "patch_conflict_kind_api_v1_conflict_kinds__kind_id__patch",
         "parameters": [
           {
@@ -739,7 +734,6 @@
       "get": {
         "tags": ["debate"],
         "summary": "Get Debate",
-        "description": "Get a debate using its ID.",
         "operationId": "get_debate_api_v1_debates__debate_id__get",
         "parameters": [
           {
@@ -792,7 +786,6 @@
       "get": {
         "tags": ["debate"],
         "summary": "List Debates",
-        "description": "List debates with optional filtering and pagination.",
         "operationId": "list_debates_api_v1_debates_get",
         "parameters": [
           {
@@ -874,7 +867,6 @@
       "post": {
         "tags": ["institution"],
         "summary": "Create Institution",
-        "description": "Create an institution.",
         "operationId": "create_institution_api_v1_institutions_post",
         "requestBody": {
           "required": true,
@@ -930,7 +922,6 @@
       "get": {
         "tags": ["institution"],
         "summary": "List Institutions",
-        "description": "List institutions with optional filtering and pagination.",
         "operationId": "list_institutions_api_v1_institutions_get",
         "parameters": [
           {
@@ -1030,7 +1021,6 @@
       "get": {
         "tags": ["institution"],
         "summary": "Get Institution",
-        "description": "Get an institution using its ID.",
         "operationId": "get_institution_api_v1_institutions__institution_id__get",
         "parameters": [
           {
@@ -1135,7 +1125,6 @@
       "patch": {
         "tags": ["institution"],
         "summary": "Patch Institution",
-        "description": "Patch an existing institution.",
         "operationId": "patch_institution_api_v1_institutions__institution_id__patch",
         "parameters": [
           {
@@ -1208,7 +1197,6 @@
       "post": {
         "tags": ["judge"],
         "summary": "Create Judge",
-        "description": "Create a judge.",
         "operationId": "create_judge_api_v1_judges_post",
         "requestBody": {
           "required": true,
@@ -1264,7 +1252,6 @@
       "get": {
         "tags": ["judge"],
         "summary": "List Judges",
-        "description": "List judges with optional filtering and pagination.",
         "operationId": "list_judges_api_v1_judges_get",
         "parameters": [
           {
@@ -1364,7 +1351,6 @@
       "get": {
         "tags": ["judge"],
         "summary": "Get Judge",
-        "description": "Get a judge using its ID.",
         "operationId": "get_judge_api_v1_judges__judge_id__get",
         "parameters": [
           {
@@ -1469,7 +1455,6 @@
       "patch": {
         "tags": ["judge"],
         "summary": "Patch Judge",
-        "description": "Patch an existing judge.",
         "operationId": "patch_judge_api_v1_judges__judge_id__patch",
         "parameters": [
           {
@@ -1542,7 +1527,7 @@
       "get": {
         "tags": ["judge"],
         "summary": "List Institution Conflicts",
-        "description": "List the conflicts that were recorded between a judge and institutions.\n\nBeing from an institution is not a recorded conflict, so it is not here. The\ntournament's rule covers it.",
+        "description": "List the conflicts that were recorded between a judge and institutions.\n\nBeing from an institution is not a recorded conflict, so it is not here.",
         "operationId": "list_institution_conflicts_api_v1_judges__judge_id__institution_conflicts_get",
         "parameters": [
           {
@@ -1668,7 +1653,6 @@
       "delete": {
         "tags": ["judge"],
         "summary": "Delete Institution Conflict",
-        "description": "Remove a judge's conflict with an institution.",
         "operationId": "delete_institution_conflict_api_v1_judges__judge_id__institution_conflicts__institution_id___kind_id__delete",
         "parameters": [
           {
@@ -1793,7 +1777,6 @@
       "put": {
         "tags": ["judge"],
         "summary": "Put Speaker Conflict",
-        "description": "Record a judge's conflict with one speaker.",
         "operationId": "put_speaker_conflict_api_v1_judges__judge_id__speaker_conflicts__speaker_id___kind_id__put",
         "parameters": [
           {
@@ -1862,7 +1845,6 @@
       "delete": {
         "tags": ["judge"],
         "summary": "Delete Speaker Conflict",
-        "description": "Remove a judge's conflict with one speaker.",
         "operationId": "delete_speaker_conflict_api_v1_judges__judge_id__speaker_conflicts__speaker_id___kind_id__delete",
         "parameters": [
           {
@@ -1987,7 +1969,7 @@
       "put": {
         "tags": ["judge"],
         "summary": "Put Judge Conflict",
-        "description": "Record a conflict between two judges, which each of them then has.\n\nIt does not matter which of the two is given first.",
+        "description": "Record a conflict between two judges, which each of them then has.",
         "operationId": "put_judge_conflict_api_v1_judges__judge_id__judge_conflicts__other_judge_id___kind_id__put",
         "parameters": [
           {
@@ -2134,7 +2116,6 @@
       "post": {
         "tags": ["motion"],
         "summary": "Create Motion",
-        "description": "Create a motion.",
         "operationId": "create_motion_api_v1_motions_post",
         "requestBody": {
           "required": true,
@@ -2182,7 +2163,6 @@
       "get": {
         "tags": ["motion"],
         "summary": "List Motions",
-        "description": "List motions with optional filtering and pagination.",
         "operationId": "list_motions_api_v1_motions_get",
         "parameters": [
           {
@@ -2282,7 +2262,6 @@
       "get": {
         "tags": ["motion"],
         "summary": "Get Motion",
-        "description": "Get a motion using its ID.",
         "operationId": "get_motion_api_v1_motions__motion_id__get",
         "parameters": [
           {
@@ -2333,7 +2312,6 @@
       "delete": {
         "tags": ["motion"],
         "summary": "Delete Motion",
-        "description": "Delete an existing motion.",
         "operationId": "delete_motion_api_v1_motions__motion_id__delete",
         "parameters": [
           {
@@ -2377,7 +2355,6 @@
       "patch": {
         "tags": ["motion"],
         "summary": "Patch Motion",
-        "description": "Patch an existing motion.",
         "operationId": "patch_motion_api_v1_motions__motion_id__patch",
         "parameters": [
           {
@@ -2591,11 +2568,139 @@
         }
       }
     },
+    "/api/v1/rounds/{round_id}/draw/judges/proposal": {
+      "get": {
+        "tags": ["panel"],
+        "summary": "Get Proposal",
+        "description": "Propose a debate and a role for each judge who is free, without moving anyone.\n\nA judge is free if they are available and on no debate. To make the moves, send\nthem back as they are with `POST`.",
+        "operationId": "get_proposal_api_v1_rounds__round_id__draw_judges_proposal_get",
+        "parameters": [
+          {
+            "name": "round_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Round Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposal"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Draw not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["panel"],
+        "summary": "Make Proposed Moves",
+        "description": "Put the free judges on the debates that are proposed for them.\n\nGive the moves as the proposal lists them.",
+        "operationId": "make_proposed_moves_api_v1_rounds__round_id__draw_judges_proposal_post",
+        "parameters": [
+          {
+            "name": "round_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Round Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JudgeMoves"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JudgePlace"
+                  },
+                  "title": "Response Make Proposed Moves Api V1 Rounds  Round Id  Draw Judges Proposal Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Draw not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request does not give the moves that are proposed now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalOutOfDate"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/debates/{debate_id}/judges/{judge_id}/accepted-conflicts": {
       "post": {
         "tags": ["panel"],
         "summary": "Accept Conflicts",
-        "description": "Accept conflicts that a judge has with speakers or judges in their debate.\n\nThis is for a conflict that came about after the judge was put on the debate.\nOne between two judges is accepted for both of them, whichever of the two it is\naccepted through. One that is already accepted can be accepted again.",
+        "description": "Accept conflicts that a judge has with speakers or judges in their debate.\n\nOne between two judges is accepted for both of them, whichever of the two it is\naccepted through. One that is already accepted can be accepted again.",
         "operationId": "accept_conflicts_api_v1_debates__debate_id__judges__judge_id__accepted_conflicts_post",
         "parameters": [
           {
@@ -2728,7 +2833,6 @@
       "get": {
         "tags": ["room"],
         "summary": "List Rooms",
-        "description": "List rooms with optional filtering and pagination.",
         "operationId": "list_rooms_api_v1_rooms_get",
         "parameters": [
           {
@@ -2828,7 +2932,6 @@
       "get": {
         "tags": ["room"],
         "summary": "Get Room",
-        "description": "Get a room using its ID.",
         "operationId": "get_room_api_v1_rooms__room_id__get",
         "parameters": [
           {
@@ -2933,7 +3036,6 @@
       "patch": {
         "tags": ["room"],
         "summary": "Patch Room",
-        "description": "Patch an existing room.",
         "operationId": "patch_room_api_v1_rooms__room_id__patch",
         "parameters": [
           {
@@ -3065,7 +3167,6 @@
       "get": {
         "tags": ["round"],
         "summary": "List Rounds",
-        "description": "List rounds with optional filtering and pagination.",
         "operationId": "list_rounds_api_v1_rounds_get",
         "parameters": [
           {
@@ -3165,7 +3266,6 @@
       "get": {
         "tags": ["round"],
         "summary": "Get Round",
-        "description": "Get a round using its ID.",
         "operationId": "get_round_api_v1_rounds__round_id__get",
         "parameters": [
           {
@@ -3270,7 +3370,6 @@
       "patch": {
         "tags": ["round"],
         "summary": "Patch Round",
-        "description": "Patch an existing round. A round keeps its place once it is drawn.",
         "operationId": "patch_round_api_v1_rounds__round_id__patch",
         "parameters": [
           {
@@ -3433,7 +3532,7 @@
       "delete": {
         "tags": ["round"],
         "summary": "Delete Draw",
-        "description": "Delete every debate in a round, so that it can be drawn again.\n\nTake the judges off its debates first, so that no panel is lost by mistake.",
+        "description": "Delete every debate in a round, so that it can be drawn again.",
         "operationId": "delete_draw_api_v1_rounds__round_id__draw_delete",
         "parameters": [
           {
@@ -3634,7 +3733,7 @@
       "put": {
         "tags": ["round"],
         "summary": "Put Team Availability",
-        "description": "Make a team available or unavailable for a round, but no other.\n\nThe team keeps its points from the rounds that it was in.",
+        "description": "Make a team available or unavailable for a round, but no other.",
         "operationId": "put_team_availability_api_v1_rounds__round_id__teams__team_id__put",
         "parameters": [
           {
@@ -3910,7 +4009,6 @@
       "put": {
         "tags": ["round"],
         "summary": "Put Judge Availability",
-        "description": "Make a judge available or unavailable for a round.",
         "operationId": "put_judge_availability_api_v1_rounds__round_id__judges__judge_id__put",
         "parameters": [
           {
@@ -3987,7 +4085,6 @@
       "post": {
         "tags": ["speaker"],
         "summary": "Create Speaker",
-        "description": "Create a speaker.",
         "operationId": "create_speaker_api_v1_speakers_post",
         "requestBody": {
           "required": true,
@@ -4043,7 +4140,6 @@
       "get": {
         "tags": ["speaker"],
         "summary": "List Speakers",
-        "description": "List speakers with optional filtering and pagination.",
         "operationId": "list_speakers_api_v1_speakers_get",
         "parameters": [
           {
@@ -4161,7 +4257,6 @@
       "get": {
         "tags": ["speaker"],
         "summary": "Get Speaker",
-        "description": "Get a speaker using its ID.",
         "operationId": "get_speaker_api_v1_speakers__speaker_id__get",
         "parameters": [
           {
@@ -4266,7 +4361,6 @@
       "patch": {
         "tags": ["speaker"],
         "summary": "Patch Speaker",
-        "description": "Patch an existing speaker.",
         "operationId": "patch_speaker_api_v1_speakers__speaker_id__patch",
         "parameters": [
           {
@@ -4339,7 +4433,7 @@
       "get": {
         "tags": ["speaker"],
         "summary": "List Institution Conflicts",
-        "description": "List the conflicts that were recorded between a speaker and institutions.\n\nBeing from an institution is not a recorded conflict, so it is not here. The\ntournament's rule covers it.",
+        "description": "List the conflicts that were recorded between a speaker and institutions.\n\nBeing from an institution is not a recorded conflict, so it is not here.",
         "operationId": "list_institution_conflicts_api_v1_speakers__speaker_id__institution_conflicts_get",
         "parameters": [
           {
@@ -4396,7 +4490,7 @@
       "put": {
         "tags": ["speaker"],
         "summary": "Put Institution Conflict",
-        "description": "Record a speaker's conflict with an institution, such as one that they have left.\n\nIt is a conflict with every judge who is from the institution, or who has a\nconflict with it too.",
+        "description": "Record a speaker's conflict with an institution.\n\nIt is a conflict with every judge who is from the institution, or who has a\nconflict with it too.",
         "operationId": "put_institution_conflict_api_v1_speakers__speaker_id__institution_conflicts__institution_id___kind_id__put",
         "parameters": [
           {
@@ -4465,7 +4559,6 @@
       "delete": {
         "tags": ["speaker"],
         "summary": "Delete Institution Conflict",
-        "description": "Remove a speaker's conflict with an institution.",
         "operationId": "delete_institution_conflict_api_v1_speakers__speaker_id__institution_conflicts__institution_id___kind_id__delete",
         "parameters": [
           {
@@ -4533,7 +4626,6 @@
       "post": {
         "tags": ["tag"],
         "summary": "Create Tag",
-        "description": "Create a tag.",
         "operationId": "create_tag_api_v1_tags_post",
         "requestBody": {
           "required": true,
@@ -4589,7 +4681,6 @@
       "get": {
         "tags": ["tag"],
         "summary": "List Tags",
-        "description": "List tags with optional filtering and pagination.",
         "operationId": "list_tags_api_v1_tags_get",
         "parameters": [
           {
@@ -4725,7 +4816,6 @@
       "get": {
         "tags": ["tag"],
         "summary": "Get Tag",
-        "description": "Get a tag using its ID.",
         "operationId": "get_tag_api_v1_tags__tag_id__get",
         "parameters": [
           {
@@ -4776,7 +4866,6 @@
       "delete": {
         "tags": ["tag"],
         "summary": "Delete Tag",
-        "description": "Delete an existing tag.",
         "operationId": "delete_tag_api_v1_tags__tag_id__delete",
         "parameters": [
           {
@@ -4820,7 +4909,6 @@
       "patch": {
         "tags": ["tag"],
         "summary": "Patch Tag",
-        "description": "Patch an existing tag.",
         "operationId": "patch_tag_api_v1_tags__tag_id__patch",
         "parameters": [
           {
@@ -4957,7 +5045,6 @@
       "get": {
         "tags": ["tag"],
         "summary": "List Speakers For Tag",
-        "description": "List speakers associated with a tag.",
         "operationId": "list_speakers_for_tag_api_v1_tags__tag_id__speakers_get",
         "parameters": [
           {
@@ -5004,7 +5091,6 @@
       "delete": {
         "tags": ["tag"],
         "summary": "Remove Speaker From Tag",
-        "description": "Remove a speaker from a tag.",
         "operationId": "remove_speaker_from_tag_api_v1_tags__tag_id__speakers__speaker_id__delete",
         "parameters": [
           {
@@ -5125,7 +5211,6 @@
       "get": {
         "tags": ["tag"],
         "summary": "List Judges For Tag",
-        "description": "List judges associated with a tag.",
         "operationId": "list_judges_for_tag_api_v1_tags__tag_id__judges_get",
         "parameters": [
           {
@@ -5172,7 +5257,6 @@
       "delete": {
         "tags": ["tag"],
         "summary": "Remove Judge From Tag",
-        "description": "Remove a judge from a tag.",
         "operationId": "remove_judge_from_tag_api_v1_tags__tag_id__judges__judge_id__delete",
         "parameters": [
           {
@@ -5229,7 +5313,6 @@
       "post": {
         "tags": ["team"],
         "summary": "Create Team",
-        "description": "Create a team.",
         "operationId": "create_team_api_v1_teams_post",
         "requestBody": {
           "required": true,
@@ -5285,7 +5368,6 @@
       "get": {
         "tags": ["team"],
         "summary": "List Teams",
-        "description": "List teams with optional filtering and pagination.",
         "operationId": "list_teams_api_v1_teams_get",
         "parameters": [
           {
@@ -5385,7 +5467,6 @@
       "get": {
         "tags": ["team"],
         "summary": "Get Team",
-        "description": "Get a team using its ID.",
         "operationId": "get_team_api_v1_teams__team_id__get",
         "parameters": [
           {
@@ -5490,7 +5571,6 @@
       "patch": {
         "tags": ["team"],
         "summary": "Patch Team",
-        "description": "Patch an existing team.",
         "operationId": "patch_team_api_v1_teams__team_id__patch",
         "parameters": [
           {
@@ -5563,7 +5643,6 @@
       "post": {
         "tags": ["tournament"],
         "summary": "Create Tournament",
-        "description": "Create a tournament.",
         "operationId": "create_tournament_api_v1_tournaments_post",
         "requestBody": {
           "required": true,
@@ -5611,7 +5690,6 @@
       "get": {
         "tags": ["tournament"],
         "summary": "List Tournaments",
-        "description": "List tournaments with optional filtering and pagination.",
         "operationId": "list_tournaments_api_v1_tournaments_get",
         "parameters": [
           {
@@ -5693,7 +5771,6 @@
       "get": {
         "tags": ["tournament"],
         "summary": "Get Tournament By Slug",
-        "description": "Get a tournament using its slug.",
         "operationId": "get_tournament_by_slug_api_v1_tournaments_by_slug__slug__get",
         "parameters": [
           {
@@ -5745,7 +5822,6 @@
       "get": {
         "tags": ["tournament"],
         "summary": "Get Tournament",
-        "description": "Get a tournament using its ID.",
         "operationId": "get_tournament_api_v1_tournaments__tournament_id__get",
         "parameters": [
           {
@@ -5796,7 +5872,6 @@
       "delete": {
         "tags": ["tournament"],
         "summary": "Delete Tournament",
-        "description": "Delete an existing tournament.",
         "operationId": "delete_tournament_api_v1_tournaments__tournament_id__delete",
         "parameters": [
           {
@@ -5840,7 +5915,6 @@
       "patch": {
         "tags": ["tournament"],
         "summary": "Patch Tournament",
-        "description": "Patch an existing tournament.",
         "operationId": "patch_tournament_api_v1_tournaments__tournament_id__patch",
         "parameters": [
           {
@@ -6512,7 +6586,7 @@
           },
           "level": {
             "$ref": "#/components/schemas/ConflictLevel",
-            "description": "Whether a judge who has this kind of conflict with a speaker should not judge them at all, or only if nobody better is free. Either way, the judge can be put on the speaker's debate if the conflict is accepted.",
+            "description": "Whether a judge who has a conflict of this kind should not sit with it at all, or only if nobody better is free. Either way, the conflict can be accepted.",
             "examples": ["avoid"]
           },
           "id": {
@@ -6540,7 +6614,7 @@
           },
           "level": {
             "$ref": "#/components/schemas/ConflictLevel",
-            "description": "Whether a judge who has this kind of conflict with a speaker should not judge them at all, or only if nobody better is free. Either way, the judge can be put on the speaker's debate if the conflict is accepted.",
+            "description": "Whether a judge who has a conflict of this kind should not sit with it at all, or only if nobody better is free. Either way, the conflict can be accepted.",
             "examples": ["avoid"]
           }
         },
@@ -6639,6 +6713,8 @@
             "$ref": "#/components/schemas/JudgeJudgeConflictReason"
           }
         ],
+        "title": "ConflictWithJudgeReason",
+        "description": "Where a conflict between two judges comes from.",
         "discriminator": {
           "propertyName": "type",
           "mapping": {
@@ -6702,6 +6778,8 @@
             "$ref": "#/components/schemas/SpeakerInstitutionConflictReason"
           }
         ],
+        "title": "ConflictWithSpeakerReason",
+        "description": "Where a conflict between a judge and a speaker comes from.",
         "discriminator": {
           "propertyName": "type",
           "mapping": {
@@ -6737,7 +6815,7 @@
             },
             "type": "array",
             "title": "Conflicts",
-            "description": "Every conflict that the request has to accept: those that the judges would have with speakers and other judges in the debates that they join."
+            "description": "Every conflict that the request has to accept."
           }
         },
         "type": "object",
@@ -7184,7 +7262,7 @@
           },
           "base_score": {
             "$ref": "#/components/schemas/StrictBaseScore",
-            "description": "How good the judge is, before any feedback. Higher is better.",
+            "description": "How good the judge is. Higher is better.",
             "examples": [8]
           },
           "id": {
@@ -7214,8 +7292,7 @@
         },
         "type": "object",
         "required": ["judge_id", "is_available"],
-        "title": "JudgeAvailability",
-        "description": "Whether a judge can judge in a round."
+        "title": "JudgeAvailability"
       },
       "JudgeAvailabilityChange": {
         "properties": {
@@ -7261,7 +7338,7 @@
           },
           "base_score": {
             "$ref": "#/components/schemas/StrictBaseScore",
-            "description": "How good the judge is, before any feedback. Higher is better.",
+            "description": "How good the judge is. Higher is better.",
             "examples": [8]
           }
         },
@@ -7287,8 +7364,7 @@
         },
         "type": "object",
         "required": ["institution_id", "kind_id"],
-        "title": "JudgeInstitutionConflict",
-        "description": "A judge's conflict with an institution."
+        "title": "JudgeInstitutionConflict"
       },
       "JudgeInstitutionConflictReason": {
         "properties": {
@@ -7331,8 +7407,7 @@
         },
         "type": "object",
         "required": ["judge_id", "kind_id"],
-        "title": "JudgeJudgeConflict",
-        "description": "A judge's conflict with another judge."
+        "title": "JudgeJudgeConflict"
       },
       "JudgeJudgeConflictReason": {
         "properties": {
@@ -7391,7 +7466,6 @@
               "$ref": "#/components/schemas/JudgeMove"
             },
             "type": "array",
-            "minItems": 1,
             "title": "Moves",
             "description": "The move of each judge who moves. Two judges swap if each is given the other's place."
           }
@@ -7451,7 +7525,7 @@
           },
           "base_score": {
             "$ref": "#/components/schemas/StrictBaseScore",
-            "description": "How good the judge is, before any feedback; not updated if unset.",
+            "description": "How good the judge is; not updated if unset.",
             "examples": [8]
           }
         },
@@ -7490,7 +7564,7 @@
             },
             "type": "array",
             "title": "Unaccepted Conflicts",
-            "description": "The conflicts that have not been accepted, such as one that was recorded after the judge was put on the debate."
+            "description": "The conflicts that have not been accepted."
           }
         },
         "type": "object",
@@ -7527,8 +7601,7 @@
         },
         "type": "object",
         "required": ["speaker_id", "kind_id"],
-        "title": "JudgeSpeakerConflict",
-        "description": "A judge's conflict with one speaker."
+        "title": "JudgeSpeakerConflict"
       },
       "JudgeSpeakerConflictReason": {
         "properties": {
@@ -7548,6 +7621,32 @@
         "required": ["type", "kind_id"],
         "title": "JudgeSpeakerConflictReason",
         "description": "A conflict was recorded between the judge and the speaker."
+      },
+      "JudgedBefore": {
+        "properties": {
+          "judge_id": {
+            "type": "integer",
+            "title": "Judge Id",
+            "description": "The judge ID.",
+            "examples": [42]
+          },
+          "team_id": {
+            "type": "integer",
+            "title": "Team Id",
+            "description": "The ID of a team in the debate that is proposed for the judge.",
+            "examples": [42]
+          },
+          "times": {
+            "type": "integer",
+            "title": "Times",
+            "description": "How many of the team's debates in other rounds the judge is on.",
+            "examples": [1]
+          }
+        },
+        "type": "object",
+        "required": ["judge_id", "team_id", "times"],
+        "title": "JudgedBefore",
+        "description": "A team that a judge would judge again."
       },
       "JudgesElsewhere": {
         "properties": {
@@ -7841,6 +7940,42 @@
         "title": "PanelInstitutionRule",
         "description": "What a tournament does if two judges on a debate share an institution."
       },
+      "PassedOver": {
+        "properties": {
+          "debate_id": {
+            "type": "integer",
+            "title": "Debate Id",
+            "description": "The debate ID.",
+            "examples": [42]
+          },
+          "judge_id": {
+            "type": "integer",
+            "title": "Judge Id",
+            "description": "The judge ID.",
+            "examples": [42]
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/Conflict"
+            },
+            "type": "array",
+            "title": "Conflicts",
+            "description": "The conflicts that the judge would have as the debate's chair, with its speakers and with the judges who are on it."
+          },
+          "chair_conflicts_if_swapped": {
+            "items": {
+              "$ref": "#/components/schemas/Conflict"
+            },
+            "type": "array",
+            "title": "Chair Conflicts If Swapped",
+            "description": "The conflicts that the chair proposed for the debate would have as the chair of the debate proposed for the judge. It is empty unless both are proposed to chair."
+          }
+        },
+        "type": "object",
+        "required": ["debate_id", "judge_id", "conflicts", "chair_conflicts_if_swapped"],
+        "title": "PassedOver",
+        "description": "A free judge who is not proposed as the chair of a debate, and why.\n\nAt least one of the two lists has a conflict."
+      },
       "Place": {
         "oneOf": [
           {
@@ -7897,6 +8032,123 @@
         "title": "Problem",
         "description": "An error that the HTTP status code describes in full."
       },
+      "Proposal": {
+        "properties": {
+          "debate_ids_by_importance": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Debate Ids By Importance",
+            "description": "The debates that are still to be held, from the most important, which is the one whose teams have the most team points between them. Those that are as important as each other are listed together, in the order of the tournament's list of rooms.",
+            "examples": [[[42, 43], [44]]]
+          },
+          "moves": {
+            "items": {
+              "$ref": "#/components/schemas/ProposedMove"
+            },
+            "type": "array",
+            "title": "Moves",
+            "description": "The moves that put the judges on their debates, in order of ID."
+          },
+          "judged_before": {
+            "items": {
+              "$ref": "#/components/schemas/JudgedBefore"
+            },
+            "type": "array",
+            "title": "Judged Before",
+            "description": "Each team that a judge would judge again, in order of the judge's ID and then the team's."
+          },
+          "passed_over": {
+            "items": {
+              "$ref": "#/components/schemas/PassedOver"
+            },
+            "type": "array",
+            "title": "Passed Over",
+            "description": "For each debate still to be held that has no chair, the free judges whose highest role is chair and whose base score is higher than that of the chair proposed for it, or all of them if none is. Those proposed to chair a debate that is at least as important are left out. The debates are from the most important, and the judges of each are in order of ID."
+          },
+          "left_out_judge_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Left Out Judge Ids",
+            "description": "The free judges who are proposed for no debate, in order of ID. Each has a conflict at the level \"never\" with every debate that is still to be held, as its panel would be.",
+            "examples": [[42]]
+          }
+        },
+        "type": "object",
+        "required": [
+          "debate_ids_by_importance",
+          "moves",
+          "judged_before",
+          "passed_over",
+          "left_out_judge_ids"
+        ],
+        "title": "Proposal",
+        "description": "A debate and a role for each judge who is free."
+      },
+      "ProposalOutOfDate": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/proposal-out-of-date",
+            "title": "Type",
+            "default": "/problems/proposal-out-of-date"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "These are not the moves that are proposed now."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "proposal": {
+            "$ref": "#/components/schemas/Proposal",
+            "description": "What is proposed now."
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "proposal"],
+        "title": "ProposalOutOfDate"
+      },
+      "ProposedMove": {
+        "properties": {
+          "judge_id": {
+            "type": "integer",
+            "title": "Judge Id",
+            "description": "The judge ID.",
+            "examples": [42]
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Unplaced",
+            "description": "Where the judge is, which is on no debate."
+          },
+          "destination": {
+            "$ref": "#/components/schemas/Seat",
+            "description": "The seat that is proposed for the judge."
+          },
+          "accepting": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptedConflict"
+            },
+            "type": "array",
+            "title": "Accepting",
+            "description": "Every conflict that the judge would have in the debate, with its speakers and with the other judges on it once every move is made."
+          }
+        },
+        "type": "object",
+        "required": ["judge_id", "origin", "destination", "accepting"],
+        "title": "ProposedMove",
+        "description": "A move that puts a free judge on the debate that is proposed for them."
+      },
       "Room": {
         "properties": {
           "name": {
@@ -7936,8 +8188,7 @@
         },
         "type": "object",
         "required": ["room_id", "is_available"],
-        "title": "RoomAvailability",
-        "description": "Whether a round can use a room."
+        "title": "RoomAvailability"
       },
       "RoomAvailabilityChange": {
         "properties": {
@@ -8600,8 +8851,7 @@
         },
         "type": "object",
         "required": ["institution_id", "kind_id"],
-        "title": "SpeakerInstitutionConflict",
-        "description": "A speaker's conflict with an institution."
+        "title": "SpeakerInstitutionConflict"
       },
       "SpeakerInstitutionConflictReason": {
         "properties": {
@@ -8890,8 +9140,7 @@
         },
         "type": "object",
         "required": ["team_id", "is_available"],
-        "title": "TeamAvailability",
-        "description": "Whether a team can debate in a round."
+        "title": "TeamAvailability"
       },
       "TeamAvailabilityChange": {
         "properties": {

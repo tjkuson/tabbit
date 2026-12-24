@@ -43,16 +43,15 @@
 ) }}
 {% else %}
 {% if round.progress.is_finished %}
-<p>Every ballot has been entered. Go to <a href="{{ url_for('tournament_page', slug=tournament.slug) }}">{{ tournament.name }}</a> for the next step, or see the <a href="{{ url_for('standings_page', slug=tournament.slug) }}">standings</a>.</p>
+<p>Every ballot has been entered.</p>
 {% else %}
 <p>{{ round.progress.ballots }} of {{ count(round.progress.debates, "ballot") }} entered.</p>
 {% endif %}
 
-<p><a href="{{ url_for('draw_page', slug=tournament.slug, round_id=round.id) }}">See the draw</a>.{% if not is_announced and not round.progress.is_finished %} It has not been announced. Once people have seen it, mark it as announced on that page.{% endif %}</p>
+<p><a href="{{ url_for('draw_page', slug=tournament.slug, round_id=round.id) }}">See the draw</a>.{% if not is_announced and not round.progress.is_finished %} It has not been announced.{% endif %}</p>
 <p><a href="{{ url_for('panels_page', slug=tournament.slug, round_id=round.id) }}">Put judges on the debates</a>{% if debates_without_chair > 0 %}: {{ count(debates_without_chair, "debate") }} without a chair{% endif %}.{% if absent_judges > 0 %} {{ count(absent_judges, "judge") }} on a debate {{ "is" if absent_judges == 1 else "are" }} not available.{% endif %}{% if debates_with_unaccepted_conflicts > 0 %} {{ count(debates_with_unaccepted_conflicts, "debate") }} {{ "has" if debates_with_unaccepted_conflicts == 1 else "have" }} a conflict that has not been accepted.{% endif %}</p>
 {% if to_announce.moved_debates or to_announce.moved_judges %}
 <h2>Changes to announce</h2>
-<p>The draw has changed since it was announced.</p>
 {{ changes_to_announce(to_announce) }}
 <form method="post" action="{{ url_for('announce_changes', slug=tournament.slug, round_id=round.id) }}">
     <input type="hidden" name="changes" value="{{ changes.model_dump_json() }}">
@@ -108,7 +107,7 @@
 {% else %}
 <details>
     <summary>Delete this draw</summary>
-    <p>Teams may already be in their rooms. You can then draw the round again, but you cannot get this draw back. Once a ballot has been entered, the draw cannot be deleted.</p>
+    <p>This cannot be undone.</p>
     {% if seats %}
     <p>The draw cannot be deleted while judges are on its debates.</p>
     <form method="post" action="{{ url_for('take_every_judge_off', slug=tournament.slug, round_id=round.id) }}">

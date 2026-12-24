@@ -1,5 +1,3 @@
-"""Configuration for the root logger."""
-
 import atexit
 import datetime as dt
 import functools
@@ -50,8 +48,6 @@ class TabbitLoggerError(TabbitError):
 
 @final
 class JSONFormatter(logging.Formatter):
-    """Custom JSON log formatter."""
-
     def __init__(
         self,
         *,
@@ -75,14 +71,12 @@ class JSONFormatter(logging.Formatter):
             for key, val in self.fmt_keys.items()
         }
 
-        # Inject extras.
-        msg.update(
-            {
-                key: val
-                for key, val in record.__dict__.items()
-                if key not in LOG_RECORD_BUILTIN_ATTRS
-            }
-        )
+        extras = {
+            key: val
+            for key, val in record.__dict__.items()
+            if key not in LOG_RECORD_BUILTIN_ATTRS
+        }
+        msg.update(extras)
 
         return json.dumps(msg, default=str)
 
@@ -141,22 +135,7 @@ _logging_config: Final = {
 
 @functools.cache
 def setup_logging() -> None:
-    """Setup and configure application-level logging.
-
-    Process log handlers on a separate thread for performance and close
-    gracefully upon normal interpreter termination.
-
-    Logging is only setup once; subsequent calls to this function return
-    immediately.
-
-    Raises:
-        TabbitLoggerError: If the queue handler could not be
-            initialized.
-
-    Note:
-        Call this function early in the application lifecycle, ideally
-        during startup.
-    """
+    """Set up logging the first time that this is called."""
     logging.config.dictConfig(_logging_config)
 
     queue_handler = logging.getHandlerByName("queue_handler")

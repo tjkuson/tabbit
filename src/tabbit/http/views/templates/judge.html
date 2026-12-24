@@ -66,7 +66,6 @@
 
 <h3>Add a conflict with another institution</h3>
 {% if institutions %}
-<p>This is for a link to everyone there, such as coaching them. The conflict is with every speaker who is from the institution, and with every speaker who has a conflict with it too. The judge also shares the institution with every other judge who is from it, or who has a conflict with it.</p>
 <form method="post" action="{{ url_for('record_judge_institution_conflict', slug=tournament.slug, judge_id=judge.id) }}">
     {{ conflict_institution_field("conflict-institution", institutions) }}
     {{ kind_field("institution-kind", kinds) }}
@@ -78,7 +77,6 @@
 
 <h3>Add a conflict with another judge</h3>
 {% if other_judges %}
-<p>This is for two judges who should not be on a debate together. The other judge then has the conflict too.</p>
 <form method="post" action="{{ url_for('record_judge_judge_conflict', slug=tournament.slug, judge_id=judge.id) }}">
     <label for="other-judge">Judge</label>
     <select id="other-judge" name="other_judge_id" required>
@@ -99,7 +97,7 @@
 
 {% if rounds_judged %}
 <h2>Debates</h2>
-<p>{{ judge.name }} is on a debate in each of these rounds, so cannot be deleted. Take them off first.</p>
+<p>{{ judge.name }} is on a debate in each of these rounds, so cannot be deleted.</p>
 <ul>
     {% for round in rounds_judged %}
     <li><a href="{{ url_for('panels_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a></li>

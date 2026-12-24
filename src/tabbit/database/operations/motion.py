@@ -15,14 +15,7 @@ async def create_motion(
     session: AsyncSession,
     motion_create: MotionCreate,
 ) -> Motion:
-    """Create a motion in the database.
-
-    Args:
-        session: The database session to use for the operation.
-        motion_create: The motion creation data.
-
-    Returns:
-        The created motion.
+    """Create a motion.
 
     Raises:
         TabbitRoundNotFoundError: If the round does not exist.
@@ -45,15 +38,6 @@ async def get_motion(
     session: AsyncSession,
     motion_id: int,
 ) -> Motion | None:
-    """Get a motion via its ID.
-
-    Args:
-        session: The database session to use for the operation.
-        motion_id: The ID of the motion to retrieve.
-
-    Returns:
-        The motion if found, None otherwise.
-    """
     motion = await session.get(models.Motion, motion_id)
     if motion is None:
         return None
@@ -65,15 +49,6 @@ async def delete_motion(
     session: AsyncSession,
     motion_id: int,
 ) -> int | None:
-    """Delete a motion via its ID.
-
-    Args:
-        session: The database session to use for the operation.
-        motion_id: The ID of the motion to delete.
-
-    Returns:
-        The motion ID if deleted, None if the motion was not found.
-    """
     motion = await session.get(models.Motion, motion_id)
     if motion is None:
         return None
@@ -88,16 +63,6 @@ async def patch_motion(
     motion_id: int,
     motion_patch: MotionPatch,
 ) -> Motion | None:
-    """Patch a motion.
-
-    Args:
-        session: The database session to use for the operation.
-        motion_id: The ID of the motion to patch.
-        motion_patch: The partial motion data to apply.
-
-    Returns:
-        The updated motion, None if no motion was found with the given ID.
-    """
     motion = await session.get(models.Motion, motion_id)
     if motion is None:
         return None
@@ -115,15 +80,6 @@ async def list_motions(
     session: AsyncSession,
     list_motions_query: ListMotionsQuery,
 ) -> list[Motion]:
-    """List motions with optional filtering and pagination.
-
-    Args:
-        session: The database session to use for the operation.
-        list_motions_query: The query parameters.
-
-    Returns:
-        The list of motions matching the criteria.
-    """
     query = (
         select(models.Motion)
         .order_by(models.Motion.id)
@@ -146,7 +102,6 @@ async def count_motions(
     session: AsyncSession,
     round_id: int,
 ) -> int:
-    """Count the motions in a round."""
     counts = await session.scalars(
         select(func.count()).where(models.Motion.round_id == round_id),
     )

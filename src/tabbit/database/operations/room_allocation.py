@@ -52,12 +52,8 @@ async def change_room_availability(
 ) -> None:
     """Make rooms available or unavailable for rounds, moving debates if needed.
 
-    If any of the rounds cannot change, none of them do.
-
-    Args:
-        session: The database session to use for the operation.
-        round_ids: The IDs of the rounds.
-        changes: Whether each room that changes is to be available, by room ID.
+    If any of the rounds cannot change, none of them do. `changes` says whether each
+    room that changes is to be available, by room ID.
 
     Raises:
         TabbitRoundFinishedError: If every debate in a round has a ballot.
@@ -105,7 +101,6 @@ async def _change_round(
 
 
 async def list_spare_rooms(session: AsyncSession, round_id: int) -> list[Room]:
-    """List the rooms that a round can use where there is no debate."""
     availability = await list_room_availability(session, round_id)
     available = {
         entry.room.id: entry.room for entry in availability if entry.is_available
@@ -122,10 +117,7 @@ async def move_debates(
 ) -> None:
     """Move debates to their new rooms, all at the same time.
 
-    Args:
-        session: The database session to use for the operation.
-        round_id: The ID of the round.
-        new_rooms: The ID of the room that each debate moves to, by debate ID.
+    `new_rooms` has the ID of the room that each debate moves to, by debate ID.
 
     Raises:
         TabbitOtherDrawError: If one of the debates is not in the round.
@@ -169,7 +161,6 @@ async def _put_in_rooms(
     round_model: models.Round,
     new_rooms: Mapping[int, int],
 ) -> None:
-    """Change the rooms of these debates together, given by debate ID."""
     await session.execute(
         delete(models.DebateRoom).where(models.DebateRoom.debate_id.in_(new_rooms)),
     )

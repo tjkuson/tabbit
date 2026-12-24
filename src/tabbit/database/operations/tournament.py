@@ -28,13 +28,6 @@ async def create_tournament(
 ) -> Tournament:
     """Create a tournament.
 
-    Args:
-        session: The database session to use for the operation.
-        tournament_create: The tournament creation data.
-
-    Returns:
-        The created tournament.
-
     Raises:
         TabbitSlugTakenError: If another tournament has the slug.
     """
@@ -57,15 +50,6 @@ async def get_tournament(
     session: AsyncSession,
     tournament_id: int,
 ) -> Tournament | None:
-    """Get a tournament via its ID.
-
-    Args:
-        session: The database session to use for the operation.
-        tournament_id: The ID of the tournament to retrieve.
-
-    Returns:
-        The tournament if found, None otherwise.
-    """
     tournament_model = await session.get(models.Tournament, tournament_id)
     if tournament_model is None:
         return None
@@ -77,16 +61,6 @@ async def delete_tournament(
     session: AsyncSession,
     tournament_id: int,
 ) -> int | None:
-    """Delete a tournament via its ID.
-
-    Args:
-        session: The database session to use for the operation.
-        tournament_id: The ID of the tournament to delete.
-
-    Returns:
-        The tournament ID if deleted, None if the tournament was not
-        found.
-    """
     tournament_model = await session.get(models.Tournament, tournament_id)
     if tournament_model is None:
         return None
@@ -102,15 +76,6 @@ async def patch_tournament(
     tournament_patch: TournamentPatch,
 ) -> Tournament | None:
     """Patch a tournament.
-
-    Args:
-        session: The database session to use for the operation.
-        tournament_id: The ID of the tournament to patch.
-        tournament_patch: The partial tournament data to apply.
-
-    Returns:
-        The updated tournament, None if no tournament was found with
-        the given ID.
 
     Raises:
         TabbitSlugTakenError: If another tournament has the new slug.
@@ -143,15 +108,6 @@ async def list_tournaments(
     session: AsyncSession,
     list_tournaments_query: ListTournamentsQuery,
 ) -> list[Tournament]:
-    """List tournaments with optional filtering and pagination.
-
-    Args:
-        session: The database session to use for the operation.
-        list_tournaments_query: The query parameters.
-
-    Returns:
-        The list of tournaments matching the criteria.
-    """
     query = (
         select(models.Tournament)
         .order_by(models.Tournament.id)
@@ -183,15 +139,6 @@ async def get_tournament_by_slug(
     session: AsyncSession,
     slug: str,
 ) -> Tournament | None:
-    """Get a tournament via its slug.
-
-    Args:
-        session: The database session to use for the operation.
-        slug: The slug of the tournament to retrieve.
-
-    Returns:
-        The tournament if found, None otherwise.
-    """
     query = select(models.Tournament).where(models.Tournament.slug == slug)
     result = await session.execute(query)
     tournament_model = result.scalar_one_or_none()

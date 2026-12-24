@@ -54,12 +54,7 @@ async def change_judge_availability(
 ) -> None:
     """Make judges available or unavailable for rounds in their tournament.
 
-    If any of the rounds cannot change, none of them do.
-
-    Args:
-        session: The database session to use for the operation.
-        round_ids: The IDs of the rounds.
-        changes: Whether each judge who changes is to be available, by judge ID.
+    `changes` says whether each judge who changes is to be available, by judge ID.
 
     Raises:
         TabbitRoundFinishedError: If every debate in a round has a ballot.

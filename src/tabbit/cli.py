@@ -1,5 +1,3 @@
-"""Command-line launcher for running Tabbit on a local machine."""
-
 import argparse
 import asyncio
 import socket
@@ -78,7 +76,6 @@ async def _serve(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run Tabbit locally until interrupted."""
     arguments = _Arguments.parse(argv)
     host = "127.0.0.1"
 

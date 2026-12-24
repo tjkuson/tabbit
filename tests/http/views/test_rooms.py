@@ -7,10 +7,7 @@ from tabbit.testing import http_client
 
 
 def _draw_round(client: TestClient, rooms: str, *extra_teams: str) -> None:
-    """Draw a round in these rooms, with four teams and any extra ones.
-
-    Team 1 has speakers 1 and 2, and so on.
-    """
+    """Draw a round in these rooms, with four teams and any extra ones."""
     client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
     for team in ("Manchester A", "Imperial A", "Oxford A", "Zagreb A", *extra_teams):
         client.post(

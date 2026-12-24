@@ -1,5 +1,3 @@
-"""Conflict kind database schemas."""
-
 from dataclasses import dataclass
 from typing import final
 
@@ -10,8 +8,6 @@ from tabbit.sentinel import Unset
 @final
 @dataclass(frozen=True, slots=True)
 class ConflictKindCreate:
-    """Schema for creating a kind of conflict."""
-
     tournament_id: int
     name: str
     level: ConflictLevel
@@ -20,8 +16,6 @@ class ConflictKindCreate:
 @final
 @dataclass(frozen=True, slots=True)
 class ConflictKind:
-    """Schema for a kind of conflict with ID."""
-
     id: int
     tournament_id: int
     name: str
@@ -31,8 +25,6 @@ class ConflictKind:
 @final
 @dataclass(frozen=True, slots=True)
 class ConflictKindPatch:
-    """Schema for partially updating a kind of conflict."""
-
     name: str | Unset = Unset
     level: ConflictLevel | Unset = Unset
 
@@ -40,8 +32,6 @@ class ConflictKindPatch:
 @final
 @dataclass(frozen=True, slots=True)
 class ListConflictKindsQuery:
-    """Schema for listing kinds of conflict with filters."""
-
     offset: int
     limit: int
     name: str | None = None

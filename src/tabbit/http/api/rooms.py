@@ -72,7 +72,6 @@ async def get_room(
     room_id: PositiveInt64,
     session: SessionDep,
 ) -> Room:
-    """Get a room using its ID."""
     db_room = await crud.get_room(session, room_id)
     if db_room is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Room not found.")
@@ -112,7 +111,6 @@ async def patch_room(
     room_patch: RoomPatch,
     session: SessionDep,
 ) -> Room:
-    """Patch an existing room."""
     db_patch = db_schemas.RoomPatch(**room_patch.model_dump())
     try:
         db_room = await crud.patch_room(session, room_id, db_patch)
@@ -129,7 +127,6 @@ async def list_rooms(
     query: Annotated[ListRoomsQuery, Query()],
     session: SessionDep,
 ) -> list[Room]:
-    """List rooms with optional filtering and pagination."""
     db_query = db_schemas.ListRoomsQuery(**query.model_dump())
     db_rooms = await crud.list_rooms(session, db_query)
     return [Room.model_validate(db_room) for db_room in db_rooms]

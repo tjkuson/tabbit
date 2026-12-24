@@ -127,7 +127,7 @@
     </select>
 </p>
 <p>
-    <label for="base-score">Base score, from {{ allowed_base_scores | min }} to {{ allowed_base_scores | max }} (best), before any feedback</label>
+    <label for="base-score">Base score, from {{ allowed_base_scores | min }} to {{ allowed_base_scores | max }} (best)</label>
     <input id="base-score" name="base_score" type="number" min="{{ allowed_base_scores | min }}" max="{{ allowed_base_scores | max }}" value="{{ judge.base_score if judge is not none else '' }}" required>
 </p>
 {% endmacro %}

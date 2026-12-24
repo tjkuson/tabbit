@@ -8,7 +8,5 @@ from tabbit.debating.british_parliamentary import Standing
 @final
 @dataclass(frozen=True, slots=True)
 class TeamStanding:
-    """Schema for a team with its standing."""
-
     team: Team
     standing: Standing

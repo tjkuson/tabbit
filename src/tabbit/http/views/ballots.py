@@ -239,10 +239,7 @@ async def save_ballot(
     form: Annotated[BallotForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Save a debate's ballot, unless another has been saved since the page opened.
-
-    Sending the same ballot twice saves it once.
-    """
+    """Save a debate's ballot, unless another has been saved since the page opened."""
     draft = form.to_draft()
     ballot = draft.check(debate.teams)
     if not isinstance(ballot, Ballot):

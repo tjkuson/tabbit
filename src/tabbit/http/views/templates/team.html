@@ -41,7 +41,6 @@
 </form>
 
 <h2>Conflicts with other institutions</h2>
-<p>This is for an institution that a speaker has another link to, such as one that they used to speak for; the tournament's rule already covers the institution that they are from.</p>
 {% if not kinds %}
 <p>To record a conflict, <a href="{{ url_for('conflicts_page', slug=tournament.slug) }}">add a kind of conflict</a> first.</p>
 {% elif not institutions %}

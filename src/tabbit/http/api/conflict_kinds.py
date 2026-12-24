@@ -49,7 +49,6 @@ async def create_conflict_kind(
     kind: ConflictKindCreate,
     session: SessionDep,
 ) -> ConflictKind:
-    """Create a kind of conflict."""
     kind_create = db_schemas.ConflictKindCreate(
         tournament_id=kind.tournament_id,
         name=kind.name,
@@ -75,7 +74,6 @@ async def get_conflict_kind(
     kind_id: PositiveInt64,
     session: SessionDep,
 ) -> ConflictKind:
-    """Get a kind of conflict using its ID."""
     db_kind = await crud.get_conflict_kind(session, kind_id)
     if db_kind is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Kind of conflict not found.")
@@ -115,7 +113,6 @@ async def patch_conflict_kind(
     kind_patch: ConflictKindPatch,
     session: SessionDep,
 ) -> ConflictKind:
-    """Patch an existing kind of conflict."""
     db_patch = db_schemas.ConflictKindPatch(**kind_patch.model_dump())
     try:
         db_kind = await crud.patch_conflict_kind(session, kind_id, db_patch)
@@ -132,7 +129,6 @@ async def list_conflict_kinds(
     query: Annotated[ListConflictKindsQuery, Query()],
     session: SessionDep,
 ) -> list[ConflictKind]:
-    """List kinds of conflict with optional filtering and pagination."""
     db_query = db_schemas.ListConflictKindsQuery(**query.model_dump())
     db_kinds = await crud.list_conflict_kinds(session, db_query)
     return [ConflictKind.model_validate(db_kind) for db_kind in db_kinds]

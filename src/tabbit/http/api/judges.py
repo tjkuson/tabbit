@@ -57,7 +57,6 @@ async def create_judge(
     judge: JudgeCreate,
     session: SessionDep,
 ) -> Judge:
-    """Create a judge."""
     judge_create = db_schemas.JudgeCreate(
         tournament_id=judge.tournament_id,
         institution_id=judge.institution_id,
@@ -85,7 +84,6 @@ async def get_judge(
     judge_id: PositiveInt64,
     session: SessionDep,
 ) -> Judge:
-    """Get a judge using its ID."""
     db_judge = await crud.get_judge(session, judge_id)
     if db_judge is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Judge not found.")
@@ -125,7 +123,6 @@ async def patch_judge(
     judge_patch: JudgePatch,
     session: SessionDep,
 ) -> Judge:
-    """Patch an existing judge."""
     db_patch = db_schemas.JudgePatch(**judge_patch.model_dump())
     try:
         db_judge = await crud.patch_judge(session, judge_id, db_patch)
@@ -147,8 +144,7 @@ async def list_institution_conflicts(
 ) -> list[JudgeInstitutionConflict]:
     """List the conflicts that were recorded between a judge and institutions.
 
-    Being from an institution is not a recorded conflict, so it is not here. The
-    tournament's rule covers it.
+    Being from an institution is not a recorded conflict, so it is not here.
     """
     db_judge = await crud.get_judge_details(session, judge_id)
     if db_judge is None:
@@ -219,7 +215,6 @@ async def delete_institution_conflict(
     kind_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Remove a judge's conflict with an institution."""
     removed_id = await conflict_crud.remove_judge_institution_conflict(
         session,
         judge_id,
@@ -263,7 +258,6 @@ async def put_speaker_conflict(
     response: Response,
     session: SessionDep,
 ) -> None:
-    """Record a judge's conflict with one speaker."""
     db_judge = await crud.get_judge(session, judge_id)
     if db_judge is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Judge not found.")
@@ -297,7 +291,6 @@ async def delete_speaker_conflict(
     kind_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Remove a judge's conflict with one speaker."""
     removed_id = await conflict_crud.remove_judge_speaker_conflict(
         session,
         judge_id,
@@ -342,10 +335,7 @@ async def put_judge_conflict(
     response: Response,
     session: SessionDep,
 ) -> None:
-    """Record a conflict between two judges, which each of them then has.
-
-    It does not matter which of the two is given first.
-    """
+    """Record a conflict between two judges, which each of them then has."""
     db_judge = await crud.get_judge(session, judge_id)
     if db_judge is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Judge not found.")
@@ -400,7 +390,6 @@ async def list_judges(
     query: Annotated[ListJudgesQuery, Query()],
     session: SessionDep,
 ) -> list[Judge]:
-    """List judges with optional filtering and pagination."""
     db_query = db_schemas.ListJudgesQuery(**query.model_dump())
     db_judges = await crud.list_judges(session, db_query)
     return [Judge.model_validate(db_judge) for db_judge in db_judges]

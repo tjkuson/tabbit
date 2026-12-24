@@ -28,7 +28,6 @@
 <p role="alert">Nothing was changed. {{ refusal }}</p>
 {% endif %}
 {% if rounds %}
-<p>{{ "Rounds that have been drawn" if grid.value == "teams" else "Finished rounds" }} are not shown, as their {{ grid.value }} can no longer change.</p>
 <form>
     <label for="search">Search for {{ grid.value }}</label>
     <input id="search" name="search" type="search" value="{{ search }}">
@@ -60,7 +59,6 @@
         <button name="is_available" value="false">Untick</button>
     </fieldset>
 </form>
-<p>A change to a single box is saved straight away.</p>
 {% endif %}
 <table
     hx-target:inherited="#totals"

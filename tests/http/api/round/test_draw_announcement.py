@@ -10,12 +10,7 @@ from tabbit.testing import http_client
 
 
 def _draw_round(client: TestClient, *, teams: int) -> None:
-    """Draw a round with a debate for every four teams, and add three judges.
-
-    The rooms are Room 3.204 and Room 4.209, with IDs 1 and 2. One debate is in the
-    first, and two are in either order. Each team has one speaker, whose ID is the
-    same as the team's.
-    """
+    """Draw a round with a debate for every four teams, and add three judges."""
     client.post(
         "/api/v1/tournaments",
         json={"name": "Manchester IV", "slug": "manchesteriv"},

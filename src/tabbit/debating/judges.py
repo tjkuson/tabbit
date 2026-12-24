@@ -32,6 +32,10 @@ class JudgeRole(enum.Enum):
     PANELLIST = "panellist"
     TRAINEE = "trainee"
 
+    @property
+    def has_vote(self) -> bool:
+        return self != JudgeRole.TRAINEE
+
     def outranks(self, other: JudgeRole) -> bool:
         """Say whether this role is above another. The roles are listed from the top."""
         roles = list(JudgeRole)
@@ -154,7 +158,6 @@ class Speaker:
     institution_conflicts: Mapping[SpeakerInstitutionConflict, ConflictLevel]
 
     def is_linked_to(self, institution_id: int) -> bool:
-        """Say whether the speaker is from an institution, or has a conflict with it."""
         return self.institution_id == institution_id or any(
             conflict.institution_id == institution_id
             for conflict in self.institution_conflicts
@@ -194,8 +197,7 @@ type Conflict = ConflictWithSpeaker | ConflictWithJudge
 class Judge:
     """A judge, and the level of each conflict recorded for them.
 
-    A conflict with a single speaker is found by the speaker's ID and the reason. One
-    with another judge is recorded for the two of them, so it is not here.
+    A conflict with a single speaker is found by the speaker's ID and the reason.
     """
 
     id: JudgeId
@@ -204,11 +206,9 @@ class Judge:
     speaker_conflicts: Mapping[tuple[int, JudgeSpeakerConflict], ConflictLevel]
 
     def is_linked_to(self, institution_id: int) -> bool:
-        """Say whether the judge is from an institution, or has a conflict with it."""
         return institution_id in self.linked_institution_ids()
 
     def linked_institution_ids(self) -> set[int]:
-        """Give the institutions that the judge is from, or has a conflict with."""
         recorded = {conflict.institution_id for conflict in self.institution_conflicts}
         if self.institution_id is None:
             return recorded
@@ -220,11 +220,7 @@ class Judge:
         speakers: Iterable[Speaker],
         same_institution_rule: SameInstitutionRule,
     ) -> list[ConflictWithSpeaker]:
-        """List the judge's conflicts with speakers, one for each reason.
-
-        A conflict with an institution is with everyone who is from it, and with
-        everyone who has a conflict with it too.
-        """
+        """List the judge's conflicts with speakers, one for each reason."""
         return [
             ConflictWithSpeaker(
                 judge_id=self.id,
@@ -247,8 +243,7 @@ class Judge:
     ) -> list[ConflictWithJudge]:
         """List the judge's conflicts with other judges, one for each reason.
 
-        Two judges share every institution that each of them is from, or has a
-        conflict with. A judge has no conflict with themselves.
+        A judge has no conflict with themselves.
         """
         return [
             ConflictWithJudge(
@@ -354,10 +349,6 @@ def find_conflicts(
     same_institution_rule: SameInstitutionRule,
     panel_institution_rule: PanelInstitutionRule,
 ) -> list[Conflict]:
-    """List every conflict that a judge has with a speaker or with another judge.
-
-    A conflict between two judges is listed for each of them.
-    """
     conflicts: list[Conflict] = []
     for judge in judges:
         conflicts += judge.conflicts_with_speakers(speakers, same_institution_rule)

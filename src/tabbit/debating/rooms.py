@@ -54,15 +54,11 @@ class RoomAllocation:
     debates: Mapping[int, PlacedDebate]
 
     def spare_rooms(self) -> list[int]:
-        """List the available rooms that have no debate in them."""
         used = {debate.room_id for debate in self.debates.values()}
         return [room_id for room_id in self.available if room_id not in used]
 
     def replace_lost_rooms(self) -> dict[int, int]:
         """Find the first spare room for each debate whose room is not available.
-
-        Returns:
-            The new room of each debate that has to move.
 
         Raises:
             TabbitRoundFinishedError: If every debate has a ballot.

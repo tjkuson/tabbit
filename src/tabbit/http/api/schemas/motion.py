@@ -12,8 +12,6 @@ from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
 class MotionBase(BaseModel):
-    """Shared motion properties."""
-
     round_id: StrictPositiveInt64 = Field(
         description="The round ID.",
         examples=[42],

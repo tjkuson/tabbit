@@ -18,7 +18,6 @@
 
 <h2>{{ count(rooms | length, "room") }}</h2>
 {% if rooms %}
-<p>Draws are in the order of this list. If a round does not need every room, it uses the ones at the top. Every round can use a new room until you change that.</p>
 <ol>
     {% for room in rooms %}
     <li>

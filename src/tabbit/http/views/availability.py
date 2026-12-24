@@ -90,8 +90,6 @@ class Row:
 @final
 @dataclass(frozen=True, slots=True)
 class RoundSummary:
-    """Who and what a round can use, how many more it needs, and what has moved."""
-
     round: RoundDetails
     available: AvailableCounts
     moved_debates: int
@@ -309,7 +307,6 @@ async def _describe_page(
     rows: Sequence[Row],
     search: str,
 ) -> dict[str, object]:
-    """Gather what the page shows. Only the rows that match the search are listed."""
     return {
         "tournament": tournament,
         "grid": grid,
@@ -343,7 +340,6 @@ async def _summarise_rounds(
 
 
 async def _count_moved_debates(session: AsyncSession, round_id: int) -> int:
-    """Count a round's debates that are not in the room that was announced."""
     announced = await announcement.get_announcement(session, round_id)
     match announced:
         case Unannounced():
@@ -412,7 +408,6 @@ async def _list_rows(
 
 
 def _describe_judge(judge: Judge, institution_names: Mapping[int, str]) -> str:
-    """Give a judge's institution and role, as two judges can have the same name."""
     if judge.institution_id is None:
         return judge.highest_role.value
     return f"{institution_names[judge.institution_id]}, {judge.highest_role.value}"

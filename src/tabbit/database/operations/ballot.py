@@ -30,12 +30,8 @@ async def save_ballot(
 ) -> None:
     """Save the ballot for a debate. Saving the same ballot again changes nothing.
 
-    Args:
-        session: The database session to use for the operation.
-        details: The debate, read in the same transaction.
-        ballot: The ballot to save.
-        revision: The revision that this ballot corrects, 0 if it is the debate's
-            first ballot.
+    `details` must have been read in the same transaction. `revision` is the revision
+    that this ballot corrects, 0 if it is the debate's first ballot.
 
     Raises:
         TabbitBallotChangedError: If the debate has a different revision, which

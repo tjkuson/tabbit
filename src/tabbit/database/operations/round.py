@@ -46,13 +46,6 @@ async def create_round(
 ) -> Round:
     """Create a round, with the same availability as the one before.
 
-    Args:
-        session: The database session to use for the operation.
-        round_create: The round creation data.
-
-    Returns:
-        The created round.
-
     Raises:
         TabbitTournamentNotFoundError: If the tournament does not exist.
         TabbitRoundSequenceTakenError: If another round in the tournament has the
@@ -143,15 +136,6 @@ async def get_round(
     session: AsyncSession,
     round_id: int,
 ) -> Round | None:
-    """Get a round via its ID.
-
-    Args:
-        session: The database session to use for the operation.
-        round_id: The ID of the round to retrieve.
-
-    Returns:
-        The round if found, None otherwise.
-    """
     round_model = await session.get(models.Round, round_id)
     if round_model is None:
         return None
@@ -164,13 +148,6 @@ async def delete_round(
     round_id: int,
 ) -> int | None:
     """Delete a round that has not been drawn.
-
-    Args:
-        session: The database session to use for the operation.
-        round_id: The ID of the round to delete.
-
-    Returns:
-        The round ID if deleted, None if the round was not found.
 
     Raises:
         TabbitRoundDrawnError: If the round has debates.
@@ -191,14 +168,6 @@ async def patch_round(
     round_patch: RoundPatch,
 ) -> Round | None:
     """Patch a round.
-
-    Args:
-        session: The database session to use for the operation.
-        round_id: The ID of the round to patch.
-        round_patch: The partial round data to apply.
-
-    Returns:
-        The updated round, None if no round was found with the given ID.
 
     Raises:
         TabbitRoundDrawnError: If the round has debates and would move.
@@ -244,15 +213,6 @@ async def list_rounds(
     session: AsyncSession,
     list_rounds_query: ListRoundsQuery,
 ) -> list[Round]:
-    """List rounds with optional filtering and pagination.
-
-    Args:
-        session: The database session to use for the operation.
-        list_rounds_query: The query parameters.
-
-    Returns:
-        The list of rounds matching the criteria.
-    """
     query = (
         select(models.Round)
         .order_by(models.Round.tournament_id, models.Round.sequence)
@@ -303,7 +263,6 @@ async def list_round_details(
 
 
 async def is_round_drawn(session: AsyncSession, round_id: int) -> bool:
-    """Say whether a round has debates."""
     is_drawn = await session.scalars(
         select(exists().where(models.Debate.round_id == round_id)),
     )
@@ -315,7 +274,6 @@ async def _is_sequence_taken(
     tournament_id: int,
     sequence: int,
 ) -> bool:
-    """Say whether a round in the tournament has this sequence."""
     is_taken = await session.scalars(
         select(
             exists().where(
@@ -332,7 +290,6 @@ async def _is_later_round_drawn(
     tournament_id: int,
     sequence: int,
 ) -> bool:
-    """Say whether a round of the tournament after this sequence has debates."""
     is_drawn = await session.scalars(
         select(
             select(models.Debate.id)

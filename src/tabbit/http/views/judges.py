@@ -118,7 +118,6 @@ async def add_judge(
     form: Annotated[JudgeForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Add a judge."""
     judge_create = JudgeCreate(
         tournament_id=tournament.id,
         institution_id=form.institution_id,
@@ -176,7 +175,6 @@ async def change_judge(
     form: Annotated[JudgeForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Change a judge's details."""
     judge_patch = JudgePatch(
         institution_id=form.institution_id,
         name=form.name,
@@ -221,7 +219,6 @@ async def record_judge_institution_conflict(
     form: Annotated[JudgeInstitutionConflictForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Record a judge's conflict with an institution."""
     try:
         await conflict_crud.record_judge_institution_conflict(
             session,
@@ -270,7 +267,6 @@ async def record_judge_speaker_conflict(
     form: Annotated[JudgeSpeakerConflictForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Record a judge's conflict with a speaker."""
     try:
         await conflict_crud.record_judge_speaker_conflict(
             session,
@@ -319,7 +315,6 @@ async def record_judge_judge_conflict(
     form: Annotated[JudgeJudgeConflictForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Record a judge's conflict with another judge, which each of them then has."""
     try:
         await conflict_crud.record_judge_judge_conflict(
             session,

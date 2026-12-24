@@ -7,11 +7,7 @@ from tabbit.testing import http_client
 
 
 def _add_people(client: TestClient) -> None:
-    """Add two judges, and speakers from Manchester and Zagreb.
-
-    Manchester and its speaker have ID 1, and Zagreb and its speaker have ID 2.
-    Judge 1 is from Manchester, and judge 2 has no institution.
-    """
+    """Add two judges, and speakers from Manchester and Zagreb."""
     client.post("/api/v1/tournaments", json={"name": "Manchester IV", "slug": "iv"})
     client.post("/api/v1/teams", json={"name": "Composite A", "tournament_id": 1})
     client.post("/api/v1/institutions", json={"name": "Manchester", "tournament_id": 1})
@@ -91,7 +87,7 @@ def test_conflicts_say_where_they_come_from() -> None:
 
 
 def test_speaker_who_left_an_institution_has_a_conflict_with_its_judges() -> None:
-    """The speaker is from Zagreb now, so the tournament's rule does not cover it."""
+    """The speaker is from another institution now, so the rule does not cover it."""
     with http_client() as client:
         _add_people(client)
         client.put("/api/v1/speakers/2/institution-conflicts/1/1")
@@ -172,7 +168,7 @@ def test_tournament_can_relax_the_same_institution_rule() -> None:
 
 
 def test_judges_who_share_an_institution_have_a_conflict_with_each_other() -> None:
-    """One is from Manchester and the other coached it. A tournament can ignore it."""
+    """One is from it and the other coached it. A tournament can ignore the conflict."""
     with http_client() as client:
         _add_people(client)
         client.put("/api/v1/judges/2/institution-conflicts/1/1")

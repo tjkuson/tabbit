@@ -77,12 +77,7 @@ async def change_team_availability(
 ) -> None:
     """Make teams available or unavailable for rounds in their tournament.
 
-    If any of the rounds cannot change, none of them do.
-
-    Args:
-        session: The database session to use for the operation.
-        round_ids: The IDs of the rounds.
-        changes: Whether each team that changes is to be available, by team ID.
+    `changes` says whether each team that changes is to be available, by team ID.
 
     Raises:
         TabbitRoundDrawnError: If a round has debates, which the teams are already in.

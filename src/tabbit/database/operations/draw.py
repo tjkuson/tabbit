@@ -39,13 +39,6 @@ async def create_draw(
     The draw is worked out in another thread, so that the event loop is not held
     up.
 
-    Args:
-        session: The database session to use for the operation.
-        round_id: The ID of the round to draw.
-
-    Returns:
-        The debates in the draw, None if the round was not found.
-
     Raises:
         TabbitRoundDrawnError: If the round already has debates.
         TabbitRoundUnfinishedError: If an earlier round has not been drawn, or is
@@ -89,13 +82,7 @@ async def _histories(
     session: AsyncSession,
     round_model: models.Round,
 ) -> dict[int, british_parliamentary.TeamHistory]:
-    """Work out each team's history before a round that has not been drawn.
-
-    Raises:
-        TabbitRoundDrawnError: If the round already has debates.
-        TabbitRoundUnfinishedError: If an earlier round has not been drawn, or is
-            missing a ballot.
-    """
+    """Work out each team's history before a round that has not been drawn."""
     if await is_round_drawn(session, round_model.id):
         raise TabbitRoundDrawnError(f"Round {round_model.id} already has debates.")
 
@@ -135,13 +122,6 @@ async def delete_draw(
 ) -> int | None:
     """Delete every debate in a round.
 
-    Args:
-        session: The database session to use for the operation.
-        round_id: The ID of the round.
-
-    Returns:
-        The round ID if deleted, None if the round was not found.
-
     Raises:
         TabbitRoundHasBallotsError: If any of the debates has a ballot.
         TabbitRoundHasJudgesError: If any of the debates has a judge on it.
@@ -162,7 +142,6 @@ async def delete_draw(
 
 
 async def _has_ballots(session: AsyncSession, round_id: int) -> bool:
-    """Say whether any of a round's debates has a ballot."""
     is_any_saved = await session.scalars(
         select(
             exists().where(
@@ -175,7 +154,6 @@ async def _has_ballots(session: AsyncSession, round_id: int) -> bool:
 
 
 async def _has_judges(session: AsyncSession, round_id: int) -> bool:
-    """Say whether any of a round's debates has a judge on it."""
     is_any_placed = await session.scalars(
         select(exists().where(models.DebateJudge.round_id == round_id)),
     )

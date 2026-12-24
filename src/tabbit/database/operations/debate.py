@@ -15,15 +15,6 @@ async def get_debate(
     session: AsyncSession,
     debate_id: int,
 ) -> Debate | None:
-    """Get a debate via its ID.
-
-    Args:
-        session: The database session to use for the operation.
-        debate_id: The ID of the debate to retrieve.
-
-    Returns:
-        The debate if found, None otherwise.
-    """
     debate_models = await session.scalars(
         _select_debates().where(models.Debate.id == debate_id),
     )
@@ -38,15 +29,6 @@ async def list_debates(
     session: AsyncSession,
     list_debates_query: ListDebatesQuery,
 ) -> list[Debate]:
-    """List debates with optional filtering and pagination.
-
-    Args:
-        session: The database session to use for the operation.
-        list_debates_query: The query parameters.
-
-    Returns:
-        The list of debates matching the criteria.
-    """
     query = (
         _select_debates()
         .order_by(models.Debate.id)
@@ -65,7 +47,6 @@ async def get_debate_details(
     session: AsyncSession,
     debate_id: int,
 ) -> DebateDetails | None:
-    """Get a debate with its round, room, teams, and ballot."""
     debate_models = await session.scalars(
         _select_debate_details().where(models.Debate.id == debate_id),
     )

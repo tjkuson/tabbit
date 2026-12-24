@@ -2,6 +2,7 @@
 
 import collections
 from collections.abc import Collection
+from collections.abc import Iterable
 from collections.abc import Mapping
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -80,7 +81,6 @@ class Seat:
     role: JudgeRole
 
     def is_on_debate_of(self, place: Place) -> bool:
-        """Say whether a place is a seat on the same debate as this one."""
         return isinstance(place, Seat) and place.debate_id == self.debate_id
 
 
@@ -148,15 +148,11 @@ def as_accepted(conflict: Conflict) -> AcceptedConflict:
 @final
 @dataclass(frozen=True, slots=True)
 class Move:
-    """A judge leaving one place for another, and the conflicts that this accepts.
-
-    Conflicts are accepted as a judge joins a debate. One that comes about while
-    they are on it is accepted for their seat, not by a move.
-    """
+    """A judge leaving one place for another, and the conflicts that this accepts."""
 
     origin: Place
     destination: Place
-    accepting: Collection[AcceptedConflict]
+    accepting: frozenset[AcceptedConflict]
 
     def __post_init__(self) -> None:
         if self.origin == self.destination:
@@ -190,12 +186,8 @@ class JudgedDebate:
 class Panels:
     """Where the judges are in a round, and what decides where they can go.
 
-    Every judge in the tournament is in `judges`, and one without a seat is
-    unplaced.
-
-    A conflict between two judges belongs to both of them, so it is held once, for
-    the two of them. A conflict that was accepted for the seat that a judge is in has
-    the level that it was accepted at. One with a speaker is found by the judge, the
+    Every judge in the tournament is in `judges`. An accepted conflict has the level
+    that it was accepted at, and one with a speaker is found by the judge, the
     speaker's ID, and the reason.
     """
 
@@ -225,8 +217,7 @@ class Panels:
     ) -> list[Conflict]:
         """List the conflicts that a judge would have on their debate in these seats.
 
-        They are with the speakers that the judge would judge, and then with the
-        other judges on the debate in order of their ID.
+        They are as `conflicts_on` lists them, with the other judges in order of ID.
         """
         if judge_id not in seats:
             return []
@@ -235,6 +226,19 @@ class Panels:
         on_debate = sorted(
             other_id for other_id, seat in seats.items() if seat.debate_id == debate_id
         )
+        return self.conflicts_on(judge_id, debate_id, on_debate)
+
+    def conflicts_on(
+        self,
+        judge_id: JudgeId,
+        debate_id: DebateId,
+        other_ids: Iterable[JudgeId],
+    ) -> list[Conflict]:
+        """List the conflicts that a judge would have on a debate with other judges.
+
+        They are with the debate's speakers, and then with the other judges in the
+        order given.
+        """
         judge = self.judges[judge_id]
         return [
             *judge.conflicts_with_speakers(
@@ -242,7 +246,7 @@ class Panels:
                 self.same_institution_rule,
             ),
             *judge.conflicts_with_judges(
-                [self.judges[other_id] for other_id in on_debate],
+                [self.judges[other_id] for other_id in other_ids],
                 self.recorded_between_judges,
                 self.panel_institution_rule,
             ),
@@ -279,7 +283,6 @@ class Panels:
         }
 
     def seats_after(self, moves: Mapping[JudgeId, Move]) -> dict[JudgeId, Seat]:
-        """Work out where the judges would be if these moves were made."""
         staying = {
             judge_id: seat
             for judge_id, seat in self.seats.items()
@@ -397,6 +400,5 @@ def _are_among(
     accepting: Collection[AcceptedConflict],
     conflicts: Collection[Conflict],
 ) -> bool:
-    """Say whether each accepted conflict is one of these, as it is now."""
     current = {as_accepted(conflict) for conflict in conflicts}
     return current.issuperset(accepting)

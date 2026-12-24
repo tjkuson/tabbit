@@ -9,12 +9,7 @@ from tabbit.testing import http_client
 
 
 def _draw_one_debate(client: TestClient) -> None:
-    """Draw a round with one debate, in which each team has one speaker.
-
-    The speakers have the same IDs as their teams, from 1 to 4. Speaker 1 is from
-    Manchester and speaker 2 is from Imperial, which have IDs 1 and 2. The others
-    have no institution. "Coach" is a kind of conflict, with ID 1.
-    """
+    """Draw a round with one debate, in which each team has one speaker."""
     client.post(
         "/api/v1/tournaments",
         json={"name": "Manchester IV", "slug": "manchesteriv"},
@@ -114,9 +109,7 @@ def _put_on_debate(
 def _put_on_debate_with_conflicts(client: TestClient) -> httpx2.Response:
     """Ask to make judge 1 the chair of debate 1, accepting a conflict of each kind.
 
-    The judge has to be from Manchester, as speaker 1 is. They are given a recorded
-    conflict with Imperial, which speaker 2 is from, and one with speaker 3. Speaker
-    4 is given one with Manchester.
+    The judge has to be from Manchester, as speaker 1 is.
     """
     client.put("/api/v1/judges/1/institution-conflicts/2/1").raise_for_status()
     client.put("/api/v1/judges/1/speaker-conflicts/3/1").raise_for_status()
@@ -170,10 +163,7 @@ def _put_on_debate_with_conflicts(client: TestClient) -> httpx2.Response:
 
 
 def _put_judges_with_a_conflict_on_debate(client: TestClient) -> None:
-    """Make judge 1 the chair of debate 1, then judge 2 a panellist on it.
-
-    They are given a conflict with each other, which is accepted as judge 2 joins.
-    """
+    """Make judge 1 the chair of debate 1, then judge 2 a panellist on it."""
     client.put("/api/v1/judges/1/judge-conflicts/2/1").raise_for_status()
     _put_on_debate(client, judge_id=1, debate_id=1, role="chair").raise_for_status()
     client.patch(
@@ -689,7 +679,7 @@ def test_judges_with_a_conflict_join_a_debate_in_one_request() -> None:
 
 
 def test_judges_who_share_an_institution_sit_together_once_it_is_accepted() -> None:
-    """Both are from Manchester, and what the second one accepts is for the pair."""
+    """What the second judge to join accepts is for the pair."""
     with_chair = {
         "type": "with_judge",
         "other_judge_id": 1,

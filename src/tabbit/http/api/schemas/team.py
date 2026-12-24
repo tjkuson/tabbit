@@ -13,8 +13,6 @@ from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
 class TeamBase(BaseModel):
-    """Shared team properties."""
-
     name: NonBlankStr = Field(
         description="The full name of the team.",
         examples=["Edinburgh University Debates Union A"],
@@ -80,8 +78,6 @@ class ListTeamsQuery(Page):
 
 @final
 class TeamAvailability(BaseModel):
-    """Whether a team can debate in a round."""
-
     team_id: int = Field(
         description="The team ID.",
         examples=[42],

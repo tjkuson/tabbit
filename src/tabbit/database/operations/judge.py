@@ -31,14 +31,7 @@ async def create_judge(
     session: AsyncSession,
     judge_create: JudgeCreate,
 ) -> Judge:
-    """Create a judge in the database.
-
-    Args:
-        session: The database session to use for the operation.
-        judge_create: The judge creation data.
-
-    Returns:
-        The created judge.
+    """Create a judge.
 
     Raises:
         TabbitTournamentNotFoundError: If the tournament does not exist.
@@ -70,15 +63,6 @@ async def get_judge(
     session: AsyncSession,
     judge_id: int,
 ) -> Judge | None:
-    """Get a judge via its ID.
-
-    Args:
-        session: The database session to use for the operation.
-        judge_id: The ID of the judge to retrieve.
-
-    Returns:
-        The judge if found, None otherwise.
-    """
     judge_model = await session.get(models.Judge, judge_id)
     if judge_model is None:
         return None
@@ -91,13 +75,6 @@ async def delete_judge(
     judge_id: int,
 ) -> int | None:
     """Delete a judge via its ID.
-
-    Args:
-        session: The database session to use for the operation.
-        judge_id: The ID of the judge to delete.
-
-    Returns:
-        The judge ID if deleted, None if the judge was not found.
 
     Raises:
         TabbitJudgeOnDebateError: If the judge is on a debate.
@@ -135,14 +112,6 @@ async def patch_judge(
 ) -> Judge | None:
     """Patch a judge.
 
-    Args:
-        session: The database session to use for the operation.
-        judge_id: The ID of the judge to patch.
-        judge_patch: The partial judge data to apply.
-
-    Returns:
-        The updated judge, None if no judge was found with the given ID.
-
     Raises:
         TabbitInstitutionNotFoundError: If the institution is not in the judge's
             tournament.
@@ -174,15 +143,6 @@ async def list_judges(
     session: AsyncSession,
     list_judges_query: ListJudgesQuery,
 ) -> list[Judge]:
-    """List judges with optional filtering and pagination.
-
-    Args:
-        session: The database session to use for the operation.
-        list_judges_query: The query parameters.
-
-    Returns:
-        The list of judges matching the criteria.
-    """
     query = (
         select(models.Judge)
         .order_by(models.Judge.id)
@@ -220,7 +180,6 @@ async def get_judge_details(
     session: AsyncSession,
     judge_id: int,
 ) -> JudgeDetails | None:
-    """Get a judge, their institution, and their recorded conflicts."""
     judge_model = await session.get(
         models.Judge,
         judge_id,

@@ -31,7 +31,6 @@
         {% endfor %}
     </tbody>
 </table>
-<p>Teams on the same team points are separated by speaker points, then firsts, then seconds.</p>
 {% else %}
 <p>There are no teams yet. <a href="{{ url_for('teams_page', slug=tournament.slug) }}">Add the teams</a>.</p>
 {% endif %}
