@@ -1,5 +1,3 @@
-"""HTTP API endpoints for what people have been told about a round's draw."""
-
 import http
 from typing import Final
 from typing import assert_never
@@ -56,10 +54,7 @@ async def put_announcement(
 ) -> Response:
     """Record that people have been told about the draw, as it is now.
 
-    Give the draw as it was shown to them. If it has changed since then in a way
-    that they have to be told, nothing is recorded, and the refusal lists what they
-    have yet to be told. This replaces what they were told before, and can be done
-    before every debate has a chair.
+    Give the draw as it was shown to them.
     """
     if not await round_crud.is_round_drawn(session, round_id):
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Draw not found.")
@@ -121,10 +116,7 @@ async def patch_announcement(
 ) -> None:
     """Record that people have been told what has changed since the announcement.
 
-    Give the changes as they were listed for them. If those are not the changes
-    there are now, nothing is recorded, and the refusal lists the ones there are.
-    People then know the draw as it is now, which replaces what they were told
-    before.
+    Give the changes as they were listed for them.
     """
     try:
         await crud.announce_changes(session, round_id, changes.to_domain())

@@ -43,19 +43,11 @@ async def announce_draw(
 ) -> None:
     """Record that people have been told about a round's draw, as it is now.
 
-    This replaces what they were told before.
-
-    Args:
-        session: The database session to use for the operation.
-        round_id: The ID of the round.
-        shown: The draw as people were shown it.
-
     Raises:
         TabbitJudgesNotFoundError: If a judge is not in the tournament.
         TabbitOtherDrawError: If people were not shown the draw's debates.
         TabbitDrawChangedError: If the draw differs from what people were shown in
-            a way that they have to be told. The error has what they have to be
-            told.
+            a way that they have to be told.
     """
     round_model = await session.get_one(models.Round, round_id)
     found_ids = await session.scalars(
@@ -84,18 +76,9 @@ async def announce_changes(
 ) -> None:
     """Record that people have been told what has changed since the announcement.
 
-    They then know the round's draw as it is now, which replaces what they were
-    told before.
-
-    Args:
-        session: The database session to use for the operation.
-        round_id: The ID of the round.
-        changes: The changes that people have been told.
-
     Raises:
         TabbitDrawUnannouncedError: If people have not been told about the draw.
         TabbitChangesOutOfDateError: If those are not the changes there are now.
-            The error has the ones there are.
     """
     announcement = await get_announcement(session, round_id)
     match announcement:
@@ -117,7 +100,6 @@ async def get_announcement(
     session: AsyncSession,
     round_id: int,
 ) -> Announcement | Unannounced:
-    """Give what people were last told about a round's draw."""
     room_rows = await session.execute(
         select(
             models.AnnouncedDebate.debate_id,
@@ -147,7 +129,6 @@ async def list_changes_since(
     round_id: int,
     announcement: Announcement,
 ) -> Changes:
-    """List what has changed in a round's draw since people were told about it."""
     now = await _describe_draw(session, round_id)
     held = await _list_held_debates(session, round_id)
     return announcement.changes_to(now, held)
@@ -170,7 +151,6 @@ async def _replace_announcement(
     round_model: models.Round,
     announcement: Announcement,
 ) -> None:
-    """Record what people have been told about a round's draw, in place of the last."""
     await session.execute(
         delete(models.AnnouncedDebate).where(
             models.AnnouncedDebate.round_id == round_model.id,
@@ -199,7 +179,6 @@ async def _replace_announcement(
 
 
 async def _list_held_debates(session: AsyncSession, round_id: int) -> set[DebateId]:
-    """List a round's debates that have a ballot."""
     held_ids = await session.scalars(
         select(models.Debate.id).where(
             models.Debate.round_id == round_id,

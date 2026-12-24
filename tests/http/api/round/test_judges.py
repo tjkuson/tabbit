@@ -7,7 +7,6 @@ from tabbit.testing import http_client
 
 
 def _add_judge_and_rounds(client: TestClient) -> None:
-    """Add a tournament with a judge and two rounds."""
     client.post("/api/v1/tournaments", json={"name": "Manchester IV", "slug": "iv"})
     client.post(
         "/api/v1/judges",

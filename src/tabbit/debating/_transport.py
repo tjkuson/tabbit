@@ -1,18 +1,9 @@
 """The transportation problem: sending units from sources to sinks at least cost.
 
-This is the successive shortest path algorithm for minimum-cost flow. Units are
-sent along one path at a time, always the cheapest path from a source to a sink
-with unmet demand. A path can take back units that were sent earlier, which
-returns what they cost.
-
-Each source and sink has a potential. The reduced cost of an arc is its cost, plus
-the potential at its start, less the potential at its end. The potentials are kept
-so that no arc with capacity has a negative reduced cost. Dijkstra's algorithm can
-then find the cheapest path.
-
-An arc is tight if its reduced cost is zero. When every unit has been sent, a plan
-has the least total cost exactly when every arc that it uses is tight. This is
-complementary slackness.
+This is the successive shortest path algorithm for minimum-cost flow. Each source
+and sink has a potential, kept so that no arc with capacity has a negative reduced
+cost. Dijkstra's algorithm can then find the cheapest path. An arc is tight if its
+reduced cost is zero.
 """
 
 import heapq
@@ -36,11 +27,49 @@ def tight_sinks[Source, Sink](
     one unit to each sink that it can reach. The supplies must add up to the
     demands, and there must be a plan.
 
-    Returns:
-        The tight sinks of each source. A plan has the least total cost exactly
-        when it sends every unit to one of these sinks for its source. A source
-        can have a sink here that no such plan sends it to.
+    By complementary slackness, a plan has the least total cost exactly when it
+    sends every unit to one of these sinks for its source. A source can have a
+    sink here that no such plan sends it to.
     """
+    sources, sinks = send_every_unit(supplies, demands, costs)
+    tight = {}
+    for source, node in sources.items():
+        tight[source] = frozenset(
+            sink
+            for sink, cost in costs[source].items()
+            if cost + node.potential == sinks[sink].potential
+        )
+    return tight
+
+
+def cheapest_plan[Source, Sink](
+    supplies: Mapping[Source, int],
+    demands: Mapping[Sink, int],
+    costs: Mapping[Source, Mapping[Sink, int]],
+) -> dict[Source, dict[Sink, int]]:
+    """Find a plan that has the least total cost, from what `tight_sinks` takes.
+
+    Returns:
+        The units that each source sends to each sink that it sends any to.
+    """
+    sources, sinks = send_every_unit(supplies, demands, costs)
+    sink_at = {node: sink for sink, node in sinks.items()}
+    return {
+        source: {
+            sink_at[arc.end]: arc.reverse.capacity
+            for arc in node.arcs
+            if arc.reverse.capacity > 0
+        }
+        for source, node in sources.items()
+    }
+
+
+def send_every_unit[Source, Sink](
+    supplies: Mapping[Source, int],
+    demands: Mapping[Sink, int],
+    costs: Mapping[Source, Mapping[Sink, int]],
+) -> tuple[dict[Source, Node], dict[Sink, Node]]:
+    """Send every unit at the least total cost, and give the sources and the sinks."""
     units = sum(supplies.values())
     sources = {source: Node(potential=0, unmet_demand=0) for source in supplies}
     sinks = {}
@@ -56,14 +85,7 @@ def tight_sinks[Source, Sink](
         while unsent > 0:
             unsent -= send(sources[source], limit=unsent)
 
-    tight = {}
-    for source, node in sources.items():
-        tight[source] = frozenset(
-            sink
-            for sink, cost in costs[source].items()
-            if cost + node.potential == sinks[sink].potential
-        )
-    return tight
+    return sources, sinks
 
 
 def send(source: Node, limit: int) -> int:
@@ -74,8 +96,7 @@ def send(source: Node, limit: int) -> int:
     including the reverses that the path adds capacity to.
 
     Returns:
-        The number of units sent. That is as many as the limit, the sink's unmet
-        demand, and the capacities on the path allow.
+        The number of units sent.
     """
     distances = {source: 0}
     arrived_by = {}
@@ -117,18 +138,13 @@ def send(source: Node, limit: int) -> int:
 @final
 @dataclass(eq=False, slots=True)
 class Node:
-    """A source or a sink.
-
-    `unmet_demand` is the number of units that a sink is still short of. A source
-    has none.
-    """
+    """A source or a sink. A source has no unmet demand."""
 
     potential: int
     unmet_demand: int
     arcs: list[Arc] = field(default_factory=list)
 
     def add_arc(self, sink: Node, cost: int, capacity: int) -> None:
-        """Add an arc from this source to a sink, and its reverse."""
         there = Arc(start=self, end=sink, cost=cost, capacity=capacity)
         back = Arc(start=sink, end=self, cost=-cost, capacity=0)
         there.reverse = back
@@ -142,10 +158,8 @@ class Node:
 class Arc:
     """A way to move units from its start to its end at a cost each.
 
-    An arc from a source to a sink has capacity for every unit there is, because
-    nothing limits how many units a source sends to one sink. Its `reverse`, from
-    the sink to the source, has capacity for the units that have been sent. Moving
-    units along the reverse takes them back, which returns their cost.
+    Its `reverse` has capacity for the units that the arc has moved. Moving units
+    along the reverse takes them back, which returns their cost.
     """
 
     start: Node
@@ -155,10 +169,8 @@ class Arc:
     reverse: Arc = field(init=False)
 
     def reduced_cost(self) -> int:
-        """Return the cost, plus the start's potential, less the end's potential."""
         return self.cost + self.start.potential - self.end.potential
 
     def push(self, amount: int) -> None:
-        """Move units along the arc, which adds capacity for them to its reverse."""
         self.capacity -= amount
         self.reverse.capacity += amount

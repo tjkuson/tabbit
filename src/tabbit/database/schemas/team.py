@@ -1,5 +1,3 @@
-"""Team database schemas."""
-
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import final
@@ -11,8 +9,6 @@ from tabbit.sentinel import Unset
 @final
 @dataclass(frozen=True, slots=True)
 class TeamCreate:
-    """Schema for creating a team."""
-
     tournament_id: int
     name: str
     abbreviation: str | None
@@ -21,8 +17,6 @@ class TeamCreate:
 @final
 @dataclass(frozen=True, slots=True)
 class Team:
-    """Schema for a team with ID."""
-
     id: int
     tournament_id: int
     name: str
@@ -32,8 +26,6 @@ class Team:
 @final
 @dataclass(frozen=True, slots=True)
 class TeamDetails:
-    """Schema for a team with its speakers."""
-
     id: int
     tournament_id: int
     name: str
@@ -44,8 +36,6 @@ class TeamDetails:
 @final
 @dataclass(frozen=True, slots=True)
 class TeamPatch:
-    """Schema for partially updating a team."""
-
     name: str | Unset = Unset
     abbreviation: str | Unset | None = Unset
 
@@ -53,8 +43,6 @@ class TeamPatch:
 @final
 @dataclass(frozen=True, slots=True)
 class ListTeamsQuery:
-    """Schema for listing teams with filters."""
-
     offset: int
     limit: int
     name: str | None = None
@@ -64,7 +52,5 @@ class ListTeamsQuery:
 @final
 @dataclass(frozen=True, slots=True)
 class TeamAvailability:
-    """Schema for whether a team can debate in a round."""
-
     team: Team
     is_available: bool

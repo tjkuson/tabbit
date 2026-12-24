@@ -1,5 +1,3 @@
-"""HTTP API endpoints for motions."""
-
 import http
 from typing import Annotated
 from typing import Final
@@ -42,7 +40,6 @@ async def create_motion(
     motion: MotionCreate,
     session: SessionDep,
 ) -> Motion:
-    """Create a motion."""
     motion_create = db_schemas.MotionCreate(
         round_id=motion.round_id,
         text=motion.text,
@@ -66,7 +63,6 @@ async def get_motion(
     motion_id: PositiveInt64,
     session: SessionDep,
 ) -> Motion:
-    """Get a motion using its ID."""
     db_motion = await crud.get_motion(session, motion_id)
     if db_motion is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Motion not found.")
@@ -83,7 +79,6 @@ async def delete_motion(
     motion_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete an existing motion."""
     deleted_id = await crud.delete_motion(session, motion_id)
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Motion not found.")
@@ -98,7 +93,6 @@ async def patch_motion(
     motion_patch: MotionPatch,
     session: SessionDep,
 ) -> Motion:
-    """Patch an existing motion."""
     patch_data = motion_patch.model_dump()
     db_patch = db_schemas.MotionPatch(**patch_data)
     db_motion = await crud.patch_motion(session, motion_id, db_patch)
@@ -113,7 +107,6 @@ async def list_motions(
     query: Annotated[ListMotionsQuery, Query()],
     session: SessionDep,
 ) -> list[Motion]:
-    """List motions with optional filtering and pagination."""
     db_query = db_schemas.ListMotionsQuery(**query.model_dump())
     db_motions = await crud.list_motions(session, db_query)
     return [Motion.model_validate(db_motion) for db_motion in db_motions]

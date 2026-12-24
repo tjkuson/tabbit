@@ -1,5 +1,3 @@
-"""Round database schemas."""
-
 from dataclasses import dataclass
 from typing import final
 
@@ -10,8 +8,6 @@ from tabbit.sentinel import Unset
 @final
 @dataclass(frozen=True, slots=True)
 class RoundCreate:
-    """Schema for creating a round."""
-
     tournament_id: int
     sequence: int
     name: str
@@ -21,8 +17,6 @@ class RoundCreate:
 @final
 @dataclass(frozen=True, slots=True)
 class Round:
-    """Schema for a round with ID."""
-
     id: int
     tournament_id: int
     sequence: int
@@ -33,8 +27,6 @@ class Round:
 @final
 @dataclass(frozen=True, slots=True)
 class RoundDetails:
-    """Schema for a round with its progress."""
-
     id: int
     tournament_id: int
     sequence: int
@@ -46,10 +38,7 @@ class RoundDetails:
 @final
 @dataclass(frozen=True, slots=True)
 class AvailableCounts:
-    """Schema for how many teams, judges, and rooms are available for a round.
-
-    The chairs are the judges who can chair a debate.
-    """
+    """The chairs are the judges who can chair a debate."""
 
     teams: int
     judges: int
@@ -60,8 +49,6 @@ class AvailableCounts:
 @final
 @dataclass(frozen=True, slots=True)
 class RoundPatch:
-    """Schema for partially updating a round."""
-
     name: str | Unset = Unset
     abbreviation: str | Unset | None = Unset
     sequence: int | Unset = Unset
@@ -70,8 +57,6 @@ class RoundPatch:
 @final
 @dataclass(frozen=True, slots=True)
 class ListRoundsQuery:
-    """Schema for listing rounds with filters."""
-
     offset: int
     limit: int
     name: str | None = None

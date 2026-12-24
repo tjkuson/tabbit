@@ -17,10 +17,6 @@ async def get_standings(
 ) -> list[TeamStanding]:
     """Work out the standings of a tournament from its ballots.
 
-    Args:
-        session: The database session to use for the operation.
-        tournament_id: The ID of the tournament.
-
     Returns:
         The teams from best to worst.
     """

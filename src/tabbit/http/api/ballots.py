@@ -1,5 +1,3 @@
-"""HTTP API endpoints for ballots."""
-
 import http
 from typing import Final
 
@@ -79,7 +77,6 @@ async def get_ballot(
     debate_id: PositiveInt64,
     session: SessionDep,
 ) -> Ballot:
-    """Get a debate's ballot."""
     details = await debate_crud.get_debate_details(session, debate_id)
     if details is None or not isinstance(details.debate, DecidedDebate):
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Ballot not found.")

@@ -49,11 +49,7 @@ def test_teams_take_positions_that_they_have_not_had() -> None:
 
 
 def test_repeat_goes_to_the_team_whose_positions_are_more_even() -> None:
-    """A position that must be repeated goes to a team that it leaves more even.
-
-    Two teams that have had the position equally often are told apart by their
-    other positions, so that no team is left much less even than the rest.
-    """
+    """Teams that have had it as often are told apart by their other positions."""
     og, oo, cg, co = DebatePosition
     choices = PullUpChoices.most_even(
         DebatePosition,
@@ -80,11 +76,7 @@ def test_repeat_goes_to_the_team_whose_positions_are_more_even() -> None:
 
 
 def test_bracket_with_two_debates_is_seated_in_every_most_even_way() -> None:
-    """A bracket with two debates is seated in each way that its teams can meet.
-
-    The ways differ in which teams meet, as well as in the positions of the teams
-    that could take any.
-    """
+    """The ways differ in which teams meet, as well as in who takes which position."""
     proposition, opposition = Side
     choices = PullUpChoices.most_even(
         Side,

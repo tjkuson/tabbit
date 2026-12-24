@@ -62,11 +62,7 @@ def test_opens_browser(
 
 
 def test_rejects_foreign_host(tmp_path: Path) -> None:
-    """Requests addressed to another domain are refused.
-
-    This prevents DNS rebinding, where a website points its own domain at
-    this computer to reach Tabbit, which has no authentication.
-    """
+    """This stops DNS rebinding: a website pointing its own domain at this computer."""
     with _launch(tmp_path, "--no-browser") as url:
         response = httpx2.get(url, headers={"Host": "attacker.example"})
     assert response.status_code == http.HTTPStatus.BAD_REQUEST

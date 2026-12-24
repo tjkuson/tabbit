@@ -12,8 +12,6 @@ from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
 class InstitutionBase(BaseModel):
-    """Shared institution properties."""
-
     name: NonBlankStr = Field(
         description="The name of the institution.",
         examples=["Manchester Debating Union"],

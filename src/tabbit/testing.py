@@ -1,5 +1,3 @@
-"""Testing utilities."""
-
 import contextlib
 from collections.abc import AsyncGenerator
 from collections.abc import Generator
@@ -21,12 +19,7 @@ async def _in_memory_engine() -> AsyncGenerator[AsyncEngine]:
 
 @contextlib.contextmanager
 def http_client(*, raise_server_exceptions: bool = True) -> Generator[TestClient]:
-    """Create an HTTP test client backed by an in-memory database.
-
-    Args:
-        raise_server_exceptions: Whether a bug in the server fails the test, rather
-            than being answered as it would be for a real client.
-    """
+    """Create an HTTP test client backed by an in-memory database."""
     app = setup_app()
     app.dependency_overrides[get_engine] = _in_memory_engine
     with TestClient(

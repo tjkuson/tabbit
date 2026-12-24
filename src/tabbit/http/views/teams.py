@@ -254,7 +254,6 @@ async def add_speaker(
     form: Annotated[SpeakerForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Add a speaker to a team."""
     speaker_create = SpeakerCreate(
         team_id=team.id,
         institution_id=form.institution_id,
@@ -279,7 +278,6 @@ async def change_speaker(
     form: Annotated[SpeakerForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Change a speaker's name and institution."""
     speaker_patch = SpeakerPatch(institution_id=form.institution_id, name=form.name)
     try:
         await speaker_crud.patch_speaker(session, speaker.id, speaker_patch)
@@ -319,7 +317,6 @@ async def record_speaker_institution_conflict(
     form: Annotated[SpeakerInstitutionConflictForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Record a speaker's conflict with an institution."""
     try:
         await conflict_crud.record_speaker_institution_conflict(
             session,

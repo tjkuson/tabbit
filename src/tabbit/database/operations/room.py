@@ -41,13 +41,6 @@ async def create_room(
 ) -> Room:
     """Create a room, which is used after the tournament's other rooms.
 
-    Args:
-        session: The database session to use for the operation.
-        room_create: The room creation data.
-
-    Returns:
-        The created room.
-
     Raises:
         TabbitTournamentNotFoundError: If the tournament does not exist.
         TabbitRoomNameTakenError: If another room in the tournament has the name.
@@ -97,15 +90,6 @@ async def get_room(
     session: AsyncSession,
     room_id: int,
 ) -> Room | None:
-    """Get a room via its ID.
-
-    Args:
-        session: The database session to use for the operation.
-        room_id: The ID of the room to retrieve.
-
-    Returns:
-        The room if found, None otherwise.
-    """
     room_model = await session.get(models.Room, room_id)
     if room_model is None:
         return None
@@ -118,13 +102,6 @@ async def delete_room(
     room_id: int,
 ) -> int | None:
     """Delete a room via its ID.
-
-    Args:
-        session: The database session to use for the operation.
-        room_id: The ID of the room to delete.
-
-    Returns:
-        The room ID if deleted, None if the room was not found.
 
     Raises:
         TabbitRoomInDrawError: If a debate is in the room.
@@ -143,14 +120,6 @@ async def patch_room(
     room_patch: RoomPatch,
 ) -> Room | None:
     """Patch a room.
-
-    Args:
-        session: The database session to use for the operation.
-        room_id: The ID of the room to patch.
-        room_patch: The partial room data to apply.
-
-    Returns:
-        The updated room, None if no room was found with the given ID.
 
     Raises:
         TabbitRoomNameTakenError: If another room in the tournament has the new name.
@@ -195,15 +164,6 @@ async def list_rooms(
     session: AsyncSession,
     list_rooms_query: ListRoomsQuery,
 ) -> list[Room]:
-    """List rooms with optional filtering and pagination.
-
-    Args:
-        session: The database session to use for the operation.
-        list_rooms_query: The query parameters.
-
-    Returns:
-        The list of rooms matching the criteria.
-    """
     query = (
         select(models.Room)
         .order_by(models.Room.tournament_id, models.Room.sequence)
@@ -237,7 +197,6 @@ async def list_rooms_in_tournament(
 
 
 async def is_room_used(session: AsyncSession, room_id: int) -> bool:
-    """Say whether a debate is in a room."""
     is_used = await session.scalars(
         select(exists().where(models.DebateRoom.room_id == room_id)),
     )
@@ -249,7 +208,6 @@ async def _is_name_taken(
     tournament_id: int,
     name: str,
 ) -> bool:
-    """Say whether a room in the tournament has this name."""
     is_taken = await session.scalars(
         select(
             exists().where(
@@ -262,7 +220,6 @@ async def _is_name_taken(
 
 
 async def _next_free_sequence(session: AsyncSession, tournament_id: int) -> int:
-    """Get the sequence that puts a room after all of the tournament's others."""
     next_free_sequences = await session.scalars(
         select(func.coalesce(func.max(models.Room.sequence), 0) + 1).where(
             models.Room.tournament_id == tournament_id,

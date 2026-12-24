@@ -72,7 +72,6 @@ async def validation_error_handler(
 
 
 async def refusal_handler(_request: Request, exc: RefusalError) -> Response:
-    """Respond with the problem details of a request that the API refused."""
     return ProblemResponse(exc.refusal)
 
 

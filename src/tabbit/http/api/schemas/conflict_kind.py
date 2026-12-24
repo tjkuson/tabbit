@@ -13,8 +13,6 @@ from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
 class ConflictKindBase(BaseModel):
-    """Shared conflict kind properties."""
-
     name: NonBlankStr = Field(
         description="The name of the kind of conflict.",
         examples=["Former teammate"],
@@ -25,9 +23,9 @@ class ConflictKindBase(BaseModel):
     )
     level: ConflictLevel = Field(
         description=(
-            "Whether a judge who has this kind of conflict with a speaker should not "
-            "judge them at all, or only if nobody better is free. Either way, the "
-            "judge can be put on the speaker's debate if the conflict is accepted."
+            "Whether a judge who has a conflict of this kind should not sit with it "
+            "at all, or only if nobody better is free. Either way, the conflict can "
+            "be accepted."
         ),
         examples=[ConflictLevel.AVOID],
     )

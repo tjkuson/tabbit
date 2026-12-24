@@ -51,7 +51,6 @@ async def create_speaker(
     speaker: SpeakerCreate,
     session: SessionDep,
 ) -> Speaker:
-    """Create a speaker."""
     speaker_create = db_schemas.SpeakerCreate(
         team_id=speaker.team_id,
         institution_id=speaker.institution_id,
@@ -77,7 +76,6 @@ async def get_speaker(
     speaker_id: PositiveInt64,
     session: SessionDep,
 ) -> Speaker:
-    """Get a speaker using its ID."""
     db_speaker = await crud.get_speaker(session, speaker_id)
     if db_speaker is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Speaker not found.")
@@ -117,7 +115,6 @@ async def patch_speaker(
     speaker_patch: SpeakerPatch,
     session: SessionDep,
 ) -> Speaker:
-    """Patch an existing speaker."""
     db_patch = db_schemas.SpeakerPatch(**speaker_patch.model_dump())
     try:
         db_speaker = await crud.patch_speaker(session, speaker_id, db_patch)
@@ -139,8 +136,7 @@ async def list_institution_conflicts(
 ) -> list[SpeakerInstitutionConflict]:
     """List the conflicts that were recorded between a speaker and institutions.
 
-    Being from an institution is not a recorded conflict, so it is not here. The
-    tournament's rule covers it.
+    Being from an institution is not a recorded conflict, so it is not here.
     """
     if await crud.get_speaker(session, speaker_id) is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Speaker not found.")
@@ -172,7 +168,7 @@ async def put_institution_conflict(
     response: Response,
     session: SessionDep,
 ) -> None:
-    """Record a speaker's conflict with an institution, such as one that they have left.
+    """Record a speaker's conflict with an institution.
 
     It is a conflict with every judge who is from the institution, or who has a
     conflict with it too.
@@ -213,7 +209,6 @@ async def delete_institution_conflict(
     kind_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Remove a speaker's conflict with an institution."""
     removed_id = await conflict_crud.remove_speaker_institution_conflict(
         session,
         speaker_id,
@@ -229,7 +224,6 @@ async def list_speakers(
     query: Annotated[ListSpeakersQuery, Query()],
     session: SessionDep,
 ) -> list[Speaker]:
-    """List speakers with optional filtering and pagination."""
     db_query = db_schemas.ListSpeakersQuery(**query.model_dump())
     db_speakers = await crud.list_speakers(session, db_query)
     return [Speaker.model_validate(db_speaker) for db_speaker in db_speakers]

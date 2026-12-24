@@ -16,8 +16,6 @@ from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 @final
 class JudgeInstitutionConflict(BaseModel):
-    """A judge's conflict with an institution."""
-
     institution_id: int = Field(
         description="The institution ID.",
         examples=[42],
@@ -30,8 +28,6 @@ class JudgeInstitutionConflict(BaseModel):
 
 @final
 class JudgeSpeakerConflict(BaseModel):
-    """A judge's conflict with one speaker."""
-
     speaker_id: int = Field(
         description="The speaker ID.",
         examples=[42],
@@ -44,8 +40,6 @@ class JudgeSpeakerConflict(BaseModel):
 
 @final
 class JudgeJudgeConflict(BaseModel):
-    """A judge's conflict with another judge."""
-
     judge_id: int = Field(
         description="The ID of the other judge.",
         examples=[42],
@@ -58,8 +52,6 @@ class JudgeJudgeConflict(BaseModel):
 
 @final
 class SpeakerInstitutionConflict(BaseModel):
-    """A speaker's conflict with an institution."""
-
     institution_id: int = Field(
         description="The institution ID.",
         examples=[42],
@@ -165,18 +157,127 @@ class SharedInstitutionReason(BaseModel):
     )
 
 
-type ConflictWithSpeakerReason = Annotated[
-    SameInstitutionReason
-    | JudgeInstitutionConflictReason
-    | JudgeSpeakerConflictReason
-    | SpeakerInstitutionConflictReason,
-    Field(discriminator="type"),
-]
+@final
+class ConflictWithSpeakerReason(
+    RootModel[
+        Annotated[
+            SameInstitutionReason
+            | JudgeInstitutionConflictReason
+            | JudgeSpeakerConflictReason
+            | SpeakerInstitutionConflictReason,
+            Field(discriminator="type"),
+        ]
+    ],
+):
+    """Where a conflict between a judge and a speaker comes from."""
 
-type ConflictWithJudgeReason = Annotated[
-    SharedInstitutionReason | JudgeJudgeConflictReason,
-    Field(discriminator="type"),
-]
+    @classmethod
+    def from_domain(cls, reason: judges.ReasonWithSpeaker) -> Self:
+        match reason:
+            case judges.SameInstitution(institution_id=institution_id):
+                return cls(
+                    SameInstitutionReason(
+                        type="same_institution",
+                        institution_id=institution_id,
+                    ),
+                )
+            case judges.JudgeInstitutionConflict(
+                institution_id=institution_id,
+                kind_id=kind_id,
+            ):
+                return cls(
+                    JudgeInstitutionConflictReason(
+                        type="judge_institution_conflict",
+                        institution_id=institution_id,
+                        kind_id=kind_id,
+                    ),
+                )
+            case judges.JudgeSpeakerConflict(kind_id=kind_id):
+                return cls(
+                    JudgeSpeakerConflictReason(
+                        type="judge_speaker_conflict",
+                        kind_id=kind_id,
+                    ),
+                )
+            case judges.SpeakerInstitutionConflict(
+                institution_id=institution_id,
+                kind_id=kind_id,
+            ):
+                return cls(
+                    SpeakerInstitutionConflictReason(
+                        type="speaker_institution_conflict",
+                        institution_id=institution_id,
+                        kind_id=kind_id,
+                    ),
+                )
+            case _:  # pragma: no cover
+                assert_never(reason)
+
+    def to_domain(self) -> judges.ReasonWithSpeaker:
+        match self.root:
+            case SameInstitutionReason(institution_id=institution_id):
+                return judges.SameInstitution(institution_id=institution_id)
+            case JudgeInstitutionConflictReason(
+                institution_id=institution_id,
+                kind_id=kind_id,
+            ):
+                return judges.JudgeInstitutionConflict(
+                    institution_id=institution_id,
+                    kind_id=kind_id,
+                )
+            case JudgeSpeakerConflictReason(kind_id=kind_id):
+                return judges.JudgeSpeakerConflict(kind_id=kind_id)
+            case SpeakerInstitutionConflictReason(
+                institution_id=institution_id,
+                kind_id=kind_id,
+            ):
+                return judges.SpeakerInstitutionConflict(
+                    institution_id=institution_id,
+                    kind_id=kind_id,
+                )
+            case _:  # pragma: no cover
+                assert_never(self.root)
+
+
+@final
+class ConflictWithJudgeReason(
+    RootModel[
+        Annotated[
+            SharedInstitutionReason | JudgeJudgeConflictReason,
+            Field(discriminator="type"),
+        ]
+    ],
+):
+    """Where a conflict between two judges comes from."""
+
+    @classmethod
+    def from_domain(cls, reason: judges.ReasonWithJudge) -> Self:
+        match reason:
+            case judges.SharedInstitution(institution_id=institution_id):
+                return cls(
+                    SharedInstitutionReason(
+                        type="shared_institution",
+                        institution_id=institution_id,
+                    ),
+                )
+            case judges.JudgeJudgeConflict(kind_id=kind_id):
+                return cls(
+                    JudgeJudgeConflictReason(
+                        type="judge_judge_conflict",
+                        kind_id=kind_id,
+                    ),
+                )
+            case _:  # pragma: no cover
+                assert_never(reason)
+
+    def to_domain(self) -> judges.ReasonWithJudge:
+        match self.root:
+            case SharedInstitutionReason(institution_id=institution_id):
+                return judges.SharedInstitution(institution_id=institution_id)
+            case JudgeJudgeConflictReason(kind_id=kind_id):
+                return judges.JudgeJudgeConflict(kind_id=kind_id)
+            case _:  # pragma: no cover
+                assert_never(self.root)
 
 
 @final
@@ -209,44 +310,13 @@ class ConflictWithSpeaker(BaseModel):
 
     @classmethod
     def from_domain(cls, conflict: judges.ConflictWithSpeaker) -> Self:
-        match conflict.reason:
-            case judges.SameInstitution(institution_id=institution_id):
-                reason = SameInstitutionReason(
-                    type="same_institution",
-                    institution_id=institution_id,
-                )
-            case judges.JudgeInstitutionConflict(
-                institution_id=institution_id,
-                kind_id=kind_id,
-            ):
-                reason = JudgeInstitutionConflictReason(
-                    type="judge_institution_conflict",
-                    institution_id=institution_id,
-                    kind_id=kind_id,
-                )
-            case judges.JudgeSpeakerConflict(kind_id=kind_id):
-                reason = JudgeSpeakerConflictReason(
-                    type="judge_speaker_conflict",
-                    kind_id=kind_id,
-                )
-            case judges.SpeakerInstitutionConflict(
-                institution_id=institution_id,
-                kind_id=kind_id,
-            ):
-                reason = SpeakerInstitutionConflictReason(
-                    type="speaker_institution_conflict",
-                    institution_id=institution_id,
-                    kind_id=kind_id,
-                )
-            case _:  # pragma: no cover
-                assert_never(conflict.reason)
         return cls(
             type="with_speaker",
             judge_id=conflict.judge_id,
             speaker_id=conflict.speaker.id,
             team_id=conflict.speaker.team_id,
             level=conflict.level,
-            reason=reason,
+            reason=ConflictWithSpeakerReason.from_domain(conflict.reason),
         )
 
 
@@ -279,25 +349,12 @@ class ConflictWithJudge(BaseModel):
 
     @classmethod
     def from_domain(cls, conflict: judges.ConflictWithJudge) -> Self:
-        match conflict.reason:
-            case judges.SharedInstitution(institution_id=institution_id):
-                reason = SharedInstitutionReason(
-                    type="shared_institution",
-                    institution_id=institution_id,
-                )
-            case judges.JudgeJudgeConflict(kind_id=kind_id):
-                reason = JudgeJudgeConflictReason(
-                    type="judge_judge_conflict",
-                    kind_id=kind_id,
-                )
-            case _:  # pragma: no cover
-                assert_never(conflict.reason)
         return cls(
             type="with_judge",
             judge_id=conflict.judge_id,
             other_judge_id=conflict.other_judge_id,
             level=conflict.level,
-            reason=reason,
+            reason=ConflictWithJudgeReason.from_domain(conflict.reason),
         )
 
 

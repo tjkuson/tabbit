@@ -29,14 +29,7 @@ async def create_tag(
     session: AsyncSession,
     tag_create: TagCreate,
 ) -> Tag:
-    """Create a tag in the database.
-
-    Args:
-        session: The database session to use for the operation.
-        tag_create: The tag creation data.
-
-    Returns:
-        The created tag.
+    """Create a tag.
 
     Raises:
         TabbitTournamentNotFoundError: If the tournament does not exist.
@@ -61,15 +54,6 @@ async def get_tag(
     session: AsyncSession,
     tag_id: int,
 ) -> Tag | None:
-    """Get a tag via its ID.
-
-    Args:
-        session: The database session to use for the operation.
-        tag_id: The ID of the tag to retrieve.
-
-    Returns:
-        The tag if found, None otherwise.
-    """
     tag_model = await session.get(models.Tag, tag_id)
     if tag_model is None:
         return None
@@ -81,15 +65,6 @@ async def delete_tag(
     session: AsyncSession,
     tag_id: int,
 ) -> int | None:
-    """Delete a tag via its ID.
-
-    Args:
-        session: The database session to use for the operation.
-        tag_id: The ID of the tag to delete.
-
-    Returns:
-        The tag ID if deleted, None if the tag was not found.
-    """
     tag_model = await session.get(models.Tag, tag_id)
     if tag_model is None:
         return None
@@ -105,14 +80,6 @@ async def patch_tag(
     tag_patch: TagPatch,
 ) -> Tag | None:
     """Patch a tag.
-
-    Args:
-        session: The database session to use for the operation.
-        tag_id: The ID of the tag to patch.
-        tag_patch: The partial tag data to apply.
-
-    Returns:
-        The updated tag, None if no tag was found with the given ID.
 
     Raises:
         TabbitTagNameTakenError: If another tag in the tournament has the new name.
@@ -134,15 +101,6 @@ async def list_tags(
     session: AsyncSession,
     list_tags_query: ListTagsQuery,
 ) -> list[Tag]:
-    """List tags with optional filtering and pagination.
-
-    Args:
-        session: The database session to use for the operation.
-        list_tags_query: The query parameters.
-
-    Returns:
-        The list of tags matching the criteria.
-    """
     query = (
         select(models.Tag)
         .order_by(models.Tag.id)
@@ -175,14 +133,6 @@ async def add_speakers_to_tag(
     speaker_ids: set[int],
 ) -> int | None:
     """Add speakers to a tag. One who already has the tag keeps it.
-
-    Args:
-        session: The database session to use for the operation.
-        tag_id: The ID of the tag.
-        speaker_ids: The IDs of the speakers to add.
-
-    Returns:
-        The tag ID if successful, None if the tag was not found.
 
     Raises:
         TabbitSpeakersNotFoundError: If a speaker is not in the tag's tournament.
@@ -221,16 +171,6 @@ async def remove_speaker_from_tag(
     tag_id: int,
     speaker_id: int,
 ) -> int | None:
-    """Remove a speaker from a tag.
-
-    Args:
-        session: The database session to use for the operation.
-        tag_id: The ID of the tag.
-        speaker_id: The ID of the speaker to remove.
-
-    Returns:
-        The tag ID if successful, None if the association was not found.
-    """
     removed_tag_id = await session.scalar(
         delete(models.SpeakerTag)
         .where(
@@ -246,15 +186,6 @@ async def list_speakers_for_tag(
     session: AsyncSession,
     tag_id: int,
 ) -> list[Speaker]:
-    """List speakers associated with a tag.
-
-    Args:
-        session: The database session to use for the operation.
-        tag_id: The ID of the tag.
-
-    Returns:
-        The list of speakers associated with the tag.
-    """
     query = (
         select(models.Speaker)
         .join(models.SpeakerTag)
@@ -272,14 +203,6 @@ async def add_judges_to_tag(
     judge_ids: set[int],
 ) -> int | None:
     """Add judges to a tag. One who already has the tag keeps it.
-
-    Args:
-        session: The database session to use for the operation.
-        tag_id: The ID of the tag.
-        judge_ids: The IDs of the judges to add.
-
-    Returns:
-        The tag ID if successful, None if the tag was not found.
 
     Raises:
         TabbitJudgesNotFoundError: If a judge is not in the tag's tournament.
@@ -318,16 +241,6 @@ async def remove_judge_from_tag(
     tag_id: int,
     judge_id: int,
 ) -> int | None:
-    """Remove a judge from a tag.
-
-    Args:
-        session: The database session to use for the operation.
-        tag_id: The ID of the tag.
-        judge_id: The ID of the judge to remove.
-
-    Returns:
-        The tag ID if successful, None if the association was not found.
-    """
     removed_tag_id = await session.scalar(
         delete(models.JudgeTag)
         .where(models.JudgeTag.tag_id == tag_id, models.JudgeTag.judge_id == judge_id)
@@ -340,15 +253,6 @@ async def list_judges_for_tag(
     session: AsyncSession,
     tag_id: int,
 ) -> list[Judge]:
-    """List judges associated with a tag.
-
-    Args:
-        session: The database session to use for the operation.
-        tag_id: The ID of the tag.
-
-    Returns:
-        The list of judges associated with the tag.
-    """
     query = (
         select(models.Judge)
         .join(models.JudgeTag)
@@ -365,7 +269,6 @@ async def _is_name_taken(
     tournament_id: int,
     name: str,
 ) -> bool:
-    """Say whether a tag in the tournament has this name."""
     is_taken = await session.scalars(
         select(
             exists().where(

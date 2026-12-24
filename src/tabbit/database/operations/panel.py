@@ -46,7 +46,7 @@ async def list_judge_places(session: AsyncSession, round_id: int) -> list[JudgeP
     judges in order of ID.
     """
     round_model = await session.get_one(models.Round, round_id)
-    panels = await _load_panels(session, round_model)
+    panels = await load_panels(session, round_model)
     all_judges = await list_judges_in_tournament(session, round_model.tournament_id)
     places = []
     for judge in all_judges:
@@ -68,7 +68,6 @@ async def list_judge_places(session: AsyncSession, round_id: int) -> list[JudgeP
 
 
 async def list_seats(session: AsyncSession, round_id: int) -> dict[JudgeId, Seat]:
-    """List the seats that judges have in a round, by judge ID."""
     seat_rows = await session.execute(
         select(
             models.DebateJudge.judge_id,
@@ -122,7 +121,7 @@ async def count_debates_with_unaccepted_conflicts(
 ) -> int:
     """Count a round's debates still to be held where a conflict is not accepted."""
     round_model = await session.get_one(models.Round, round_id)
-    panels = await _load_panels(session, round_model)
+    panels = await load_panels(session, round_model)
     return len(panels.debates_with_unaccepted_conflicts())
 
 
@@ -135,11 +134,6 @@ async def move_judges(
 
     A judge who changes role in a debate keeps their seat, and what was accepted
     for it. One who joins a debate has their conflicts with it accepted.
-
-    Args:
-        session: The database session to use for the operation.
-        round_id: The ID of the round.
-        moves: The move that each judge makes, by judge ID.
 
     Raises:
         TabbitJudgesNotFoundError: If a judge is not in the tournament.
@@ -155,7 +149,7 @@ async def move_judges(
             does not have with the debate that they would join.
     """
     round_model = await session.get_one(models.Round, round_id)
-    panels = await _load_panels(session, round_model)
+    panels = await load_panels(session, round_model)
     panels.check_moves(moves)
 
     before = panels.seats
@@ -226,7 +220,7 @@ async def accept_conflicts(
         return None
 
     round_model = await session.get_one(models.Round, round_id)
-    panels = await _load_panels(session, round_model)
+    panels = await load_panels(session, round_model)
     panels.check_acceptance(judge_id, accepting)
     conflicts = [
         conflict
@@ -237,7 +231,8 @@ async def accept_conflicts(
     return judge_id
 
 
-async def _load_panels(session: AsyncSession, round_model: models.Round) -> Panels:
+async def load_panels(session: AsyncSession, round_model: models.Round) -> Panels:
+    """Load where a round's judges are, and what decides where they can go."""
     tournament_model = await session.get_one(
         models.Tournament,
         round_model.tournament_id,
@@ -419,7 +414,7 @@ async def _change_roles(
     round_id: int,
     roles: Mapping[JudgeId, JudgeRole],
 ) -> None:
-    """Give judges new roles in the debates that they are on, by judge ID.
+    """Give judges new roles in the debates that they are on.
 
     SQLite checks that a debate has one chair after each row that it updates, so a
     chair who steps down does so before anyone becomes one.
@@ -447,10 +442,6 @@ async def _accept(
     debate_id: DebateId,
     conflicts: Collection[Conflict],
 ) -> None:
-    """Record conflicts that judges have on a debate as accepted for their seats.
-
-    One that was accepted before is now accepted at the level that it has.
-    """
     for conflict in conflicts:
         match conflict:
             case ConflictWithSpeaker():
@@ -468,7 +459,6 @@ def _accepted_with_judge(
     debate_id: DebateId,
     conflict: ConflictWithJudge,
 ) -> models.Base:
-    """Build the row that records a conflict between two judges as accepted."""
     first_judge_id = min(conflict.judge_id, conflict.other_judge_id)
     second_judge_id = max(conflict.judge_id, conflict.other_judge_id)
     match conflict.reason:
@@ -498,7 +488,6 @@ def _accepted_with_speaker(
     debate_id: DebateId,
     conflict: ConflictWithSpeaker,
 ) -> models.Base:
-    """Build the row that records a conflict with a speaker as accepted."""
     match conflict.reason:
         case SameInstitution(institution_id=institution_id):
             return models.AcceptedSameInstitution(

@@ -1,8 +1,6 @@
 """Choosing which tied teams are pulled up, so that a most even draw can follow.
 
-The rules are set out in `docs/reference/draws.md`. Every choice that allows a
-most even draw is counted, so that a number picked at random below the count gives
-each of them the same chance.
+The rules are set out in `docs/reference/draws.md`.
 """
 
 import collections
@@ -50,10 +48,8 @@ class PullUpChoices[Team, Position: enum.Enum]:
         Whether a bracket can seat its teams depends on which teams are pulled up
         into it from the bracket below. So the brackets are counted from the bottom
         up: for each option that a bracket has for pulling teams up, the choices in
-        the brackets below that fit with it are added up, and the top bracket's
-        counts add up to the total. Below the bottom bracket there is one option,
-        in which nobody is pulled up. `nth` then reads a choice off from the top
-        down.
+        the brackets below that fit with it are added up. Below the bottom bracket
+        there is one option, in which nobody is pulled up.
         """
         brackets = RankedBracket.of(len(positions), histories)
         allowed = allowed_places(positions, brackets, histories)
@@ -79,8 +75,7 @@ class PullUpChoices[Team, Position: enum.Enum]:
 
         The brackets are worked through from the top down, because the teams
         pulled up from a bracket have to fit the places that the bracket above has
-        spare. Above the top bracket nothing is spare, and no team is pulled up
-        from it.
+        spare. Above the top bracket nothing is spare.
 
         Raises:
             IndexError: If no choice has this number.
@@ -124,12 +119,7 @@ class Bracket[Team, Position: enum.Enum]:
 @final
 @dataclass(frozen=True, slots=True)
 class _PositionGroup[Team, Position: enum.Enum]:
-    """Teams of one bracket that are allowed the same positions in a most even draw.
-
-    `stay_positions` has their positions in their own bracket, and
-    `pull_up_positions` their positions in the bracket above, which is empty if
-    they cannot be pulled up.
-    """
+    """Teams of one bracket that are allowed the same positions in a most even draw."""
 
     stay_positions: frozenset[Position]
     pull_up_positions: frozenset[Position]
@@ -149,10 +139,14 @@ class _PositionGroup[Team, Position: enum.Enum]:
         groups = []
         for places, members in teams.items():
             stay = [
-                place.position for place in places if place.bracket == bracket.points
+                place.position
+                for place in places
+                if place.bracket_points == bracket.points
             ]
             pull_up = [
-                place.position for place in places if place.bracket != bracket.points
+                place.position
+                for place in places
+                if place.bracket_points != bracket.points
             ]
             groups.append(cls(frozenset(stay), frozenset(pull_up), members))
         return groups
@@ -230,7 +224,6 @@ class _PullUpOption[Team, Position: enum.Enum]:
 def _subsets[Position: enum.Enum](
     positions: type[Position],
 ) -> list[frozenset[Position]]:
-    """List every set of positions."""
     return [
         frozenset(subset)
         for size in range(len(positions) + 1)

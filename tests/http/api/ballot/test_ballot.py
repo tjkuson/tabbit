@@ -8,10 +8,7 @@ from tabbit.testing import http_client
 def _prepare_speeches(
     client: TestClient,
 ) -> dict[str, list[dict[str, int]]]:
-    """Draw a round with one debate, and return the speeches of a valid ballot.
-
-    The IDs of the tournament, round and debate are all 1.
-    """
+    """Draw a round with one debate, and return the speeches of a valid ballot."""
     client.post(
         "/api/v1/tournaments",
         json={"name": "Manchester IV", "slug": "manchesteriv"},

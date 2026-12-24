@@ -21,6 +21,7 @@ from tabbit.http.api.schemas.announcement import Changes
 from tabbit.http.api.schemas.conflict import Conflict
 from tabbit.http.api.schemas.panel import CurrentPlace
 from tabbit.http.api.schemas.panel import Place
+from tabbit.http.api.schemas.proposal import Proposal
 
 # https://fastapi.tiangolo.com/advanced/additional-responses/
 type APIRouterResponses = dict[str | int, dict[str, object]]
@@ -322,10 +323,7 @@ class ConflictsNotAccepted(Refusal):
     )
     title: str = "A judge would join a debate without their conflicts accepted."
     conflicts: list[Conflict] = Field(
-        description=(
-            "Every conflict that the request has to accept: those that the judges "
-            "would have with speakers and other judges in the debates that they join."
-        ),
+        description="Every conflict that the request has to accept.",
     )
 
     @classmethod
@@ -373,6 +371,13 @@ class ChangesOutOfDate(Refusal):
     type: Literal["/problems/changes-out-of-date"] = "/problems/changes-out-of-date"
     title: str = "These are not the changes since the draw was announced."
     changes: Changes = Field(description="The changes since the draw was announced.")
+
+
+@final
+class ProposalOutOfDate(Refusal):
+    type: Literal["/problems/proposal-out-of-date"] = "/problems/proposal-out-of-date"
+    title: str = "These are not the moves that are proposed now."
+    proposal: Proposal = Field(description="What is proposed now.")
 
 
 @final

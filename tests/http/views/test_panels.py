@@ -8,13 +8,7 @@ from tabbit.testing import http_client
 
 
 def _draw_round(client: TestClient) -> None:
-    """Draw one debate, which is in Room 3.204, and add three judges.
-
-    Alan Turing, who is speaker 1, is from Manchester. Ada Lovelace, who is speaker
-    3, is from Imperial. Dorothy Hodgkin, who is speaker 5, is from neither. Judge 1
-    is from Manchester, judge 2 can be a panellist at most, and judge 3 can chair.
-    "Coach" and "Partner" are kinds of conflict, with IDs 1 and 2.
-    """
+    """Draw one debate, which is in Room 3.204, and add three judges."""
     client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
     client.post("/tournaments/iv/institutions", data={"names": "Manchester\nImperial"})
     client.post("/tournaments/iv/rooms", data={"names": "Room 3.204"})
@@ -93,9 +87,9 @@ def _draw_two_debates(client: TestClient) -> None:
     client.post("/tournaments/iv/rounds/1/draw").raise_for_status()
 
 
-def _save_ballot(client: TestClient) -> None:
-    """Save a ballot for debate 1 that ranks the teams by their position."""
-    team_ids = client.get("/api/v1/debates/1").json()["team_ids"]
+def _save_ballot(client: TestClient, *, debate_id: int) -> None:
+    """Save a ballot that ranks a debate's teams by their position."""
+    team_ids = client.get(f"/api/v1/debates/{debate_id}").json()["team_ids"]
     points = {
         "opening_government": 80,
         "opening_opposition": 75,
@@ -107,7 +101,7 @@ def _save_ballot(client: TestClient) -> None:
         for position, team_id in team_ids.items()
     }
     client.put(
-        "/api/v1/debates/1/ballot",
+        f"/api/v1/debates/{debate_id}/ballot",
         json={"revision": 0, "speeches": speeches},
     ).raise_for_status()
 
@@ -206,7 +200,7 @@ def test_judge_joins_a_judge_they_have_a_conflict_with_once_it_is_accepted() -> 
 
 
 def test_judge_joins_a_judge_who_shares_an_institution_once_it_is_accepted() -> None:
-    """Both judges coached Oxford, which nobody in the debate is from."""
+    """Each has a conflict with an institution that nobody in the debate is from."""
     shared = (
         '{"reason":"shared_institution","other_judge_id":2,"institution_id":3,'
         '"level":"avoid"}'
@@ -350,7 +344,7 @@ def test_held_debate_asks_for_nothing_more() -> None:
             "/tournaments/iv/judges/2/speaker-conflicts",
             data={"speaker_id": 1, "kind_id": 1},
         ).raise_for_status()
-        _save_ballot(client)
+        _save_ballot(client, debate_id=1)
         page = client.get("/tournaments/iv/rounds/1/draw/judges")
         round_page = client.get("/tournaments/iv/rounds/1")
         draw_page = client.get("/tournaments/iv/rounds/1/draw")
@@ -374,7 +368,7 @@ def test_judge_who_is_not_available_is_offered_only_to_a_held_debate() -> None:
             json={"is_available": False},
         ).raise_for_status()
         before_the_ballot = client.get("/tournaments/iv/rounds/1/draw/judges")
-        _save_ballot(client)
+        _save_ballot(client, debate_id=1)
         after_the_ballot = client.get("/tournaments/iv/rounds/1/draw/judges")
 
     option = '<option value="2">Marie Stopes (panellist, 8)</option>'
@@ -599,7 +593,7 @@ def test_every_judge_stays_once_a_debate_has_been_held() -> None:
             "/tournaments/iv/debates/1/judges",
             data={"judge_id": 3, "role": "chair"},
         )
-        _save_ballot(client)
+        _save_ballot(client, debate_id=1)
         response = client.post(
             "/tournaments/iv/rounds/1/draw/judges/delete",
             data={"seats": [seat]},
@@ -649,6 +643,308 @@ def test_printed_draw_lists_the_judges_of_each_debate() -> None:
     assert "<td>Marie Stopes (chair), Ivana Horvat (panellist)</td>" in by_room
     assert "<td>Emmeline Pankhurst (chair)</td>" in by_room
     assert by_judge.index("Ivana Horvat") < by_judge.index("Marie Stopes")
+
+
+def test_proposed_judges_are_put_on_their_debate_from_the_page() -> None:
+    """The page moves nobody, and its form sends back the moves that it proposed."""
+    chair = (
+        '{"judge_id":3,"origin":{"type":"unplaced"},"destination":'
+        '{"type":"seat","debate_id":1,"role":"chair"},"accepting":[]}'
+    )
+    panellist = (
+        '{"judge_id":2,"origin":{"type":"unplaced"},"destination":'
+        '{"type":"seat","debate_id":1,"role":"panellist"},"accepting":[]}'
+    )
+    with http_client() as client:
+        _draw_round(client)
+        panels = client.get("/tournaments/iv/rounds/1/draw/judges")
+        proposed = client.get("/tournaments/iv/rounds/1/draw/judges/proposal")
+        waiting = client.get("/tournaments/iv/rounds/1/draw/judges")
+        moved = client.post(
+            "/tournaments/iv/rounds/1/draw/judges/proposal",
+            data={"moves": [panellist, chair]},
+        )
+
+    on_debate, left_out = proposed.text.split("left without a debate")
+    assert "/tournaments/iv/rounds/1/draw/judges/proposal" in panels.text
+    assert "Ivana Horvat: chair, proposed (base score 8)" in on_debate
+    assert "Marie Stopes: panellist, proposed (base score 8)" in on_debate
+    assert "Emmeline Pankhurst (chair, 8)" in left_out
+    assert chair in html.unescape(proposed.text)
+    assert panellist in html.unescape(proposed.text)
+    assert "No judges yet." in waiting.text
+    assert "Ivana Horvat: chair" in moved.text
+    assert "Marie Stopes: panellist" in moved.text
+
+
+def test_conflict_that_a_proposed_judge_would_accept_is_accepted_from_the_page() -> (
+    None
+):
+    """The page says it in words, and its form sends the move that accepts it."""
+    chair = (
+        '{"judge_id":3,"origin":{"type":"unplaced"},"destination":'
+        '{"type":"seat","debate_id":1,"role":"chair"},"accepting":[]}'
+    )
+    panellist = (
+        '{"judge_id":2,"origin":{"type":"unplaced"},"destination":'
+        '{"type":"seat","debate_id":1,"role":"panellist"},"accepting":'
+        '[{"type":"with_speaker","speaker_id":3,"level":"avoid",'
+        '"reason":{"type":"judge_speaker_conflict","kind_id":3}}]}'
+    )
+    with http_client() as client:
+        _draw_round(client)
+        client.post(
+            "/tournaments/iv/conflicts/kinds",
+            data={"name": "Former teammate", "level": "avoid"},
+        )
+        client.put("/api/v1/judges/2/speaker-conflicts/3/3").raise_for_status()
+        proposed = client.get("/tournaments/iv/rounds/1/draw/judges/proposal")
+        moved = client.post(
+            "/tournaments/iv/rounds/1/draw/judges/proposal",
+            data={"moves": [panellist, chair]},
+        )
+
+    conflict = "Marie Stopes and Ada Lovelace (Imperial A): Former teammate (avoid)"
+    assert f"Would accept: {conflict}" in proposed.text
+    assert panellist in html.unescape(proposed.text)
+    assert f"Accepted: {conflict}" in moved.text
+
+
+def test_proposal_page_lists_each_debate_with_its_own_judges() -> None:
+    """A stronger judge who is passed over is named under the debate that they miss."""
+    with http_client() as client:
+        _draw_two_debates(client)
+        client.patch(
+            "/api/v1/rounds/1/draw/rooms",
+            json={
+                "moves": [
+                    {"debate_id": 1, "room_id": 1},
+                    {"debate_id": 2, "room_id": 2},
+                ],
+            },
+        ).raise_for_status()
+        client.post(
+            "/tournaments/iv/judges",
+            data={
+                "name": "Mary Somerville",
+                "institution_id": "none",
+                "highest_role": "chair",
+                "base_score": 10,
+            },
+        )
+        client.post(
+            "/tournaments/iv/conflicts/kinds",
+            data={"name": "Partner", "level": "never"},
+        )
+        client.post(
+            "/tournaments/iv/judges/4/judge-conflicts",
+            data={"other_judge_id": 3, "kind_id": 1},
+        )
+        client.post(
+            "/tournaments/iv/debates/1/judges",
+            data={"judge_id": 3, "role": "panellist"},
+        )
+        client.post(
+            "/tournaments/iv/debates/2/judges",
+            data={"judge_id": 2, "role": "chair"},
+        )
+        page = client.get("/tournaments/iv/rounds/1/draw/judges/proposal")
+
+    top, bottom = page.text.split("Room 4.209")
+    assert "One of 2 debates that are as important as each other." in top
+    assert "Ivana Horvat: panellist, on the debate already (base score 8)" in top
+    assert "Emmeline Pankhurst: chair, proposed (base score 8)" in top
+    assert "Passed over as chair:" in top
+    assert "On this debate: Mary Somerville and Ivana Horvat: Partner (never)" in top
+    assert "Mary Somerville: panellist, proposed" not in top
+    assert "Marie Stopes: chair, on the debate already (base score 8)" in bottom
+    assert "Mary Somerville: panellist, proposed (base score 10)" in bottom
+    assert "Passed over as chair:" not in bottom
+    assert "No chair." not in page.text
+
+
+def test_proposal_page_names_the_room_that_a_stronger_chair_is_proposed_for() -> None:
+    """The weaker chair of the more important debate can never chair that room."""
+    with http_client() as client:
+        _draw_two_debates(client)
+        _save_ballot(client, debate_id=1)
+        _save_ballot(client, debate_id=2)
+        last = client.get("/api/v1/debates/1").json()["team_ids"]["closing_opposition"]
+        client.post(
+            "/api/v1/rounds",
+            json={"name": "Round 2", "sequence": 2, "tournament_id": 1},
+        )
+        client.post("/tournaments/iv/rounds/2/draw").raise_for_status()
+        debates = client.get("/api/v1/debates", params={"round_id": 2}).json()
+        [top] = [
+            debate["id"]
+            for debate in debates
+            if last not in debate["team_ids"].values()
+        ]
+        [bottom] = [
+            debate["id"] for debate in debates if last in debate["team_ids"].values()
+        ]
+        client.patch(
+            "/api/v1/rounds/2/draw/rooms",
+            json={
+                "moves": [
+                    {"debate_id": top, "room_id": 1},
+                    {"debate_id": bottom, "room_id": 2},
+                ],
+            },
+        ).raise_for_status()
+        client.post(
+            "/tournaments/iv/judges",
+            data={
+                "name": "Mary Somerville",
+                "institution_id": "none",
+                "highest_role": "chair",
+                "base_score": 10,
+            },
+        )
+        client.post(
+            "/tournaments/iv/conflicts/kinds",
+            data={"name": "Partner", "level": "never"},
+        )
+        client.put(
+            f"/api/v1/judges/1/speaker-conflicts/{last * 2}/1",
+        ).raise_for_status()
+        client.put("/api/v1/rounds/2/judges/2", json={"is_available": False})
+        client.put("/api/v1/rounds/2/judges/3", json={"is_available": False})
+        page = client.get("/tournaments/iv/rounds/2/draw/judges/proposal")
+
+    assert "Emmeline Pankhurst: chair, proposed (base score 8)" in page.text
+    assert "Mary Somerville: chair, proposed (base score 10)" in page.text
+    assert (
+        "If the two chairs swapped, in Room 4.209: "
+        "Emmeline Pankhurst and Rosalind Franklin"
+    ) in page.text
+
+
+def test_proposal_page_says_how_often_a_judge_has_judged_each_team() -> None:
+    """A judge is still proposed for teams they have judged if nobody else can chair."""
+    with http_client() as client:
+        _draw_round(client)
+        client.post(
+            "/tournaments/iv/debates/1/judges",
+            data={"judge_id": 3, "role": "chair"},
+        )
+        _save_ballot(client, debate_id=1)
+        client.post(
+            "/api/v1/rounds",
+            json={"name": "Round 2", "sequence": 2, "tournament_id": 1},
+        )
+        client.post("/tournaments/iv/rounds/2/draw").raise_for_status()
+        client.post(
+            "/tournaments/iv/debates/2/judges",
+            data={"judge_id": 3, "role": "chair"},
+        )
+        _save_ballot(client, debate_id=2)
+        client.post(
+            "/api/v1/rounds",
+            json={"name": "Round 3", "sequence": 3, "tournament_id": 1},
+        )
+        client.post("/tournaments/iv/rounds/3/draw").raise_for_status()
+        page = client.get("/tournaments/iv/rounds/3/draw/judges/proposal")
+
+    assert "Ivana Horvat: chair, proposed (base score 8)" in page.text
+    assert (
+        "Has judged before: "
+        "Manchester A (2), Imperial A (2), Oxford A (2), Zagreb A (2)"
+    ) in page.text
+
+
+def test_proposal_page_says_why_a_debate_would_have_no_chair() -> None:
+    """One who could chair is not available, and a conflict rules the other out."""
+    with http_client() as client:
+        _draw_round(client)
+        client.put(
+            "/api/v1/rounds/1/judges/3",
+            json={"is_available": False},
+        ).raise_for_status()
+        page = client.get("/tournaments/iv/rounds/1/draw/judges/proposal")
+
+    assert "No chair." in page.text
+    assert "Ivana Horvat" not in page.text
+    assert "Passed over as chair:" in page.text
+    assert (
+        "On this debate: Emmeline Pankhurst and Alan Turing (Manchester A): "
+        "both from Manchester (never)"
+    ) in page.text
+
+
+def test_proposal_that_has_changed_since_the_page_showed_it_is_not_made() -> None:
+    """A debate that has been held since gets nobody, as its panel says who judged."""
+    chair = (
+        '{"judge_id":3,"origin":{"type":"unplaced"},"destination":'
+        '{"type":"seat","debate_id":1,"role":"chair"},"accepting":[]}'
+    )
+    with http_client() as client:
+        _draw_round(client)
+        client.put("/api/v1/rounds/1/judges/2", json={"is_available": False})
+        proposed = client.get("/tournaments/iv/rounds/1/draw/judges/proposal")
+        _save_ballot(client, debate_id=1)
+        response = client.post(
+            "/tournaments/iv/rounds/1/draw/judges/proposal",
+            data={"moves": [chair]},
+        )
+        page = client.get("/tournaments/iv/rounds/1/draw/judges")
+
+    assert chair in html.unescape(proposed.text)
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert "Ivana Horvat: chair" not in page.text
+
+
+def test_proposal_page_counts_a_chair_who_is_on_the_debate_already() -> None:
+    """The debate is not said to lack a chair, and the free judge is a panellist."""
+    with http_client() as client:
+        _draw_round(client)
+        client.post(
+            "/tournaments/iv/debates/1/judges",
+            data={"judge_id": 3, "role": "chair"},
+        )
+        page = client.get("/tournaments/iv/rounds/1/draw/judges/proposal")
+
+    assert "Ivana Horvat: chair, on the debate already" in page.text
+    assert "Marie Stopes: panellist, proposed (base score 8)" in page.text
+    assert "No chair." not in page.text
+
+
+def test_proposal_page_marks_a_seated_judge_who_is_not_available() -> None:
+    """A chair who can no longer come still counts as the chair, so the page says so."""
+    with http_client() as client:
+        _draw_round(client)
+        client.post(
+            "/tournaments/iv/debates/1/judges",
+            data={"judge_id": 3, "role": "chair"},
+        )
+        client.put(
+            "/api/v1/rounds/1/judges/3",
+            json={"is_available": False},
+        ).raise_for_status()
+        page = client.get("/tournaments/iv/rounds/1/draw/judges/proposal")
+
+    assert "Ivana Horvat: chair, on the debate already, not available" in page.text
+
+
+def test_proposal_is_not_offered_once_every_debate_has_been_held() -> None:
+    """A judge who is free cannot be put on a debate that has a ballot."""
+    with http_client() as client:
+        _draw_round(client)
+        _save_ballot(client, debate_id=1)
+        page = client.get("/tournaments/iv/rounds/1/draw/judges")
+
+    assert "Ivana Horvat (chair, 8)" in page.text
+    assert "/tournaments/iv/rounds/1/draw/judges/proposal" not in page.text
+
+
+def test_round_without_a_draw_has_no_proposal_page() -> None:
+    """There are no debates to propose judges for until the round is drawn."""
+    with http_client() as client:
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        response = client.get("/tournaments/iv/rounds/1/draw/judges/proposal")
+
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_round_without_a_draw_has_no_panels_page() -> None:

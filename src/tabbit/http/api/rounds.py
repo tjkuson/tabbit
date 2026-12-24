@@ -116,7 +116,6 @@ async def get_round(
     round_id: PositiveInt64,
     session: SessionDep,
 ) -> Round:
-    """Get a round using its ID."""
     db_round = await crud.get_round(session, round_id)
     if db_round is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
@@ -159,7 +158,6 @@ async def patch_round(
     round_patch: RoundPatch,
     session: SessionDep,
 ) -> Round:
-    """Patch an existing round. A round keeps its place once it is drawn."""
     patch_data = round_patch.model_dump()
     db_patch = db_schemas.RoundPatch(**patch_data)
     try:
@@ -181,7 +179,6 @@ async def list_rounds(
     query: Annotated[ListRoundsQuery, Query()],
     session: SessionDep,
 ) -> list[Round]:
-    """List rounds with optional filtering and pagination."""
     db_query = db_schemas.ListRoundsQuery(**query.model_dump())
     db_rounds = await crud.list_rounds(session, db_query)
     return [Round.model_validate(db_round) for db_round in db_rounds]
@@ -240,10 +237,7 @@ async def delete_draw(
     round_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete every debate in a round, so that it can be drawn again.
-
-    Take the judges off its debates first, so that no panel is lost by mistake.
-    """
+    """Delete every debate in a round, so that it can be drawn again."""
     try:
         deleted_id = await draw.delete_draw(session, round_id)
     except TabbitRoundHasBallotsError as exc:
@@ -322,10 +316,7 @@ async def put_team_availability(
     change: TeamAvailabilityChange,
     session: SessionDep,
 ) -> None:
-    """Make a team available or unavailable for a round, but no other.
-
-    The team keeps its points from the rounds that it was in.
-    """
+    """Make a team available or unavailable for a round, but no other."""
     round_ = await crud.get_round(session, round_id)
     if round_ is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
@@ -436,7 +427,6 @@ async def put_judge_availability(
     change: JudgeAvailabilityChange,
     session: SessionDep,
 ) -> None:
-    """Make a judge available or unavailable for a round."""
     round_ = await crud.get_round(session, round_id)
     if round_ is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")

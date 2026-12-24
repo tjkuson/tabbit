@@ -1,5 +1,3 @@
-"""Judge database schemas."""
-
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import final
@@ -17,8 +15,6 @@ from tabbit.sentinel import Unset
 @final
 @dataclass(frozen=True, slots=True)
 class JudgeCreate:
-    """Schema for creating a judge."""
-
     tournament_id: int
     institution_id: int | None
     name: str
@@ -29,8 +25,6 @@ class JudgeCreate:
 @final
 @dataclass(frozen=True, slots=True)
 class Judge:
-    """Schema for a judge with ID."""
-
     id: int
     tournament_id: int
     institution_id: int | None
@@ -42,7 +36,7 @@ class Judge:
 @final
 @dataclass(frozen=True, slots=True)
 class JudgeJudgeConflict:
-    """Schema for a judge's conflict with another judge, who is the one given."""
+    """A judge's conflict with another judge, who is the one given."""
 
     judge: Judge
     kind: ConflictKind
@@ -51,8 +45,6 @@ class JudgeJudgeConflict:
 @final
 @dataclass(frozen=True, slots=True)
 class JudgeDetails:
-    """Schema for a judge with their institution and recorded conflicts."""
-
     id: int
     tournament_id: int
     institution: Institution | None
@@ -67,8 +59,6 @@ class JudgeDetails:
 @final
 @dataclass(frozen=True, slots=True)
 class JudgePatch:
-    """Schema for partially updating a judge."""
-
     institution_id: int | Unset | None = Unset
     name: str | Unset = Unset
     highest_role: JudgeRole | Unset = Unset
@@ -78,8 +68,6 @@ class JudgePatch:
 @final
 @dataclass(frozen=True, slots=True)
 class ListJudgesQuery:
-    """Schema for listing judges with filters."""
-
     offset: int
     limit: int
     name: str | None = None
@@ -89,8 +77,6 @@ class ListJudgesQuery:
 @final
 @dataclass(frozen=True, slots=True)
 class JudgeAvailability:
-    """Schema for whether a judge can judge in a round."""
-
     judge: Judge
     is_available: bool
 
@@ -98,8 +84,6 @@ class JudgeAvailability:
 @final
 @dataclass(frozen=True, slots=True)
 class JudgePlace:
-    """Schema for where a judge is in a round, and their conflicts with that debate."""
-
     judge: Judge
     is_available: bool
     place: Place

@@ -23,8 +23,6 @@ type StrictBaseScore = Annotated[BaseScore, Strict()]
 
 
 class JudgeBase(BaseModel):
-    """Shared judge properties."""
-
     name: NonBlankStr = Field(
         description="The full name of the judge.",
         examples=["Jane Smith"],
@@ -48,7 +46,7 @@ class JudgeBase(BaseModel):
         examples=[JudgeRole.CHAIR],
     )
     base_score: StrictBaseScore = Field(
-        description="How good the judge is, before any feedback. Higher is better.",
+        description="How good the judge is. Higher is better.",
         examples=[8],
     )
 
@@ -93,7 +91,7 @@ class JudgePatch(BaseModel):
     )
     base_score: StrictBaseScore | MISSING = Field(
         default=MISSING,
-        description="How good the judge is, before any feedback; not updated if unset.",
+        description="How good the judge is; not updated if unset.",
         examples=[8],
     )
 
@@ -112,8 +110,6 @@ class ListJudgesQuery(Page):
 
 @final
 class JudgeAvailability(BaseModel):
-    """Whether a judge can judge in a round."""
-
     judge_id: int = Field(
         description="The judge ID.",
         examples=[42],

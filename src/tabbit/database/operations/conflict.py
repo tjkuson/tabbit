@@ -34,7 +34,6 @@ async def list_conflicts(
     session: AsyncSession,
     tournament_id: int,
 ) -> list[Conflict]:
-    """List every conflict that a judge has with a speaker or with another judge."""
     tournament_model = await session.get_one(models.Tournament, tournament_id)
     judges = await list_judges_with_conflicts(session, tournament_id)
     between_judges = await list_conflicts_between_judges(session, tournament_id)
@@ -180,11 +179,6 @@ async def remove_judge_institution_conflict(
     institution_id: int,
     kind_id: int,
 ) -> int | None:
-    """Remove one kind of conflict that a judge has with an institution.
-
-    Returns:
-        The kind's ID if removed, None if there was no such conflict.
-    """
     return await session.scalar(
         delete(models.JudgeInstitutionConflict)
         .where(
@@ -202,11 +196,6 @@ async def remove_judge_speaker_conflict(
     speaker_id: int,
     kind_id: int,
 ) -> int | None:
-    """Remove one kind of conflict that a judge has with a speaker.
-
-    Returns:
-        The kind's ID if removed, None if there was no such conflict.
-    """
     return await session.scalar(
         delete(models.JudgeSpeakerConflict)
         .where(
@@ -222,7 +211,6 @@ async def list_speaker_institution_conflicts(
     session: AsyncSession,
     speaker_id: int,
 ) -> list[SpeakerInstitutionConflict]:
-    """List the conflicts that were recorded between a speaker and institutions."""
     conflict_models = await session.scalars(
         select(models.SpeakerInstitutionConflict)
         .where(models.SpeakerInstitutionConflict.speaker_id == speaker_id)
@@ -281,11 +269,6 @@ async def remove_speaker_institution_conflict(
     institution_id: int,
     kind_id: int,
 ) -> int | None:
-    """Remove one kind of conflict that a speaker has with an institution.
-
-    Returns:
-        The kind's ID if removed, None if there was no such conflict.
-    """
     return await session.scalar(
         delete(models.SpeakerInstitutionConflict)
         .where(
@@ -349,9 +332,6 @@ async def remove_judge_judge_conflict(
     """Remove one kind of conflict that two judges have with each other.
 
     It does not matter which of the two is given first.
-
-    Returns:
-        The kind's ID if removed, None if there was no such conflict.
     """
     return await session.scalar(
         delete(models.JudgeJudgeConflict)

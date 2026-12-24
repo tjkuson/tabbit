@@ -55,7 +55,6 @@ async def create_tag(
     tag: TagCreate,
     session: SessionDep,
 ) -> Tag:
-    """Create a tag."""
     tag_create = db_schemas.TagCreate(
         tournament_id=tag.tournament_id,
         name=tag.name,
@@ -78,7 +77,6 @@ async def get_tag(
     tag_id: PositiveInt64,
     session: SessionDep,
 ) -> Tag:
-    """Get a tag using its ID."""
     db_tag = await crud.get_tag(session, tag_id)
     if db_tag is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tag not found.")
@@ -95,7 +93,6 @@ async def delete_tag(
     tag_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete an existing tag."""
     deleted_id = await crud.delete_tag(session, tag_id)
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tag not found.")
@@ -114,7 +111,6 @@ async def patch_tag(
     tag_patch: TagPatch,
     session: SessionDep,
 ) -> Tag:
-    """Patch an existing tag."""
     patch_data = tag_patch.model_dump()
     db_patch = db_schemas.TagPatch(**patch_data)
     try:
@@ -132,7 +128,6 @@ async def list_tags(
     query: Annotated[ListTagsQuery, Query()],
     session: SessionDep,
 ) -> list[Tag]:
-    """List tags with optional filtering and pagination."""
     db_query = db_schemas.ListTagsQuery(**query.model_dump())
     db_tags = await crud.list_tags(session, db_query)
     return [Tag.model_validate(db_tag) for db_tag in db_tags]
@@ -176,7 +171,6 @@ async def remove_speaker_from_tag(
     speaker_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Remove a speaker from a tag."""
     result = await crud.remove_speaker_from_tag(session, tag_id, speaker_id)
     if result is None:
         raise HTTPException(
@@ -190,7 +184,6 @@ async def list_speakers_for_tag(
     tag_id: PositiveInt64,
     session: SessionDep,
 ) -> list[Speaker]:
-    """List speakers associated with a tag."""
     db_speakers = await crud.list_speakers_for_tag(session, tag_id)
     return [Speaker.model_validate(db_speaker) for db_speaker in db_speakers]
 
@@ -229,7 +222,6 @@ async def remove_judge_from_tag(
     judge_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Remove a judge from a tag."""
     result = await crud.remove_judge_from_tag(session, tag_id, judge_id)
     if result is None:
         raise HTTPException(
@@ -243,6 +235,5 @@ async def list_judges_for_tag(
     tag_id: PositiveInt64,
     session: SessionDep,
 ) -> list[Judge]:
-    """List judges associated with a tag."""
     db_judges = await crud.list_judges_for_tag(session, tag_id)
     return [Judge.model_validate(db_judge) for db_judge in db_judges]

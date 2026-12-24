@@ -1,5 +1,3 @@
-"""Debate database schemas."""
-
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import final
@@ -14,8 +12,6 @@ from tabbit.debating.british_parliamentary import DebatePosition
 @final
 @dataclass(frozen=True, slots=True)
 class Debate:
-    """Schema for a debate with ID."""
-
     id: int
     round_id: int
     room_id: int
@@ -25,10 +21,7 @@ class Debate:
 @final
 @dataclass(frozen=True, slots=True)
 class DebateDetails:
-    """Schema for a debate with its round, room, teams, and any ballot.
-
-    `ballot_revision` counts how many times the ballot has been saved.
-    """
+    """`ballot_revision` counts how many times the ballot has been saved."""
 
     id: int
     round: Round
@@ -45,8 +38,6 @@ class DebateDetails:
 @final
 @dataclass(frozen=True, slots=True)
 class ListDebatesQuery:
-    """Schema for listing debates with filters."""
-
     offset: int
     limit: int
     round_id: int | None = None

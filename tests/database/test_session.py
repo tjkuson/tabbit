@@ -42,3 +42,18 @@ async def test_overlapping_changes_take_turns(tmp_path: Path) -> None:
             count = await connection.scalar(select(func.count(Tournament.id)))
 
     assert count == 10
+
+
+@pytest.mark.asyncio
+async def test_change_is_saved_while_a_read_is_open(tmp_path: Path) -> None:
+    """A request that is slow to answer does not stop another from saving."""
+    reading = Request({"type": "http", "method": http.HTTPMethod.GET})
+    async with open_engine(f"sqlite+aiosqlite:///{tmp_path / 'tabbit.db'}") as engine:
+        await create_schema(engine)
+        async with get_session(reading, engine) as session:
+            await session.scalar(select(func.count(Tournament.id)))
+            await _add_next_tournament(engine)
+        async with engine.connect() as connection:
+            count = await connection.scalar(select(func.count(Tournament.id)))
+
+    assert count == 1

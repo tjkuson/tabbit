@@ -16,11 +16,7 @@ def test_own_pages_can_make_changes() -> None:
 
 
 def test_other_website_cannot_make_changes() -> None:
-    """A form on another website's page is refused, and changes nothing.
-
-    Tabbit has no login, so any page open in the same browser could otherwise
-    change a tournament.
-    """
+    """With no login, any page open in the same browser could otherwise make changes."""
     with http_client() as client:
         response = client.post(
             "/",

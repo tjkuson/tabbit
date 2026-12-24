@@ -3,7 +3,6 @@
 {% block title %}Institutions - {{ tournament.name }}{% endblock %}
 {% block content %}
 <h1>Institutions</h1>
-<p>Choose what happens when a judge and a speaker are from the same institution on the <a href="{{ url_for('conflicts_page', slug=tournament.slug) }}">conflicts page</a>.</p>
 
 {% if refused is not none %}
 <p role="alert">There is already an institution called "{{ refused.name }}". Choose a different name.</p>

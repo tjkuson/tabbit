@@ -13,11 +13,13 @@ from tabbit.debating.british_parliamentary import DecidedDebate
 from tabbit.debating.british_parliamentary import Result
 from tabbit.debating.british_parliamentary import Score
 from tabbit.debating.british_parliamentary import Speech
+from tabbit.debating.british_parliamentary import Standing
 from tabbit.debating.british_parliamentary import TabbitBallotError
 from tabbit.debating.british_parliamentary import TabbitDebateError
 from tabbit.debating.british_parliamentary import TabbitRoundUnfinishedError
 from tabbit.debating.british_parliamentary import TabbitTiedTeamsError
 from tabbit.debating.british_parliamentary import UndecidedDebate
+from tabbit.debating.british_parliamentary import debates_by_importance
 from tabbit.debating.british_parliamentary import draw
 from tabbit.debating.british_parliamentary import rank_teams
 from tabbit.debating.british_parliamentary import team_histories
@@ -100,10 +102,7 @@ def test_draw_must_fill_every_debate(team_count: int) -> None:
 
 
 def test_teams_pulled_up_least_are_pulled_up_first() -> None:
-    """A debate short of teams takes those pulled up least from the points below.
-
-    The draw records them as pulled up, so that the next draw can count them.
-    """
+    """The draw records them as pulled up, so that the next draw can count them."""
     histories = {
         1: History(team_points=3),
         2: History(pull_ups=1),
@@ -124,11 +123,7 @@ def test_teams_pulled_up_least_are_pulled_up_first() -> None:
 
 
 def test_debates_are_listed_by_their_lowest_team() -> None:
-    """Debates are listed by the lowest team ID in each, not by their teams' points.
-
-    An order that followed the points would show which debates have the teams at
-    the top.
-    """
+    """An order that followed the points would show which debates have the top teams."""
     histories = {
         1: History(),
         2: History(),
@@ -147,7 +142,7 @@ def test_debates_are_listed_by_their_lowest_team() -> None:
 
 
 def test_any_of_the_tied_teams_can_be_pulled_up() -> None:
-    """Three of the seven teams are pulled up, and it can be any three."""
+    """Each set of tied teams that could fill the debate is pulled up in some draw."""
     histories = {
         1: History(team_points=3),
         2: History(),
@@ -182,11 +177,7 @@ def test_new_teams_can_be_in_any_positions() -> None:
 
 
 def test_history_adds_up_earlier_rounds() -> None:
-    """Points and positions are added up, and pull-ups are counted as recorded.
-
-    A pull-up is not worked out again from the points, which a corrected ballot
-    can change after the draw.
-    """
+    """Pull-ups are counted as recorded, as a corrected ballot can change the points."""
     og, oo, cg, co = DebatePosition
     ballot = Ballot(
         speeches=frozendict(
@@ -303,7 +294,7 @@ def test_teams_cannot_tie() -> None:
 
 
 def test_points_for_each_place() -> None:
-    """First to fourth place are worth 3, 2, 1 and 0 team points."""
+    """First to fourth place are worth 3, 2, 1, and 0 team points."""
     ballot = Ballot(
         speeches=frozendict(
             {
@@ -411,3 +402,26 @@ def test_level_teams_share_a_rank() -> None:
         (7, 4),
         (7, 8),
     ]
+
+
+def test_debates_whose_teams_have_as_many_points_are_as_important() -> None:
+    """Speaker points do not decide between them, and they stay in the order given."""
+    winner = Score(team_points=3, speaker_points=150, firsts=1, seconds=0)
+    best_winner = Score(team_points=3, speaker_points=160, firsts=1, seconds=0)
+    second = Score(team_points=2, speaker_points=140, firsts=0, seconds=1)
+    last = Score(team_points=0, speaker_points=140, firsts=0, seconds=0)
+    standings = [
+        Standing(rank=1, team_id=1, score=best_winner),
+        Standing(rank=2, team_id=2, score=winner),
+        Standing(rank=3, team_id=3, score=second),
+        Standing(rank=3, team_id=4, score=second),
+        Standing(rank=5, team_id=5, score=last),
+        Standing(rank=5, team_id=6, score=last),
+    ]
+
+    by_importance = debates_by_importance(
+        {20: [2, 5], 30: [1, 6], 40: [3, 4]},
+        standings,
+    )
+
+    assert by_importance == [[40], [20, 30]]

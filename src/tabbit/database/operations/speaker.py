@@ -33,14 +33,7 @@ async def create_speaker(
     session: AsyncSession,
     speaker_create: SpeakerCreate,
 ) -> Speaker:
-    """Create a speaker in the database.
-
-    Args:
-        session: The database session to use for the operation.
-        speaker_create: The speaker creation data.
-
-    Returns:
-        The created speaker.
+    """Create a speaker.
 
     Raises:
         TabbitTeamNotFoundError: If the team does not exist.
@@ -72,15 +65,6 @@ async def get_speaker(
     session: AsyncSession,
     speaker_id: int,
 ) -> Speaker | None:
-    """Get a speaker via its ID.
-
-    Args:
-        session: The database session to use for the operation.
-        speaker_id: The ID of the speaker to retrieve.
-
-    Returns:
-        The speaker if found, None otherwise.
-    """
     speaker_model = await session.get(models.Speaker, speaker_id)
     if speaker_model is None:
         return None
@@ -93,13 +77,6 @@ async def delete_speaker(
     speaker_id: int,
 ) -> int | None:
     """Delete a speaker via its ID.
-
-    Args:
-        session: The database session to use for the operation.
-        speaker_id: The ID of the speaker to delete.
-
-    Returns:
-        The speaker ID if deleted, None if the speaker was not found.
 
     Raises:
         TabbitSpeakerHasSpokenError: If the speaker has given a speech.
@@ -131,14 +108,6 @@ async def patch_speaker(
 ) -> Speaker | None:
     """Patch a speaker.
 
-    Args:
-        session: The database session to use for the operation.
-        speaker_id: The ID of the speaker to patch.
-        speaker_patch: The partial speaker data to apply.
-
-    Returns:
-        The updated speaker, None if no speaker was found with the given ID.
-
     Raises:
         TabbitInstitutionNotFoundError: If the institution is not in the speaker's
             tournament.
@@ -166,15 +135,6 @@ async def list_speakers(
     session: AsyncSession,
     list_speakers_query: ListSpeakersQuery,
 ) -> list[Speaker]:
-    """List speakers with optional filtering and pagination.
-
-    Args:
-        session: The database session to use for the operation.
-        list_speakers_query: The query parameters.
-
-    Returns:
-        The list of speakers matching the criteria.
-    """
     query = (
         select(models.Speaker)
         .order_by(models.Speaker.id)

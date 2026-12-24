@@ -28,16 +28,14 @@ class TabbitDatabaseVersionError(TabbitError):
 
 @contextlib.asynccontextmanager
 async def open_engine(database_url: str | URL) -> AsyncGenerator[AsyncEngine]:
-    """Open a database engine, and release its connections on exit."""
     engine = create_async_engine(database_url)
 
     @event.listens_for(engine.sync_engine, "connect")
-    def enable_foreign_keys(
-        connection: DBAPIConnection,
-        _record: ConnectionPoolEntry,
-    ) -> None:
+    def set_pragmas(connection: DBAPIConnection, _record: ConnectionPoolEntry) -> None:
+        """Enforce foreign keys, and let changes be saved while reads are open."""
         cursor = connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.execute("PRAGMA journal_mode=WAL")
         cursor.close()
 
     try:
@@ -71,7 +69,6 @@ async def create_schema(engine: AsyncEngine) -> None:
 
 
 async def _read_schema(conn: AsyncConnection) -> set[str]:
-    """Read the SQL statements that made the tables, apart from SQLite's own."""
     statements = await conn.scalars(
         text("SELECT sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'"),
     )
@@ -79,7 +76,6 @@ async def _read_schema(conn: AsyncConnection) -> set[str]:
 
 
 async def get_engine() -> AsyncGenerator[AsyncEngine]:
-    """Yield an engine for the configured database."""
     async with open_engine(settings.database_url) as engine:
         yield engine
 
@@ -92,8 +88,7 @@ async def get_session(
     """Run a request in one transaction, undoing its changes if it raises.
 
     A request that can make changes takes the write lock before it reads anything,
-    so that whatever it checks is still true when it saves. It waits if another
-    request has the lock, and fails if the wait is too long.
+    so that whatever it checks is still true when it saves.
     """
     begin = "BEGIN" if request.method == http.HTTPMethod.GET else "BEGIN IMMEDIATE"
     async with AsyncSession(engine) as session, session.begin():

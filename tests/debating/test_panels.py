@@ -23,7 +23,6 @@ from tabbit.debating.panels import Unplaced
 
 
 def _judge(judge_id: int, *, institution_id: int | None) -> Judge:
-    """Give a judge who has no recorded conflicts with an institution or a speaker."""
     return Judge(
         id=JudgeId(judge_id),
         institution_id=institution_id,
@@ -74,7 +73,7 @@ def test_judge_who_changes_debate_has_to_accept_their_conflicts_there() -> None:
         same_institution_rule=SameInstitutionRule.NEVER,
         panel_institution_rule=PanelInstitutionRule.AVOID,
     )
-    move = Move(origin=first, destination=second, accepting=[])
+    move = Move(origin=first, destination=second, accepting=frozenset())
 
     with pytest.raises(TabbitConflictsNotAcceptedError) as refusal:
         panels.check_moves({JudgeId(1): move})
@@ -115,8 +114,12 @@ def test_judge_who_joins_a_debate_has_to_accept_a_conflict_with_a_judge_on_it() 
         reason=recorded,
         level=ConflictLevel.NEVER,
     )
-    without = Move(origin=Unplaced(), destination=panellist, accepting=[])
-    accepting = Move(origin=Unplaced(), destination=panellist, accepting=[accepted])
+    without = Move(origin=Unplaced(), destination=panellist, accepting=frozenset())
+    accepting = Move(
+        origin=Unplaced(),
+        destination=panellist,
+        accepting=frozenset({accepted}),
+    )
 
     with pytest.raises(TabbitConflictsNotAcceptedError) as refusal:
         panels.check_moves({JudgeId(1): without})
@@ -157,8 +160,8 @@ def test_judge_has_no_conflict_with_a_judge_who_leaves_as_they_join() -> None:
         panel_institution_rule=PanelInstitutionRule.AVOID,
     )
     moves = {
-        JudgeId(1): Move(origin=Unplaced(), destination=first, accepting=[]),
-        JudgeId(2): Move(origin=first, destination=second, accepting=[]),
+        JudgeId(1): Move(origin=Unplaced(), destination=first, accepting=frozenset()),
+        JudgeId(2): Move(origin=first, destination=second, accepting=frozenset()),
     }
 
     panels.check_moves(moves)
@@ -193,8 +196,16 @@ def test_judges_who_join_a_debate_together_each_accept_their_conflict() -> None:
         level=ConflictLevel.NEVER,
     )
     moves = {
-        JudgeId(1): Move(origin=Unplaced(), destination=chair, accepting=[accepted]),
-        JudgeId(2): Move(origin=Unplaced(), destination=panellist, accepting=[]),
+        JudgeId(1): Move(
+            origin=Unplaced(),
+            destination=chair,
+            accepting=frozenset({accepted}),
+        ),
+        JudgeId(2): Move(
+            origin=Unplaced(),
+            destination=panellist,
+            accepting=frozenset(),
+        ),
     }
 
     with pytest.raises(TabbitConflictsNotAcceptedError) as refusal:
@@ -293,8 +304,8 @@ def test_unavailable_chair_can_step_down_in_their_debate() -> None:
         panel_institution_rule=PanelInstitutionRule.AVOID,
     )
     moves = {
-        JudgeId(1): Move(origin=chair, destination=panellist, accepting=[]),
-        JudgeId(2): Move(origin=panellist, destination=chair, accepting=[]),
+        JudgeId(1): Move(origin=chair, destination=panellist, accepting=frozenset()),
+        JudgeId(2): Move(origin=panellist, destination=chair, accepting=frozenset()),
     }
 
     panels.check_moves(moves)

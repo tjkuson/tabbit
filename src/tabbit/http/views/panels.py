@@ -23,6 +23,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database.operations import debate as debate_crud
 from tabbit.database.operations import panel as crud
+from tabbit.database.operations import proposal as proposal_crud
+from tabbit.database.operations.proposal import TabbitProposalOutOfDateError
 from tabbit.database.schemas.conflict_kind import ConflictKind
 from tabbit.database.schemas.debate import DebateDetails
 from tabbit.database.schemas.institution import Institution
@@ -43,8 +45,11 @@ from tabbit.debating.panels import TabbitConflictsNotAcceptedError
 from tabbit.debating.panels import TabbitConflictsNotFoundError
 from tabbit.debating.panels import TabbitJudgesElsewhereError
 from tabbit.debating.panels import TabbitJudgesUnavailableError
+from tabbit.debating.proposals import Proposal
 from tabbit.debating.rounds import TabbitOtherDrawError
 from tabbit.http.api.schemas.fields import PositiveInt64
+from tabbit.http.api.schemas.panel import JudgeMove
+from tabbit.http.api.schemas.proposal import ProposedMove
 from tabbit.http.views.dependencies import ConflictKindsDep
 from tabbit.http.views.dependencies import DebateDep
 from tabbit.http.views.dependencies import InstitutionsDep
@@ -182,11 +187,7 @@ type Acceptance = Annotated[
 @final
 @dataclass(frozen=True, slots=True)
 class ConflictInWords:
-    """A conflict as a director reads it, and what a form sends to accept it.
-
-    It is accepted for the seat of the judge who has it. One between two judges is
-    then accepted for the other judge's seat too.
-    """
+    """A conflict as a director reads it, and what a form sends to accept it."""
 
     judge: Judge
     between: str
@@ -346,7 +347,7 @@ def _is_repeat(conflict: judges.Conflict) -> bool:
     """Say whether this is a conflict between two judges, as the later one has it.
 
     Each of the two has the conflict with the other, so it is among the conflicts
-    of both. The later judge is the one who was added to the tournament second.
+    of both.
     """
     return (
         isinstance(conflict, judges.ConflictWithJudge)
@@ -357,12 +358,7 @@ def _is_repeat(conflict: judges.Conflict) -> bool:
 @final
 @dataclass(frozen=True, slots=True)
 class Panel:
-    """A debate, its judges from the chair down, and the judges who can join them.
-
-    A judge who is not available can only join a debate that has been held. A
-    conflict is to accept if the debate is still to be held and nobody has accepted
-    it. One between two of its judges is listed once.
-    """
+    """A debate, its judges from the chair down, and the judges who can join them."""
 
     debate: DebateDetails
     judges: Sequence[SeatedJudge]
@@ -419,7 +415,6 @@ class Panel:
 
     @property
     def needs_chair(self) -> bool:
-        """Say whether the debate is still to be held, and has nobody in the chair."""
         return not self.debate.has_ballot and not self.has_chair
 
     @property
@@ -431,16 +426,97 @@ class Panel:
 
     @property
     def absent_judges(self) -> list[SeatedJudge]:
-        """List the judges who cannot judge the debate, if it is still to be held."""
         if self.debate.has_ballot:
             return []
         return [seated for seated in self.judges if not seated.is_available]
 
 
 @final
-class AddJudgeForm(BaseModel):
-    """The judge and role that the user chose, and the conflicts that they accepted."""
+@dataclass(frozen=True, slots=True)
+class ProposedJudge:
+    """A judge in their proposed role, with how often they have judged each team."""
 
+    judge: Judge
+    role: JudgeRole
+    conflicts: Sequence[ConflictInWords]
+    judged_before: Sequence[tuple[TeamDetails, int]]
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class PassedOverJudge:
+    """A judge who is passed over as a debate's chair, with the conflicts in words."""
+
+    judge: Judge
+    conflicts: Sequence[ConflictInWords]
+    chair_conflicts_if_swapped: Sequence[ConflictInWords]
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class ProposedPanel:
+    """A debate, its judges, and those proposed for it, both from the chair down."""
+
+    debate: DebateDetails
+    seated: Sequence[SeatedJudge]
+    proposed: Sequence[ProposedJudge]
+    passed_over: Sequence[PassedOverJudge]
+
+    @classmethod
+    def of_debate(
+        cls,
+        debate: DebateDetails,
+        places: Sequence[JudgePlace],
+        proposal: Proposal,
+        names: Names,
+    ) -> Self:
+        seats = [
+            panels.Seat(debate_id=DebateId(debate.id), role=role) for role in JudgeRole
+        ]
+        return cls(
+            debate=debate,
+            seated=Panel.of_debate(debate, places, names).judges,
+            proposed=[
+                ProposedJudge(
+                    judge=names.judges[judge_id],
+                    role=seat.role,
+                    conflicts=[
+                        names.put_in_words(conflict) for conflict in proposed.conflicts
+                    ],
+                    judged_before=[
+                        (names.teams[team_id], times)
+                        for team_id, times in sorted(proposed.judged_before.items())
+                    ],
+                )
+                for seat in seats
+                for judge_id, proposed in proposal.seats.items()
+                if proposed.seat == seat
+            ],
+            passed_over=[
+                PassedOverJudge(
+                    judge=names.judges[passed_over.judge_id],
+                    conflicts=[
+                        names.put_in_words(conflict)
+                        for conflict in passed_over.conflicts
+                    ],
+                    chair_conflicts_if_swapped=[
+                        names.put_in_words(conflict)
+                        for conflict in passed_over.chair_conflicts_if_swapped
+                    ],
+                )
+                for passed_over in proposal.passed_over
+                if passed_over.debate_id == debate.id
+            ],
+        )
+
+    @property
+    def has_chair(self) -> bool:
+        roles = [judge.role for judge in (*self.seated, *self.proposed)]
+        return JudgeRole.CHAIR in roles
+
+
+@final
+class AddJudgeForm(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     judge_id: PositiveInt64
@@ -471,6 +547,15 @@ class TakeEveryJudgeOffForm(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     seats: list[Json[ShownSeat]]
+
+
+@final
+class ProposedMovesForm(BaseModel):
+    """The moves that the page proposed, which the form sends back."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    moves: list[Json[JudgeMove]]
 
 
 @panels_router.get("/rounds/{round_id:int}/draw/judges")
@@ -515,8 +600,7 @@ async def take_every_judge_off(
 ) -> Response:
     """Take every judge off a round's debates, so that its draw can be deleted.
 
-    They stay if a seat is not as the page showed it. They also stay once a debate
-    has been held, because its panel records who judged.
+    They stay once a debate has been held, because its panel records who judged.
     """
     seats = await crud.list_seats(session, round_.id)
     shown = {JudgeId(seat.judge_id): seat.to_domain() for seat in form.seats}
@@ -524,12 +608,82 @@ async def take_every_judge_off(
         raise HTTPException(http.HTTPStatus.CONFLICT)
 
     moves = {
-        judge_id: panels.Move(origin=seat, destination=panels.Unplaced(), accepting=[])
+        judge_id: panels.Move(
+            origin=seat,
+            destination=panels.Unplaced(),
+            accepting=frozenset(),
+        )
         for judge_id, seat in seats.items()
     }
     await _move_judges(session, round_.id, moves)
     return RedirectResponse(
         request.url_for("round_page", slug=tournament.slug, round_id=round_.id),
+        status_code=http.HTTPStatus.SEE_OTHER,
+    )
+
+
+@panels_router.get("/rounds/{round_id:int}/draw/judges/proposal")
+async def proposal_page(
+    request: Request,
+    tournament: TournamentDep,
+    round_: RoundDep,
+    institutions: InstitutionsDep,
+    kinds: ConflictKindsDep,
+    session: SessionDep,
+) -> Response:
+    """Show where a round's free judges could go, with a form that puts them there."""
+    debates = await debate_crud.list_debate_details_in_round(session, round_.id)
+    if len(debates) == 0:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND)
+
+    proposal = await proposal_crud.get_proposal(session, round_.id)
+    places = await crud.list_judge_places(session, round_.id)
+    names = Names.in_round(places, debates, institutions, kinds)
+    details = {debate.id: debate for debate in debates}
+    return templates.TemplateResponse(
+        request=request,
+        name="proposal.html",
+        context={
+            "tournament": tournament,
+            "round": round_,
+            "levels": [
+                [
+                    ProposedPanel.of_debate(details[debate_id], places, proposal, names)
+                    for debate_id in level
+                ]
+                for level in proposal.to_hold_by_importance
+            ],
+            "proposed_to_chair": {
+                judge_id: details[proposed.seat.debate_id]
+                for judge_id, proposed in proposal.seats.items()
+                if proposed.seat.role == JudgeRole.CHAIR
+            },
+            "moves": [
+                ProposedMove.from_domain(judge_id, proposed)
+                for judge_id, proposed in proposal.seats.items()
+            ],
+            "left_out": [names.judges[judge_id] for judge_id in proposal.left_out],
+        },
+    )
+
+
+@panels_router.post("/rounds/{round_id:int}/draw/judges/proposal")
+async def make_proposed_moves(
+    request: Request,
+    tournament: TournamentDep,
+    round_: RoundDep,
+    form: Annotated[ProposedMovesForm, Form()],
+    session: SessionDep,
+) -> Response:
+    """Put judges on the debates proposed for them, if that is what the page showed."""
+    shown = {JudgeId(move.judge_id): move.to_domain() for move in form.moves}
+    try:
+        await proposal_crud.make_proposed_moves(session, round_.id, shown)
+    except TabbitProposalOutOfDateError as exc:
+        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
+
+    return RedirectResponse(
+        request.url_for("panels_page", slug=tournament.slug, round_id=round_.id),
         status_code=http.HTTPStatus.SEE_OTHER,
     )
 
@@ -548,7 +702,7 @@ async def add_judge(
     move = panels.Move(
         origin=panels.Unplaced(),
         destination=panels.Seat(debate_id=DebateId(debate.id), role=form.role),
-        accepting=[acceptance.to_domain() for acceptance in form.accepting],
+        accepting=frozenset(acceptance.to_domain() for acceptance in form.accepting),
     )
     round_id = debate.round.id
     try:
@@ -587,7 +741,6 @@ async def change_role(
     form: Annotated[RoleForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Give a judge another role in their debate."""
     seat = panels.Seat(debate_id=DebateId(debate.id), role=form.role)
     await _move_seated_judge(session, debate, JudgeId(judge_id), seat)
     return RedirectResponse(
@@ -608,7 +761,6 @@ async def take_judge_off(
     judge_id: PositiveInt64,
     session: SessionDep,
 ) -> Response:
-    """Take a judge off their debate."""
     await _move_seated_judge(session, debate, JudgeId(judge_id), panels.Unplaced())
     return RedirectResponse(
         request.url_for(
@@ -658,10 +810,7 @@ async def _move_seated_judge(
     judge_id: JudgeId,
     destination: panels.Place,
 ) -> None:
-    """Move a judge who is on a debate to another role in it, or off it.
-
-    Nobody else moves, so a judge takes the chair only while the debate has none.
-    """
+    """Move a judge who is on a debate to another role in it, or off it."""
     seats = await crud.list_seats(session, debate.round.id)
     on_debate = {
         seated_id: seat
@@ -675,7 +824,7 @@ async def _move_seated_judge(
     if origin == destination:
         return
 
-    move = panels.Move(origin=origin, destination=destination, accepting=[])
+    move = panels.Move(origin=origin, destination=destination, accepting=frozenset())
     await _move_judges(session, debate.round.id, {judge_id: move})
 
 
@@ -687,8 +836,7 @@ async def _move_judges(
     """Move judges, unless the page that asked was out of date.
 
     Raises:
-        TabbitConflictsNotAcceptedError: If a judge would join a debate without
-            every conflict that they have with it being accepted.
+        TabbitConflictsNotAcceptedError: If a move does not accept every conflict.
     """
     try:
         await crud.move_judges(session, round_id, moves)

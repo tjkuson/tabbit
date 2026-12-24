@@ -18,4 +18,6 @@ wheels/
 
 # Tabbit
 *.db
+*.db-shm
+*.db-wal
 *.log.jsonl*

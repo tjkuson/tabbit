@@ -52,7 +52,6 @@ async def create_tournament(
     tournament: TournamentCreate,
     session: SessionDep,
 ) -> Tournament:
-    """Create a tournament."""
     tournament_create = db_schemas.TournamentCreate(
         name=tournament.name,
         abbreviation=tournament.abbreviation,
@@ -79,7 +78,6 @@ async def get_tournament_by_slug(
     slug: Slug,
     session: SessionDep,
 ) -> Tournament:
-    """Get a tournament using its slug."""
     db_tournament = await crud.get_tournament_by_slug(session, slug)
     if db_tournament is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
@@ -95,7 +93,6 @@ async def get_tournament(
     tournament_id: PositiveInt64,
     session: SessionDep,
 ) -> Tournament:
-    """Get a tournament using its ID."""
     db_tournament = await crud.get_tournament(session, tournament_id)
     if db_tournament is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
@@ -112,7 +109,6 @@ async def delete_tournament(
     tournament_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete an existing tournament."""
     deleted_id = await crud.delete_tournament(session, tournament_id)
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
@@ -128,7 +124,6 @@ async def patch_tournament(
     tournament_patch: TournamentPatch,
     session: SessionDep,
 ) -> Tournament:
-    """Patch an existing tournament."""
     patch_data = tournament_patch.model_dump()
     db_patch = db_schemas.TournamentPatch(**patch_data)
     try:
@@ -225,7 +220,6 @@ async def list_tournaments(
     query: Annotated[ListTournamentsQuery, Query()],
     session: SessionDep,
 ) -> list[Tournament]:
-    """List tournaments with optional filtering and pagination."""
     db_query = db_schemas.ListTournamentsQuery(**query.model_dump())
     db_tournaments = await crud.list_tournaments(session, db_query)
     return [

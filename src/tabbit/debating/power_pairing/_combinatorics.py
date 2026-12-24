@@ -1,8 +1,7 @@
 """Counting arrangements, and choosing one of them by number.
 
-Once the arrangements of something have been counted, a `Ticket` turns each number
-below the count into a different one of them. A number picked at random then
-gives every arrangement the same chance. This is known as unranking.
+This is known as unranking. A number picked at random below the count gives every
+arrangement the same chance.
 """
 
 import bisect
@@ -48,11 +47,6 @@ class Ticket:
     """
 
     def __init__(self, number: int, count: int) -> None:
-        """Make a ticket.
-
-        Raises:
-            IndexError: If the number is negative, or is not below the count.
-        """
         if number not in range(count):
             raise IndexError(number)
 
@@ -85,11 +79,7 @@ class Ticket:
         items: Sequence[Item],
         size: int,
     ) -> tuple[list[Item], list[Item]]:
-        """Choose this many of the items.
-
-        Returns:
-            The items chosen, and the rest.
-        """
+        """Choose this many of the items, and give those chosen and the rest."""
         count = math.comb(len(items), size)
         self._number, number = divmod(self._number, count)
         chosen = []
@@ -110,7 +100,6 @@ class Ticket:
         items: Sequence[Item],
         sizes: Iterable[int],
     ) -> list[list[Item]]:
-        """Deal all of the items into hands of these sizes."""
         hands: list[list[Item]] = []
         undealt = list(items)
         for size in sizes:
@@ -119,7 +108,6 @@ class Ticket:
         return hands
 
     def order[Item](self, items: Sequence[Item]) -> list[Item]:
-        """Put the items in an order."""
         remaining = list(items)
         ordered = []
         while len(remaining) > 0:

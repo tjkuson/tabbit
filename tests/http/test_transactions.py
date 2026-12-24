@@ -8,11 +8,7 @@ from tabbit.testing import http_client
 
 
 def test_response_waits_for_the_changes_to_be_saved() -> None:
-    """A request whose changes cannot be saved does not report that they were.
-
-    Input is checked before it is stored, so a change that the database refuses is a
-    bug, and the request is answered as one.
-    """
+    """A change that the database refuses is a bug, and is answered as one."""
     with http_client(raise_server_exceptions=False) as client:
         assert isinstance(client.app, FastAPI)
 

@@ -14,11 +14,7 @@ class Side(enum.Enum):
 
 
 def test_tied_teams_that_need_the_same_position_are_not_pulled_up_together() -> None:
-    """Tied teams that need the same position are not pulled up together.
-
-    That would have more teams repeat a position than any other choice does, and
-    each of the other choices is still made.
-    """
+    """Every other choice is made, as each has fewer teams repeat a position."""
     og, oo, cg, co = DebatePosition
     needs_og = frozendict({oo: 1, cg: 1, co: 1})
     needs_oo = frozendict({og: 1, cg: 1, co: 1})
@@ -53,11 +49,7 @@ def test_tied_teams_that_need_the_same_position_are_not_pulled_up_together() -> 
 
 
 def test_team_pulled_up_must_suit_the_team_that_the_bracket_keeps() -> None:
-    """The team pulled up from a bracket limits which team can be pulled up into it.
-
-    The two choices cannot be made apart, because the team that stays has to
-    debate the team that arrives.
-    """
+    """The team that stays debates the one that arrives, so both are chosen together."""
     proposition, opposition = Side
     needs_proposition = frozendict({opposition: 1})
     needs_opposition = frozendict({proposition: 1})
@@ -87,11 +79,7 @@ def test_team_pulled_up_must_suit_the_team_that_the_bracket_keeps() -> None:
 
 
 def test_choice_of_who_is_pulled_up_ignores_how_many_seatings_follow() -> None:
-    """Each choice of who is pulled up counts once, however many seatings follow it.
-
-    Choosing between whole draws would pull a team up more often for leaving more
-    ways to seat its bracket.
-    """
+    """Choosing between whole draws would favour pull-ups that leave more seatings."""
     proposition, opposition = Side
     choices = PullUpChoices.most_even(
         Side,

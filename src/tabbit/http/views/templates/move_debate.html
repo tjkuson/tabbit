@@ -8,7 +8,6 @@
 {% elif not spare_rooms and not swaps %}
 <p>There is no other room for {{ debate.round.name }}. <a href="{{ url_for('rooms_page', slug=tournament.slug) }}">Add a room</a>, or <a href="{{ url_for('availability_page', slug=tournament.slug, grid='rooms') }}">make one available</a>.</p>
 {% else %}
-<p>If {{ debate.room.name }} can no longer be used, <a href="{{ url_for('availability_page', slug=tournament.slug, grid='rooms') }}">make it unavailable</a> instead, and the debate moves by itself.</p>
 {% macro move_form(room_ids, label) %}
 <form method="post" action="{{ url_for('move_debates', slug=tournament.slug, round_id=debate.round.id) }}">
     <input type="hidden" name="room_ids" value='{{ room_ids | tojson }}'>

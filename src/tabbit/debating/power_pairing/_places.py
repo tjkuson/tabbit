@@ -6,8 +6,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import final
 
+from tabbit.debating._transport import tight_sinks
 from tabbit.debating.power_pairing._ranking import RankedBracket
-from tabbit.debating.power_pairing._transport import tight_sinks
 from tabbit.debating.power_pairing.history import History
 
 
@@ -18,13 +18,7 @@ def allowed_places[Team, Position: enum.Enum](
 ) -> dict[Team, frozenset[Place[Position]]]:
     """Find the places that a most even draw allows each team.
 
-    This is a transportation problem. Each cost group is a source, with a unit for
-    each of its teams, and each place is a sink, which needs a team for each of
-    its bracket's debates.
-
-    Returns:
-        Some places for each team. A draw is most even exactly when every team
-        has one of its places.
+    A draw is most even exactly when every team has one of its places.
     """
     could_be_in: dict[Team, frozenset[int]] = {}
     for bracket in brackets:
@@ -54,12 +48,9 @@ def allowed_places[Team, Position: enum.Enum](
 @final
 @dataclass(frozen=True, slots=True)
 class Place[Position: enum.Enum]:
-    """A position in a bracket, of which there is one in each of the bracket's debates.
+    """A position in a bracket, of which each of the bracket's debates has one."""
 
-    The bracket is given by its points.
-    """
-
-    bracket: int
+    bracket_points: int
     position: Position
 
 
@@ -69,14 +60,12 @@ class CostGroup[Position: enum.Enum]:
     """Teams that a draw cannot tell apart: the same costs in the same brackets.
 
     `brackets` has the points of the brackets that the teams could be drawn in.
-    Those are their own bracket and, for tied teams, the bracket above it.
     """
 
     brackets: frozenset[int]
     costs: frozendict[Position, int]
 
     def place_costs(self) -> dict[Place[Position], int]:
-        """Give the cost of each place that one of these teams could take."""
         return {
             Place(bracket, position): cost
             for bracket in self.brackets

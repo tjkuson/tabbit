@@ -7,11 +7,7 @@ from tabbit.testing import http_client
 
 
 def _add_tag(client: TestClient) -> None:
-    """Add a tag, and speakers and judges who could have it.
-
-    Speakers 1 and 2 and judges 1 and 2 are in the tag's tournament. Speaker 3 and
-    judge 3 are in another one.
-    """
+    """Add a tag, with speakers and judges in its tournament and in another one."""
     client.post("/api/v1/tournaments", json={"name": "Manchester IV", "slug": "iv"})
     client.post("/api/v1/tournaments", json={"name": "Zagreb Open", "slug": "open"})
     client.post("/api/v1/tags", json={"name": "Novice", "tournament_id": 1})

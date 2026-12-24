@@ -37,14 +37,7 @@ async def create_team(
     session: AsyncSession,
     team_create: TeamCreate,
 ) -> Team:
-    """Create a team in the database.
-
-    Args:
-        session: The database session to use for the operation.
-        team_create: The team creation data.
-
-    Returns:
-        The created team.
+    """Create a team.
 
     Raises:
         TabbitTournamentNotFoundError: If the tournament does not exist.
@@ -70,15 +63,6 @@ async def get_team(
     session: AsyncSession,
     team_id: int,
 ) -> Team | None:
-    """Get a team via its ID.
-
-    Args:
-        session: The database session to use for the operation.
-        team_id: The ID of the team to retrieve.
-
-    Returns:
-        The team if found, None otherwise.
-    """
     team_model = await session.get(models.Team, team_id)
     if team_model is None:
         return None
@@ -91,13 +75,6 @@ async def delete_team(
     team_id: int,
 ) -> int | None:
     """Delete a team via its ID.
-
-    Args:
-        session: The database session to use for the operation.
-        team_id: The ID of the team to delete.
-
-    Returns:
-        The team ID if deleted, None if the team was not found.
 
     Raises:
         TabbitTeamInDrawError: If the team is in a debate.
@@ -119,14 +96,6 @@ async def patch_team(
     team_patch: TeamPatch,
 ) -> Team | None:
     """Patch a team.
-
-    Args:
-        session: The database session to use for the operation.
-        team_id: The ID of the team to patch.
-        team_patch: The partial team data to apply.
-
-    Returns:
-        The updated team, None if no team was found with the given ID.
 
     Raises:
         TabbitTeamNameTakenError: If another team in the tournament has the new name.
@@ -150,15 +119,6 @@ async def list_teams(
     session: AsyncSession,
     list_teams_query: ListTeamsQuery,
 ) -> list[Team]:
-    """List teams with optional filtering and pagination.
-
-    Args:
-        session: The database session to use for the operation.
-        list_teams_query: The query parameters.
-
-    Returns:
-        The list of teams matching the criteria.
-    """
     query = (
         select(models.Team)
         .order_by(models.Team.id)
@@ -183,7 +143,6 @@ async def count_teams(
     session: AsyncSession,
     tournament_id: int,
 ) -> int:
-    """Count the teams in a tournament."""
     counts = await session.scalars(
         select(func.count()).where(models.Team.tournament_id == tournament_id),
     )
@@ -194,7 +153,6 @@ async def get_team_details(
     session: AsyncSession,
     team_id: int,
 ) -> TeamDetails | None:
-    """Get a team and its speakers."""
     team_model = await session.get(
         models.Team,
         team_id,
@@ -225,7 +183,6 @@ async def _is_name_taken(
     tournament_id: int,
     name: str,
 ) -> bool:
-    """Say whether a team in the tournament has this name."""
     is_taken = await session.scalars(
         select(
             exists().where(

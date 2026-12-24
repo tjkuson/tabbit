@@ -6,10 +6,7 @@ from tabbit.testing import http_client
 
 
 def _draw_two_rounds(client: TestClient) -> None:
-    """Draw round 1 of two tournaments, each with eight teams.
-
-    The rounds have IDs 1 and 2.
-    """
+    """Draw round 1 of two tournaments, each with eight teams."""
     for tournament_id, (name, slug) in enumerate(
         [("Manchester IV", "manchesteriv"), ("Zagreb Open", "zagrebopen")],
         start=1,

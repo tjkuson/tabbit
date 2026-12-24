@@ -7,10 +7,7 @@ from tabbit.testing import http_client
 
 
 def _add_two_of_each(client: TestClient) -> None:
-    """Add two tournaments, and one of every other resource to each.
-
-    A resource has the same ID as its tournament.
-    """
+    """Add two tournaments, and one of every other resource to each."""
     for tournament_id, city in [(1, "Manchester"), (2, "Zagreb")]:
         client.post(
             "/api/v1/tournaments",

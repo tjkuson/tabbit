@@ -114,10 +114,7 @@ class Ballot:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _DrawnDebate:
-    """The team in each position of a debate.
-
-    `pulled_up` has the teams that were drawn in a bracket above their own points.
-    """
+    """The team in each position of a debate."""
 
     team_ids: frozendict[DebatePosition, int]
     pulled_up: frozenset[int] = frozenset()
@@ -142,12 +139,9 @@ class UndecidedDebate(_DrawnDebate):
 @final
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DecidedDebate(_DrawnDebate):
-    """A debate with the ballot that decided it."""
-
     ballot: Ballot
 
     def results(self) -> dict[int, Result]:
-        """Get each team's result."""
         results = self.ballot.results()
         return {
             team_id: results[position] for position, team_id in self.team_ids.items()
@@ -235,10 +229,9 @@ def draw(
 ) -> list[UndecidedDebate]:
     """Draw a round by section 36 of the WUDC constitution.
 
-    The rules are set out in `docs/reference/draws.md`. The tied teams that are
-    pulled up are chosen first, and then each bracket's debates. `randbelow` makes
-    each choice: given the number of ways that it can be made, it returns a whole
-    number below that, each with the same chance.
+    The rules are set out in `docs/reference/draws.md`. `randbelow` makes each
+    choice: given the number of ways that it can be made, it returns a whole number
+    below that, each with the same chance.
 
     The debates are listed by the lowest team ID in each, so that their order says
     nothing about which bracket a debate is in.
@@ -315,3 +308,24 @@ def rank_teams(
         Standing(rank=best_first.index(score) + 1, team_id=team_id, score=score)
         for team_id, score in scores.items()
     )
+
+
+def debates_by_importance[Id](
+    team_ids: Mapping[Id, Collection[int]],
+    standings: Collection[Standing],
+) -> list[list[Id]]:
+    """Group debates that are as important as each other, from the most important.
+
+    A debate is more important the more team points its teams have between them.
+    Those that are as important stay in the order given.
+    """
+    points = {standing.team_id: standing.score.team_points for standing in standings}
+    totals = {
+        debate_id: sum(points[team_id] for team_id in of_debate)
+        for debate_id, of_debate in team_ids.items()
+    }
+    from_most = sorted(set(totals.values()), reverse=True)
+    return [
+        [debate_id for debate_id, total in totals.items() if total == most]
+        for most in from_most
+    ]

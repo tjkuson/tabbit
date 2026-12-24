@@ -12,8 +12,6 @@ from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
 class SpeakerBase(BaseModel):
-    """Shared speaker properties."""
-
     name: NonBlankStr = Field(
         description="The full name of the speaker.",
         examples=["Jane Doe"],

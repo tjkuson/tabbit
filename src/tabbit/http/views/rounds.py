@@ -72,8 +72,6 @@ rounds_router: Final = APIRouter(prefix="/tournaments/{slug}/rounds")
 @final
 @dataclass(frozen=True, slots=True)
 class DrawnTeam:
-    """Where a team has to go, and the position that it debates in."""
-
     name: str
     room: Room
     position: DebatePosition
@@ -82,8 +80,6 @@ class DrawnTeam:
 @final
 @dataclass(frozen=True, slots=True)
 class DrawnJudge:
-    """Where a judge has to go, and what they do there."""
-
     name: str
     room: Room
     role: JudgeRole
@@ -297,10 +293,7 @@ async def draw_page(
     round_: RoundDep,
     session: SessionDep,
 ) -> Response:
-    """Show where every debate, team, and judge is, to project or print.
-
-    The page can then be marked as what people have been told, unless it already is.
-    """
+    """Show where every debate, team, and judge is, to project or print."""
     debates = await debate_crud.list_debate_details_in_round(session, round_.id)
     if len(debates) == 0:
         raise HTTPException(http.HTTPStatus.NOT_FOUND)
@@ -341,9 +334,8 @@ async def announce_draw(
 ) -> Response:
     """Record that the draw has been announced, if it is still as the page gave it.
 
-    If it is not, show what the people who saw that page have yet to be told. The
-    draw is shown afterwards, because the page that was marked may be on a screen
-    that everybody can see.
+    The draw is shown afterwards, because the page that was marked may be on a
+    screen that everybody can see.
     """
     if not round_.progress.is_drawn:
         raise HTTPException(http.HTTPStatus.NOT_FOUND)
@@ -384,10 +376,7 @@ async def announce_changes(
     form: Annotated[ChangesForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Record that the changes that the page listed have been announced.
-
-    Nothing is recorded if those are not the changes there are now.
-    """
+    """Record that the changes that the page listed have been announced."""
     changes = form.changes.to_domain()
     try:
         await announcement_crud.announce_changes(session, round_.id, changes)
@@ -461,13 +450,7 @@ def _put_in_words(
     debates: Sequence[DebateDetails],
     judges: Sequence[Judge],
 ) -> ChangesInWords:
-    """Name the teams, judges, and debates that a draw's changes are about.
-
-    A debate that has moved is given with everybody who has to go to its new room.
-    Where a judge is, a debate is named by its room: the one that was announced
-    for where the judge was announced, and the one that it is in for where they
-    are now.
-    """
+    """Name the teams, judges, and debates that a draw's changes are about."""
     teams_of = {details.id: details.teams.values() for details in debates}
     judge_names = {judge.id: judge.name for judge in judges}
     return ChangesInWords(
@@ -498,7 +481,6 @@ def _put_in_words(
 
 
 def _describe_place(place: panels.Place, room_names: Mapping[DebateId, str]) -> str:
-    """Say where a judge is, naming a debate by its room."""
     match place:
         case panels.Seat(debate_id=debate_id, role=role):
             return f"{role.value.capitalize()} in {room_names[debate_id]}"

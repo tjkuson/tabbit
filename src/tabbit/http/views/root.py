@@ -1,5 +1,3 @@
-"""Root views router for HTML interface."""
-
 from typing import Final
 
 from fastapi import APIRouter

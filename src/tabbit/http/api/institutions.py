@@ -49,7 +49,6 @@ async def create_institution(
     institution: InstitutionCreate,
     session: SessionDep,
 ) -> Institution:
-    """Create an institution."""
     institution_create = db_schemas.InstitutionCreate(
         tournament_id=institution.tournament_id,
         name=institution.name,
@@ -74,7 +73,6 @@ async def get_institution(
     institution_id: PositiveInt64,
     session: SessionDep,
 ) -> Institution:
-    """Get an institution using its ID."""
     db_institution = await crud.get_institution(session, institution_id)
     if db_institution is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Institution not found.")
@@ -117,7 +115,6 @@ async def patch_institution(
     institution_patch: InstitutionPatch,
     session: SessionDep,
 ) -> Institution:
-    """Patch an existing institution."""
     db_patch = db_schemas.InstitutionPatch(**institution_patch.model_dump())
     try:
         db_institution = await crud.patch_institution(session, institution_id, db_patch)
@@ -134,7 +131,6 @@ async def list_institutions(
     query: Annotated[ListInstitutionsQuery, Query()],
     session: SessionDep,
 ) -> list[Institution]:
-    """List institutions with optional filtering and pagination."""
     db_query = db_schemas.ListInstitutionsQuery(**query.model_dump())
     db_institutions = await crud.list_institutions(session, db_query)
     return [

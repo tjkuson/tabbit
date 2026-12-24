@@ -1,0 +1,112 @@
+import asyncio
+from collections.abc import Mapping
+from typing import final
+
+from sqlalchemy import func
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from tabbit.database import models
+from tabbit.database.operations.judge import list_judges_in_tournament
+from tabbit.database.operations.panel import load_panels
+from tabbit.database.operations.panel import move_judges
+from tabbit.database.operations.standings import get_standings
+from tabbit.debating.british_parliamentary import debates_by_importance
+from tabbit.debating.judges import JudgeId
+from tabbit.debating.panels import DebateId
+from tabbit.debating.panels import Move
+from tabbit.debating.proposals import JudgeAllocation
+from tabbit.debating.proposals import JudgeRecord
+from tabbit.debating.proposals import Proposal
+from tabbit.exceptions import TabbitError
+
+
+@final
+class TabbitProposalOutOfDateError(TabbitError):
+    def __init__(self, proposal: Proposal) -> None:
+        super().__init__("These are not the moves that are proposed now.")
+        self.proposal = proposal
+
+
+async def get_proposal(session: AsyncSession, round_id: int) -> Proposal:
+    """Propose a debate and a role for each of a round's free judges.
+
+    This can take seconds for a large round, so a thread works it out and the event
+    loop is not held up.
+    """
+    round_model = await session.get_one(models.Round, round_id)
+    panels = await load_panels(session, round_model)
+    judges = await list_judges_in_tournament(session, round_model.tournament_id)
+    times_judged = await _count_judged_teams(session, round_model.tournament_id)
+    by_importance = await _list_debates_by_importance(session, round_model)
+    allocation = JudgeAllocation(
+        panels=panels,
+        records={
+            JudgeId(judge.id): JudgeRecord(
+                score=judge.base_score,
+                highest_role=judge.highest_role,
+                times_judged=times_judged.get(judge.id, {}),
+            )
+            for judge in judges
+        },
+        debates_by_importance=by_importance,
+    )
+    return await asyncio.to_thread(allocation.propose)
+
+
+async def make_proposed_moves(
+    session: AsyncSession,
+    round_id: int,
+    moves: Mapping[JudgeId, Move],
+) -> None:
+    """Put a round's free judges on the debates that are proposed for them.
+
+    Raises:
+        TabbitProposalOutOfDateError: If `moves` are not what is proposed now.
+    """
+    proposal = await get_proposal(session, round_id)
+    current = proposal.moves()
+    if moves != current:
+        raise TabbitProposalOutOfDateError(proposal)
+
+    await move_judges(session, round_id, current)
+
+
+async def _count_judged_teams(
+    session: AsyncSession,
+    tournament_id: int,
+) -> dict[int, dict[int, int]]:
+    """Count the debates of each team that each judge in a tournament is on, if any."""
+    rows = await session.execute(
+        select(models.DebateJudge.judge_id, models.DebateTeam.team_id, func.count())
+        .join(
+            models.DebateTeam,
+            models.DebateTeam.debate_id == models.DebateJudge.debate_id,
+        )
+        .join(models.Round, models.Round.id == models.DebateJudge.round_id)
+        .where(models.Round.tournament_id == tournament_id)
+        .group_by(models.DebateJudge.judge_id, models.DebateTeam.team_id),
+    )
+    times_judged: dict[int, dict[int, int]] = {}
+    for judge_id, team_id, times in rows:
+        times_judged.setdefault(judge_id, {})[team_id] = times
+    return times_judged
+
+
+async def _list_debates_by_importance(
+    session: AsyncSession,
+    round_model: models.Round,
+) -> list[list[DebateId]]:
+    rows = await session.execute(
+        select(models.Debate.id, models.DebateTeam.team_id)
+        .join(models.Debate.teams)
+        .join(models.Debate.debate_room)
+        .join(models.DebateRoom.room)
+        .where(models.Debate.round_id == round_model.id)
+        .order_by(models.Room.sequence),
+    )
+    team_ids: dict[DebateId, list[int]] = {}
+    for debate_id, team_id in rows:
+        team_ids.setdefault(DebateId(debate_id), []).append(team_id)
+    standings = await get_standings(session, round_model.tournament_id)
+    return debates_by_importance(team_ids, [entry.standing for entry in standings])

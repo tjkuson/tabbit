@@ -1,5 +1,3 @@
-"""Conflict database schemas."""
-
 from dataclasses import dataclass
 from typing import final
 
@@ -12,8 +10,6 @@ from tabbit.database.schemas.team import Team
 @final
 @dataclass(frozen=True, slots=True)
 class JudgeInstitutionConflict:
-    """Schema for a judge's conflict with an institution."""
-
     institution: Institution
     kind: ConflictKind
 
@@ -21,8 +17,6 @@ class JudgeInstitutionConflict:
 @final
 @dataclass(frozen=True, slots=True)
 class JudgeSpeakerConflict:
-    """Schema for a judge's conflict with one speaker."""
-
     speaker: Speaker
     team: Team
     kind: ConflictKind
@@ -31,7 +25,5 @@ class JudgeSpeakerConflict:
 @final
 @dataclass(frozen=True, slots=True)
 class SpeakerInstitutionConflict:
-    """Schema for a speaker's conflict with an institution."""
-
     institution: Institution
     kind: ConflictKind

@@ -2,11 +2,11 @@
 # are assignable to Mapped[T] but not subtypes of it.
 # ty: ignore[unsound-assignment]
 
-"""Database models.
+"""The database's tables.
 
-This module contains the SQLAlchemy ORM models that represent the
-database schema of Tabbit. Each model corresponds to a database table
-and defines its columns, relationships, and behaviour.
+A table repeats an ID that could be found through another row, such as the
+tournament of a speaker's team, where a composite foreign key or a unique
+constraint needs the column.
 """
 
 from typing import final
@@ -60,7 +60,7 @@ from tabbit.debating.judges import SameInstitutionRule
 
 
 class Base(DeclarativeBase):
-    """Base model for the application."""
+    pass
 
 
 @final
@@ -99,11 +99,10 @@ class Tournament(Base):
 
 @final
 class Institution(Base):
-    """Where speakers and judges are from, such as a university's debating union.
+    """Where speakers and judges are from.
 
-    Two names with the same name key count as one name. This stops a tournament from
-    having two institutions for one union, which would hide the conflicts between its
-    members.
+    The name key stops a tournament from having two institutions for one union, which
+    would hide the conflicts between its members.
     """
 
     __tablename__ = TableName.INSTITUTION
@@ -170,12 +169,7 @@ class Team(Base):
 
 @final
 class Speaker(Base):
-    """A member of a team, who can be from a different institution to the others.
-
-    The tournament can also be found through the team. It is stored here too so
-    that the database can ensure that the team and institution are in the same
-    tournament.
-    """
+    """A member of a team, who can be from a different institution to the others."""
 
     __tablename__ = TableName.SPEAKER
     __table_args__ = (
@@ -232,8 +226,6 @@ class Speaker(Base):
 
 @final
 class Judge(Base):
-    """A judge, who should not be given a role above their highest one."""
-
     __tablename__ = TableName.JUDGE
     __table_args__ = (
         ForeignKeyConstraint(
@@ -340,7 +332,7 @@ class Judge(Base):
 
 @final
 class ConflictKind(Base):
-    """A reason for a conflict, such as having been a speaker's teammate."""
+    """A reason for a conflict."""
 
     __tablename__ = TableName.CONFLICT_KIND
     __table_args__ = (
@@ -373,16 +365,7 @@ class ConflictKind(Base):
 
 @final
 class JudgeInstitutionConflict(Base):
-    """A judge's conflict with an institution, such as one that they coach.
-
-    It is a conflict with every speaker who is from the institution, or who has a
-    conflict with it too. The tournament's rule decides what happens with the
-    institution that the judge is from.
-
-    The tournament can also be found through the judge, the institution, or the
-    kind. It is stored here too so that the database can ensure that they are in the
-    same tournament.
-    """
+    """A judge's conflict with an institution, such as one that they coach."""
 
     __tablename__ = TableName.JUDGE_INSTITUTION_CONFLICT
     __table_args__ = (
@@ -427,13 +410,6 @@ class JudgeInstitutionConflict(Base):
 
 @final
 class JudgeSpeakerConflict(Base):
-    """A judge's conflict with one speaker.
-
-    The tournament can also be found through the judge, the speaker, or the kind. It
-    is stored here too so that the database can ensure that they are in the same
-    tournament.
-    """
-
     __tablename__ = TableName.JUDGE_SPEAKER_CONFLICT
     __table_args__ = (
         ForeignKeyConstraint(
@@ -476,16 +452,7 @@ class JudgeSpeakerConflict(Base):
 
 @final
 class SpeakerInstitutionConflict(Base):
-    """A speaker's conflict with an institution, such as one that they have left.
-
-    It is a conflict with every judge who is from the institution, or who has a
-    conflict with it too. The tournament's rule decides what happens with the
-    institution that the speaker is from.
-
-    The tournament can also be found through the speaker, the institution, or the
-    kind. It is stored here too so that the database can ensure that they are in the
-    same tournament.
-    """
+    """A speaker's conflict with an institution, such as one that they have left."""
 
     __tablename__ = TableName.SPEAKER_INSTITUTION_CONFLICT
     __table_args__ = (
@@ -530,15 +497,6 @@ class SpeakerInstitutionConflict(Base):
 
 @final
 class JudgeJudgeConflict(Base):
-    """A conflict between two judges, who should not be on a debate together.
-
-    Each pair is stored once for each kind, with the judge who has the lower ID
-    first.
-
-    The tournament can also be found through either judge or the kind. It is stored
-    here too so that the database can ensure that they are in the same tournament.
-    """
-
     __tablename__ = TableName.JUDGE_JUDGE_CONFLICT
     __table_args__ = (
         ForeignKeyConstraint(
@@ -593,10 +551,7 @@ class JudgeJudgeConflict(Base):
 
 @final
 class Room(Base):
-    """A room that debates can be held in.
-
-    A room with a lower sequence is used before one with a higher sequence.
-    """
+    """A room with a lower sequence is used before one with a higher sequence."""
 
     __tablename__ = TableName.ROOM
     __table_args__ = (
@@ -658,14 +613,6 @@ class Round(Base):
 
 @final
 class UnavailableTeam(Base):
-    """A team that misses a round.
-
-    A team can debate in every round that is not listed here.
-
-    The tournament can also be found through the team or the round. It is stored
-    here too so that the database can ensure that they are in the same tournament.
-    """
-
     __tablename__ = TableName.UNAVAILABLE_TEAM
     __table_args__ = (
         ForeignKeyConstraint(
@@ -687,14 +634,6 @@ class UnavailableTeam(Base):
 
 @final
 class UnavailableRoom(Base):
-    """A room that a round cannot use.
-
-    A round can use every room that is not listed here.
-
-    The tournament can also be found through the room or the round. It is stored
-    here too so that the database can ensure that they are in the same tournament.
-    """
-
     __tablename__ = TableName.UNAVAILABLE_ROOM
     __table_args__ = (
         ForeignKeyConstraint(
@@ -716,14 +655,6 @@ class UnavailableRoom(Base):
 
 @final
 class UnavailableJudge(Base):
-    """A judge who cannot judge in a round.
-
-    A judge can judge in every round that is not listed here.
-
-    The tournament can also be found through the judge or the round. It is stored
-    here too so that the database can ensure that they are in the same tournament.
-    """
-
     __tablename__ = TableName.UNAVAILABLE_JUDGE
     __table_args__ = (
         ForeignKeyConstraint(
@@ -876,10 +807,6 @@ class Debate(Base):
 class DebateRoom(Base):
     """The room that a debate is in.
 
-    The round and tournament can also be found through the debate. They are
-    stored here too so that the database can ensure that the room and debate are
-    in the same tournament, and that the room has only one debate per round.
-
     This is not a column of the debate because SQLite checks uniqueness after each
     row that it updates, which stops two debates from swapping rooms. Deleting
     their rows here and adding new ones does not break the constraint.
@@ -913,14 +840,6 @@ class DebateRoom(Base):
 
 @final
 class DebateTeam(Base):
-    """A team's position in a debate.
-
-    The round and tournament can also be found through the debate. They are
-    stored here too so that the database can ensure that the team and debate
-    are in the same tournament, and that the team is in only one debate per
-    round.
-    """
-
     __tablename__ = TableName.DEBATE_TEAM
     __table_args__ = (
         ForeignKeyConstraint(
@@ -959,12 +878,7 @@ class DebateTeam(Base):
 
 @final
 class DebateJudge(Base):
-    """A judge's seat on the panel of a debate, which has at most one chair.
-
-    The round and tournament can also be found through the debate. They are
-    stored here too so that the database can ensure that the judge and debate
-    are in the same tournament, and that the judge is on only one debate per
-    round.
+    """A judge's seat on the panel of a debate.
 
     A judge who has a seat cannot be deleted.
     """
@@ -1004,12 +918,7 @@ Index(
 
 @final
 class AnnouncedDebate(Base):
-    """The room that people were told a debate is in, by the name that it had then.
-
-    A debate has one once the draw of its round has been announced. The round can
-    also be found through the debate. It is stored here too so that the database
-    can ensure that only one debate per round is announced in a room.
-    """
+    """The room that people were told a debate is in, by the name that it had then."""
 
     __tablename__ = TableName.ANNOUNCED_DEBATE
     __table_args__ = (
@@ -1039,9 +948,7 @@ class AnnouncedDebate(Base):
 class AnnouncedJudge(Base):
     """The seat that people were told a judge has on a debate that was announced.
 
-    It has the same rules as a seat: a debate has at most one chair, and a judge is
-    on only one debate per round, in their own tournament. Deleting the judge
-    deletes it, because only a seat records who judged.
+    Deleting the judge deletes it, because only a seat records who judged.
     """
 
     __tablename__ = TableName.ANNOUNCED_JUDGE
@@ -1089,13 +996,8 @@ Index(
 class AcceptedSameInstitution(Base):
     """A conflict with a speaker from the judge's institution, accepted for a seat.
 
-    The team and tournament are stored so that the database can ensure that the
-    speaker is in the debate, and that the institution is in their tournament.
-
-    The level is the one that the conflict had when it was last accepted, and it
-    has to be accepted again if it gets worse than that. The row stays while the
-    two are not from the institution, or the tournament ignores institutions, so
-    that the conflict is still accepted if it comes back.
+    The row stays while the two are not from the institution, or the tournament
+    ignores institutions, so that the conflict is still accepted if it comes back.
     """
 
     __tablename__ = TableName.ACCEPTED_SAME_INSTITUTION
@@ -1143,16 +1045,6 @@ class AcceptedSameInstitution(Base):
 
 @final
 class AcceptedJudgeInstitutionConflict(Base):
-    """A recorded conflict with a speaker's institution that was accepted for a seat.
-
-    The team is stored so that the database can ensure that the speaker is in the
-    debate.
-
-    It goes when the recorded conflict does. The level is the one that the conflict
-    had when it was last accepted, and it has to be accepted again if it gets worse
-    than that.
-    """
-
     __tablename__ = TableName.ACCEPTED_JUDGE_INSTITUTION_CONFLICT
     __table_args__ = (
         ForeignKeyConstraint(
@@ -1203,16 +1095,6 @@ class AcceptedJudgeInstitutionConflict(Base):
 
 @final
 class AcceptedJudgeSpeakerConflict(Base):
-    """A recorded conflict with a speaker that was accepted for a seat.
-
-    The team is stored so that the database can ensure that the speaker is in the
-    debate.
-
-    It goes when the recorded conflict does. The level is the one that the conflict
-    had when it was last accepted, and it has to be accepted again if it gets worse
-    than that.
-    """
-
     __tablename__ = TableName.ACCEPTED_JUDGE_SPEAKER_CONFLICT
     __table_args__ = (
         ForeignKeyConstraint(
@@ -1262,16 +1144,6 @@ class AcceptedJudgeSpeakerConflict(Base):
 
 @final
 class AcceptedSpeakerInstitutionConflict(Base):
-    """A speaker's recorded conflict with an institution that was accepted for a seat.
-
-    The team is stored so that the database can ensure that the speaker is in the
-    debate.
-
-    It goes when the recorded conflict does. The level is the one that the conflict
-    had when it was last accepted, and it has to be accepted again if it gets worse
-    than that.
-    """
-
     __tablename__ = TableName.ACCEPTED_SPEAKER_INSTITUTION_CONFLICT
     __table_args__ = (
         ForeignKeyConstraint(
@@ -1325,13 +1197,6 @@ class AcceptedSpeakerInstitutionConflict(Base):
 
 @final
 class AcceptedJudgeJudgeConflict(Base):
-    """A recorded conflict between two judges that was accepted for a debate.
-
-    It goes when the recorded conflict does, or when either judge leaves the debate.
-    The level is the one that the conflict had when it was last accepted, and it has
-    to be accepted again if it gets worse than that.
-    """
-
     __tablename__ = TableName.ACCEPTED_JUDGE_JUDGE_CONFLICT
     __table_args__ = (
         ForeignKeyConstraint(
@@ -1380,14 +1245,8 @@ class AcceptedJudgeJudgeConflict(Base):
 class AcceptedSharedInstitution(Base):
     """A conflict between judges who share an institution, accepted for a debate.
 
-    The tournament is stored so that the database can ensure that the institution
-    is in the judges' tournament.
-
-    It goes when either judge leaves the debate. The level is the one that the
-    conflict had when it was last accepted, and it has to be accepted again if it
-    gets worse than that. The row stays while the judges do not share the
-    institution, or the tournament ignores that they do, so that the conflict is
-    still accepted if it comes back.
+    The row stays while the judges do not share the institution, or the tournament
+    ignores that they do, so that the conflict is still accepted if it comes back.
     """
 
     __tablename__ = TableName.ACCEPTED_SHARED_INSTITUTION
@@ -1465,13 +1324,6 @@ class Speech(Base):
 
 @final
 class SpeakerTag(Base):
-    """A tag that a speaker has.
-
-    The tournament can also be found through the speaker or the tag. It is stored
-    here too so that the database can ensure that the speaker and tag are in the
-    same tournament.
-    """
-
     __tablename__ = TableName.SPEAKER_TAG
     __table_args__ = (
         ForeignKeyConstraint(
@@ -1493,13 +1345,6 @@ class SpeakerTag(Base):
 
 @final
 class JudgeTag(Base):
-    """A tag that a judge has.
-
-    The tournament can also be found through the judge or the tag. It is stored
-    here too so that the database can ensure that the judge and tag are in the
-    same tournament.
-    """
-
     __tablename__ = TableName.JUDGE_TAG
     __table_args__ = (
         ForeignKeyConstraint(
