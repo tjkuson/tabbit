@@ -46,7 +46,6 @@ async def move_debate_page(
     debate: DebateDep,
     session: SessionDep,
 ) -> Response:
-    """Show the rooms that a debate can move to, and the debates it can swap with."""
     spare_rooms = await room_allocation.list_spare_rooms(session, debate.round.id)
     debates = await debate_crud.list_debate_details_in_round(session, debate.round.id)
     return templates.TemplateResponse(

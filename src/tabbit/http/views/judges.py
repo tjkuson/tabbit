@@ -96,7 +96,6 @@ async def judges_page(
     institutions: InstitutionsDep,
     session: SessionDep,
 ) -> Response:
-    """Show every judge in a tournament, and a form to add one."""
     judges = await crud.list_judge_details(session, tournament.id)
     return templates.TemplateResponse(
         request=request,
@@ -145,7 +144,6 @@ async def judge_page(
     kinds: ConflictKindsDep,
     session: SessionDep,
 ) -> Response:
-    """Show a judge's details and conflicts, with forms to change them."""
     teams = await team_crud.list_team_details(session, tournament.id)
     judges = await crud.list_judges_in_tournament(session, tournament.id)
     other_judges = [other for other in judges if other.id != judge.id]
@@ -199,7 +197,6 @@ async def remove_judge(
     judge: JudgeDep,
     session: SessionDep,
 ) -> Response:
-    """Delete a judge who is not on any debate."""
     try:
         await crud.delete_judge(session, judge.id)
     except TabbitJudgeOnDebateError as exc:
@@ -246,7 +243,7 @@ async def remove_judge_institution_conflict(
     kind_id: PositiveInt64,
     session: SessionDep,
 ) -> Response:
-    """Remove a conflict with an institution. Removing it twice does no harm."""
+    """Removing a conflict twice does no harm."""
     await conflict_crud.remove_judge_institution_conflict(
         session,
         judge.id,
@@ -294,7 +291,7 @@ async def remove_judge_speaker_conflict(
     kind_id: PositiveInt64,
     session: SessionDep,
 ) -> Response:
-    """Remove a conflict with a speaker. Removing it twice does no harm."""
+    """Removing a conflict twice does no harm."""
     await conflict_crud.remove_judge_speaker_conflict(
         session,
         judge.id,
@@ -346,7 +343,7 @@ async def remove_judge_judge_conflict(
     kind_id: PositiveInt64,
     session: SessionDep,
 ) -> Response:
-    """Remove a conflict with another judge. Removing it twice does no harm."""
+    """Removing a conflict twice does no harm."""
     await conflict_crud.remove_judge_judge_conflict(
         session,
         judge.id,

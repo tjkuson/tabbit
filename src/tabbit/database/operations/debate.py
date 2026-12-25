@@ -6,6 +6,7 @@ from sqlalchemy.orm import joinedload
 from sqlalchemy.orm import selectinload
 
 from tabbit.database import models
+from tabbit.database.operations.round import round_order
 from tabbit.database.schemas.debate import Debate
 from tabbit.database.schemas.debate import DebateDetails
 from tabbit.database.schemas.debate import ListDebatesQuery
@@ -37,6 +38,11 @@ async def list_debates(
     )
     if list_debates_query.round_id is not None:
         query = query.filter(models.Debate.round_id == list_debates_query.round_id)
+    category_id = list_debates_query.break_category_id
+    if category_id is not None:
+        query = query.join(models.Debate.break_debate).filter(
+            models.BreakDebate.break_category_id == category_id,
+        )
 
     result = await session.execute(query)
     debates = result.scalars().all()
@@ -81,7 +87,7 @@ async def list_debate_details_with_team(
         _select_debate_details()
         .join(models.Debate.teams)
         .where(models.DebateTeam.team_id == team_id)
-        .order_by(models.Round.sequence),
+        .order_by(*round_order()),
     )
     return [debate_model.to_details() for debate_model in debate_models]
 
@@ -90,10 +96,12 @@ def _select_debates() -> Select[models.Debate]:
     return select(models.Debate).options(
         joinedload(models.Debate.debate_room),
         selectinload(models.Debate.teams),
+        joinedload(models.Debate.break_debate),
     )
 
 
 def _select_debate_details() -> Select[models.Debate]:
+    break_debate = joinedload(models.Debate.break_debate)
     return (
         select(models.Debate)
         .join(models.Debate.round)
@@ -104,5 +112,6 @@ def _select_debate_details() -> Select[models.Debate]:
                 joinedload(models.DebateTeam.team).selectinload(models.Team.speakers),
                 selectinload(models.DebateTeam.speeches),
             ),
+            break_debate.selectinload(models.BreakDebate.advancing_teams),
         )
     )

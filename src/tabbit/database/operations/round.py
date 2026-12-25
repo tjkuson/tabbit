@@ -1,12 +1,16 @@
+from typing import assert_never
 from typing import final
 
+from sqlalchemy import ColumnElement
 from sqlalchemy import delete
 from sqlalchemy import exists
 from sqlalchemy import func
 from sqlalchemy import insert
 from sqlalchemy import literal
 from sqlalchemy import select
+from sqlalchemy import tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from tabbit.database import models
 from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
@@ -16,6 +20,7 @@ from tabbit.database.schemas.round import RoundCreate
 from tabbit.database.schemas.round import RoundDetails
 from tabbit.database.schemas.round import RoundPatch
 from tabbit.debating.rounds import Progress
+from tabbit.debating.rounds import RoundKind
 from tabbit.exceptions import TabbitError
 from tabbit.sentinel import Unset
 
@@ -36,8 +41,18 @@ class TabbitRoundDrawnError(TabbitError):
 
 
 @final
+class TabbitRoundInDrawnBreakError(TabbitError):
+    pass
+
+
+@final
 class TabbitRoundNotFoundError(TabbitError):
     pass
+
+
+def round_order() -> tuple[ColumnElement[bool], InstrumentedAttribute[int]]:
+    is_elimination = models.Round.kind == RoundKind.ELIMINATION
+    return is_elimination, models.Round.sequence
 
 
 async def create_round(
@@ -48,8 +63,8 @@ async def create_round(
 
     Raises:
         TabbitTournamentNotFoundError: If the tournament does not exist.
-        TabbitRoundSequenceTakenError: If another round in the tournament has the
-            sequence.
+        TabbitRoundSequenceTakenError: If another round of its kind in the tournament
+            has the sequence.
         TabbitLaterRoundDrawnError: If a later round has debates.
     """
     tournament_model = await session.get(models.Tournament, round_create.tournament_id)
@@ -58,12 +73,14 @@ async def create_round(
     if await _is_sequence_taken(
         session,
         round_create.tournament_id,
+        round_create.kind,
         round_create.sequence,
     ):
         raise TabbitRoundSequenceTakenError
     if await _is_later_round_drawn(
         session,
         round_create.tournament_id,
+        round_create.kind,
         round_create.sequence,
     ):
         raise TabbitLaterRoundDrawnError
@@ -73,34 +90,44 @@ async def create_round(
         abbreviation=round_create.abbreviation,
         tournament_id=round_create.tournament_id,
         sequence=round_create.sequence,
+        kind=round_create.kind,
     )
     session.add(round_model)
     await session.flush()
 
+    is_elimination, sequence = round_order()
     previous_round_id = (
         select(models.Round.id)
         .where(
             models.Round.tournament_id == round_create.tournament_id,
-            models.Round.sequence < round_create.sequence,
+            _is_held_before(round_create.kind, round_create.sequence),
         )
-        .order_by(models.Round.sequence.desc())
+        .order_by(is_elimination.desc(), sequence.desc())
         .limit(1)
         .scalar_subquery()
     )
-    await session.execute(
-        insert(models.UnavailableTeam).from_select(
-            [
-                models.UnavailableTeam.round_id,
-                models.UnavailableTeam.team_id,
-                models.UnavailableTeam.tournament_id,
-            ],
-            select(
-                literal(round_model.id),
-                models.UnavailableTeam.team_id,
-                models.UnavailableTeam.tournament_id,
-            ).where(models.UnavailableTeam.round_id == previous_round_id),
-        ),
-    )
+    match round_create.kind:
+        case RoundKind.PRELIMINARY:
+            await session.execute(
+                insert(models.UnavailableTeam).from_select(
+                    [
+                        models.UnavailableTeam.round_id,
+                        models.UnavailableTeam.team_id,
+                        models.UnavailableTeam.tournament_id,
+                        models.UnavailableTeam.round_kind,
+                    ],
+                    select(
+                        literal(round_model.id),
+                        models.UnavailableTeam.team_id,
+                        models.UnavailableTeam.tournament_id,
+                        models.UnavailableTeam.round_kind,
+                    ).where(models.UnavailableTeam.round_id == previous_round_id),
+                ),
+            )
+        case RoundKind.ELIMINATION:
+            pass
+        case _:  # pragma: no cover
+            assert_never(round_create.kind)
     await session.execute(
         insert(models.UnavailableRoom).from_select(
             [
@@ -151,9 +178,13 @@ async def delete_round(
 
     Raises:
         TabbitRoundDrawnError: If the round has debates.
+        TabbitRoundInDrawnBreakError: If a break category has the round, and has
+            debates in another round.
     """
     if await is_round_drawn(session, round_id):
         raise TabbitRoundDrawnError(f"Round {round_id} has debates.")
+    if await is_round_in_drawn_break(session, round_id):
+        raise TabbitRoundInDrawnBreakError
 
     return await session.scalar(
         delete(models.Round)
@@ -171,8 +202,8 @@ async def patch_round(
 
     Raises:
         TabbitRoundDrawnError: If the round has debates and would move.
-        TabbitRoundSequenceTakenError: If another round in the tournament has the
-            new sequence.
+        TabbitRoundSequenceTakenError: If another round of its kind in the tournament
+            has the new sequence.
         TabbitLaterRoundDrawnError: If the round would move before a round that
             has debates.
     """
@@ -189,12 +220,14 @@ async def patch_round(
         if await _is_sequence_taken(
             session,
             round_model.tournament_id,
+            round_model.kind,
             round_patch.sequence,
         ):
             raise TabbitRoundSequenceTakenError
         if await _is_later_round_drawn(
             session,
             round_model.tournament_id,
+            round_model.kind,
             round_patch.sequence,
         ):
             raise TabbitLaterRoundDrawnError
@@ -215,7 +248,7 @@ async def list_rounds(
 ) -> list[Round]:
     query = (
         select(models.Round)
-        .order_by(models.Round.tournament_id, models.Round.sequence)
+        .order_by(models.Round.tournament_id, *round_order())
         .offset(list_rounds_query.offset)
         .limit(list_rounds_query.limit)
     )
@@ -233,11 +266,22 @@ async def list_rounds(
     return [round_model.to_schema() for round_model in rounds]
 
 
+async def is_any_preliminary_round_unfinished(
+    session: AsyncSession,
+    tournament_id: int,
+) -> bool:
+    rounds = await list_round_details(session, tournament_id)
+    return any(
+        round_.kind == RoundKind.PRELIMINARY and not round_.progress.is_finished
+        for round_ in rounds
+    )
+
+
 async def list_round_details(
     session: AsyncSession,
     tournament_id: int,
 ) -> list[RoundDetails]:
-    """List a tournament's rounds and their progress, in order of sequence."""
+    """List a tournament's rounds and their progress, in the order they are held."""
     rows = await session.execute(
         select(
             models.Round,
@@ -247,7 +291,7 @@ async def list_round_details(
         .outerjoin(models.Debate, models.Debate.round_id == models.Round.id)
         .where(models.Round.tournament_id == tournament_id)
         .group_by(models.Round.id)
-        .order_by(models.Round.sequence),
+        .order_by(*round_order()),
     )
     return [
         RoundDetails(
@@ -256,6 +300,7 @@ async def list_round_details(
             sequence=round_model.sequence,
             name=round_model.name,
             abbreviation=round_model.abbreviation,
+            kind=round_model.kind,
             progress=Progress(debates=debates, ballots=ballots),
         )
         for round_model, debates, ballots in rows
@@ -269,15 +314,30 @@ async def is_round_drawn(session: AsyncSession, round_id: int) -> bool:
     return is_drawn.one()
 
 
+async def is_round_in_drawn_break(session: AsyncSession, round_id: int) -> bool:
+    is_in_drawn_break = await session.scalars(
+        select(
+            exists().where(
+                models.BreakRound.round_id == round_id,
+                models.BreakDebate.break_category_id
+                == models.BreakRound.break_category_id,
+            ),
+        ),
+    )
+    return is_in_drawn_break.one()
+
+
 async def _is_sequence_taken(
     session: AsyncSession,
     tournament_id: int,
+    kind: RoundKind,
     sequence: int,
 ) -> bool:
     is_taken = await session.scalars(
         select(
             exists().where(
                 models.Round.tournament_id == tournament_id,
+                models.Round.kind == kind,
                 models.Round.sequence == sequence,
             ),
         ),
@@ -288,6 +348,7 @@ async def _is_sequence_taken(
 async def _is_later_round_drawn(
     session: AsyncSession,
     tournament_id: int,
+    kind: RoundKind,
     sequence: int,
 ) -> bool:
     is_drawn = await session.scalars(
@@ -296,9 +357,17 @@ async def _is_later_round_drawn(
             .join(models.Round)
             .where(
                 models.Round.tournament_id == tournament_id,
-                models.Round.sequence > sequence,
+                _is_held_after(kind, sequence),
             )
             .exists(),
         ),
     )
     return is_drawn.one()
+
+
+def _is_held_before(kind: RoundKind, sequence: int) -> ColumnElement[bool]:
+    return tuple_(*round_order()) < (kind == RoundKind.ELIMINATION, sequence)
+
+
+def _is_held_after(kind: RoundKind, sequence: int) -> ColumnElement[bool]:
+    return tuple_(*round_order()) > (kind == RoundKind.ELIMINATION, sequence)

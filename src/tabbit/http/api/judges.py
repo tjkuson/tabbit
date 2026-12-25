@@ -46,7 +46,6 @@ judges_router: Final = APIRouter(
     "",
     status_code=http.HTTPStatus.CREATED,
     responses=conflict_response(
-        "The tournament does not exist, or the institution is not in it",
         TournamentNotFound,
         InstitutionNotFound,
     ),
@@ -94,14 +93,12 @@ async def get_judge(
 @judges_router.delete(
     "/{judge_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("judge")
-    | conflict_response("The judge is on a debate", JudgeOnDebate),
+    responses=not_found_response("judge") | conflict_response(JudgeOnDebate),
 )
 async def delete_judge(
     judge_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete a judge who is not on any debate."""
     try:
         deleted_id = await crud.delete_judge(session, judge_id)
     except TabbitJudgeOnDebateError as exc:
@@ -114,7 +111,6 @@ async def delete_judge(
     "/{judge_id}",
     responses=not_found_response("judge")
     | conflict_response(
-        "The institution is not in the judge's tournament",
         InstitutionNotFound,
     ),
 )
@@ -142,7 +138,7 @@ async def list_institution_conflicts(
     judge_id: PositiveInt64,
     session: SessionDep,
 ) -> list[JudgeInstitutionConflict]:
-    """List the conflicts that were recorded between a judge and institutions.
+    """List a judge's recorded conflicts with institutions.
 
     Being from an institution is not a recorded conflict, so it is not here.
     """
@@ -233,7 +229,7 @@ async def list_speaker_conflicts(
     judge_id: PositiveInt64,
     session: SessionDep,
 ) -> list[JudgeSpeakerConflict]:
-    """List the conflicts that were recorded between a judge and single speakers."""
+    """List a judge's recorded conflicts with single speakers."""
     db_judge = await crud.get_judge_details(session, judge_id)
     if db_judge is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Judge not found.")
@@ -309,7 +305,7 @@ async def list_judge_conflicts(
     judge_id: PositiveInt64,
     session: SessionDep,
 ) -> list[JudgeJudgeConflict]:
-    """List the conflicts that were recorded between a judge and other judges."""
+    """List a judge's recorded conflicts with other judges."""
     db_judge = await crud.get_judge_details(session, judge_id)
     if db_judge is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Judge not found.")
@@ -325,7 +321,7 @@ async def list_judge_conflicts(
     status_code=http.HTTPStatus.CREATED,
     response_class=Response,
     responses=not_found_response("judge, other judge, or kind of conflict")
-    | conflict_response("The two are the same judge", SameJudge)
+    | conflict_response(SameJudge)
     | {http.HTTPStatus.NO_CONTENT: {"description": "Already recorded"}},
 )
 async def put_judge_conflict(

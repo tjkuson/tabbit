@@ -47,7 +47,7 @@ def _save_ballots(client: TestClient) -> None:
         }
         client.put(
             f"/api/v1/debates/{debate['id']}/ballot",
-            json={"revision": 0, "speeches": speeches},
+            json={"type": "preliminary", "revision": 0, "speeches": speeches},
         ).raise_for_status()
 
 

@@ -18,9 +18,11 @@ from tabbit.debating import judges
 from tabbit.debating import panels
 from tabbit.debating.judges import JudgeId
 from tabbit.http.api.schemas.announcement import Changes
+from tabbit.http.api.schemas.breaks import NotReadyCategory
 from tabbit.http.api.schemas.conflict import Conflict
+from tabbit.http.api.schemas.conflict import conflict_from_domain
 from tabbit.http.api.schemas.panel import CurrentPlace
-from tabbit.http.api.schemas.panel import Place
+from tabbit.http.api.schemas.panel import place_from_domain
 from tabbit.http.api.schemas.proposal import Proposal
 
 # https://fastapi.tiangolo.com/advanced/additional-responses/
@@ -41,10 +43,7 @@ class Problem(BaseModel):
         description="The name of the status code.",
         examples=["Not Found"],
     )
-    status: int = Field(
-        description="The HTTP status code.",
-        examples=[http.HTTPStatus.NOT_FOUND.value],
-    )
+    status: int = Field(examples=[http.HTTPStatus.NOT_FOUND.value])
     detail: str = Field(
         description="What went wrong, for a person to read.",
         examples=["Round not found."],
@@ -58,16 +57,14 @@ class InvalidInput(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     loc: list[str | int] = Field(
-        description=(
-            "Where it is: the part of the request, then the path to the value in it."
-        ),
+        description="The part of the request, then the path to the value in it.",
         examples=[["body", "name"]],
     )
     msg: str = Field(
         description="What is wrong, for a person to read.",
         examples=["Field required"],
     )
-    type: str = Field(description="The kind of error.", examples=["missing"])
+    type: str = Field(examples=["missing"])
 
 
 @final
@@ -84,7 +81,7 @@ class InvalidRequest(BaseModel):
     status: Literal[http.HTTPStatus.UNPROCESSABLE_CONTENT] = (
         http.HTTPStatus.UNPROCESSABLE_CONTENT
     )
-    errors: list[InvalidInput] = Field(description="Everything that is wrong.")
+    errors: list[InvalidInput]
 
 
 class Refusal(BaseModel):
@@ -126,7 +123,7 @@ class SlugTaken(Refusal):
 @final
 class SequenceTaken(Refusal):
     type: Literal["/problems/sequence-taken"] = "/problems/sequence-taken"
-    title: str = "A round with this sequence already exists in this tournament."
+    title: str = "The sequence is already taken in this tournament."
 
 
 @final
@@ -158,7 +155,7 @@ class SpeakersNotFound(Refusal):
     type: Literal["/problems/speakers-not-found"] = "/problems/speakers-not-found"
     title: str = "Some of the speakers are not in the tournament."
     speaker_ids: list[int] = Field(
-        description="The IDs of the speakers that were not found.",
+        description="The IDs of those speakers.",
         examples=[[1, 2]],
     )
 
@@ -168,7 +165,7 @@ class JudgesNotFound(Refusal):
     type: Literal["/problems/judges-not-found"] = "/problems/judges-not-found"
     title: str = "Some of the judges are not in the tournament."
     judge_ids: list[int] = Field(
-        description="The IDs of the judges that were not found.",
+        description="The IDs of those judges.",
         examples=[[1, 2]],
     )
 
@@ -289,7 +286,7 @@ class JudgesElsewhere(Refusal):
             places=[
                 CurrentPlace(
                     judge_id=judge_id,
-                    place=Place.from_domain(places[judge_id]),
+                    place=place_from_domain(places[judge_id]),
                 )
                 for judge_id in sorted(places)
             ],
@@ -311,7 +308,7 @@ class JudgesUnavailable(Refusal):
     type: Literal["/problems/judges-unavailable"] = "/problems/judges-unavailable"
     title: str = "Some of the judges are not available for the round."
     judge_ids: list[int] = Field(
-        description="The IDs of the judges that are not available.",
+        description="The IDs of those judges.",
         examples=[[1, 2]],
     )
 
@@ -328,7 +325,7 @@ class ConflictsNotAccepted(Refusal):
 
     @classmethod
     def from_domain(cls, conflicts: Collection[judges.Conflict]) -> Self:
-        return cls(conflicts=[Conflict.from_domain(conflict) for conflict in conflicts])
+        return cls(conflicts=[conflict_from_domain(conflict) for conflict in conflicts])
 
 
 @final
@@ -410,6 +407,156 @@ class SpeakerNotOnTeam(Refusal):
     title: str = "A speaker is not on the team that they spoke for."
 
 
+@final
+class BallotKindMismatch(Refusal):
+    type: Literal["/problems/ballot-kind-mismatch"] = "/problems/ballot-kind-mismatch"
+    title: str = (
+        "A debate of a preliminary round takes a preliminary ballot, and one of an "
+        "elimination round takes an elimination ballot."
+    )
+
+
+@final
+class AdvancingCountMismatch(Refusal):
+    type: Literal["/problems/advancing-count-mismatch"] = (
+        "/problems/advancing-count-mismatch"
+    )
+    title: str = "A different number of teams advance from the debate."
+    advancing_count: int = Field(
+        description="How many teams advance from the debate.",
+        examples=[2],
+    )
+
+
+@final
+class EliminationRound(Refusal):
+    type: Literal["/problems/elimination-round"] = "/problems/elimination-round"
+    title: str = "A team is in an elimination round by breaking or advancing."
+
+
+@final
+class TagsNotFound(Refusal):
+    type: Literal["/problems/tags-not-found"] = "/problems/tags-not-found"
+    title: str = "Some of the tags are not in the tournament."
+    tag_ids: list[int] = Field(
+        description="The IDs of those tags.",
+        examples=[[1, 2]],
+    )
+
+
+@final
+class TagInUse(Refusal):
+    type: Literal["/problems/tag-in-use"] = "/problems/tag-in-use"
+    title: str = "A break category has a rule about the tag."
+
+
+@final
+class TeamBreaks(Refusal):
+    type: Literal["/problems/team-breaks"] = "/problems/team-breaks"
+    title: str = "The team is in a break."
+
+
+@final
+class RoundsNotFound(Refusal):
+    type: Literal["/problems/rounds-not-found"] = "/problems/rounds-not-found"
+    title: str = "Some of the rounds are not elimination rounds of the tournament."
+    round_ids: list[int] = Field(
+        description="The IDs of those rounds.",
+        examples=[[1, 2]],
+    )
+
+
+@final
+class BreakMade(Refusal):
+    type: Literal["/problems/break-made"] = "/problems/break-made"
+    title: str = "The break has been made, so its size cannot change."
+
+
+@final
+class BreakDrawn(Refusal):
+    type: Literal["/problems/break-drawn"] = "/problems/break-drawn"
+    title: str = "A round of the break category has debates."
+
+
+@final
+class RoundInDrawnBreak(Refusal):
+    type: Literal["/problems/round-in-drawn-break"] = "/problems/round-in-drawn-break"
+    title: str = "A break category has the round, and has debates in another round."
+
+
+@final
+class PreliminaryRoundUnfinished(Refusal):
+    type: Literal["/problems/preliminary-round-unfinished"] = (
+        "/problems/preliminary-round-unfinished"
+    )
+    title: str = "Every preliminary round needs a draw and all of its ballots."
+
+
+@final
+class EarlierBreakNotMade(Refusal):
+    type: Literal["/problems/earlier-break-not-made"] = (
+        "/problems/earlier-break-not-made"
+    )
+    title: str = "The break of every earlier category must be made first."
+
+
+@final
+class TooFewContenders(Refusal):
+    type: Literal["/problems/too-few-contenders"] = "/problems/too-few-contenders"
+    title: str = "Fewer teams can break than the size of the category."
+    contender_count: int = Field(description="How many teams can break.", examples=[3])
+
+
+@final
+class BreakNotFromStandings(Refusal):
+    type: Literal["/problems/break-not-from-standings"] = (
+        "/problems/break-not-from-standings"
+    )
+    title: str = "These are not the best teams that can break, from the best."
+
+
+@final
+class TeamInDrawnBreak(Refusal):
+    type: Literal["/problems/team-in-drawn-break"] = "/problems/team-in-drawn-break"
+    title: str = (
+        "A team is in the break of a later category that is drawn and forbids "
+        "multiple breaks."
+    )
+    team_ids: list[int] = Field(
+        description="The IDs of the teams that are in such a break.",
+        examples=[[5]],
+    )
+
+
+@final
+class RoundWithoutBreakCategory(Refusal):
+    type: Literal["/problems/round-without-break-category"] = (
+        "/problems/round-without-break-category"
+    )
+    title: str = "No break category has the round."
+
+
+@final
+class BreakRoundNotReady(Refusal):
+    type: Literal["/problems/break-round-not-ready"] = "/problems/break-round-not-ready"
+    title: str = "Some of the round's break categories cannot be drawn yet."
+    not_ready: list[NotReadyCategory] = Field(
+        description="Each category that cannot be drawn, and why.",
+    )
+
+
+@final
+class TeamInMultipleDebates(Refusal):
+    type: Literal["/problems/team-in-multiple-debates"] = (
+        "/problems/team-in-multiple-debates"
+    )
+    title: str = "A team would be in the debates of more than one break category."
+    team_ids: list[int] = Field(
+        description="The IDs of the teams that would be in more than one debate.",
+        examples=[[1, 2]],
+    )
+
+
 def not_found_response(name: str) -> APIRouterResponses:
     title = name.capitalize()
     return {
@@ -421,14 +568,17 @@ def not_found_response(name: str) -> APIRouterResponses:
 
 
 def conflict_response(
-    description: str,
     refusal: type[Refusal],
     *other_refusals: type[Refusal],
 ) -> APIRouterResponses:
     """Describe the refusals of an operation, which `type` tells apart."""
-    any_refusal = functools.reduce(operator.or_, other_refusals, refusal)
+    refusals = [refusal, *other_refusals]
+    titles = [refusal.model_fields["title"].default for refusal in refusals]
     return {
-        http.HTTPStatus.CONFLICT: {"model": any_refusal, "description": description},
+        http.HTTPStatus.CONFLICT: {
+            "model": functools.reduce(operator.or_, refusals),
+            "description": "\n".join(f"- {title}" for title in titles),
+        },
     }
 
 

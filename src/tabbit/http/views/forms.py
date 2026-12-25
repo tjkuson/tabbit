@@ -1,5 +1,3 @@
-"""Types for form fields that several pages share."""
-
 from typing import Annotated
 from typing import final
 

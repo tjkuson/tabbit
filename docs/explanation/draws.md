@@ -1,24 +1,24 @@
 # About the draw
 
-Section 36 of the [WUDC constitution](https://www.worlddebating.org/constitution) settles most of a
-British Parliamentary draw. Teams debate teams on the same team points, a bracket that is short of
-teams is filled from the bracket below, and the tab may adjust the draw to keep each team's
-positions even. It leaves three things to the tab: which teams are pulled up when several could be,
-what counts as even, and how to choose between draws that are equally good. This page explains what
-Tabbit does about each, and why. The [draw rules](../reference/draws.md) state the result exactly.
+Section 36 of the [WUDC constitution](https://www.worlddebating.org/constitution) settles most of
+the draw of a preliminary British Parliamentary round. Teams debate teams on the same team points, a
+bracket that is short of teams is filled from the bracket below, and the tab may adjust the draw to
+keep each team's positions even. It leaves three things to the tab: which teams are pulled up when
+several could be, what counts as even, and how to choose between draws that are equally good. The
+[draw rules](../reference/draws.md) state the result in full.
 
 ## Pull-ups go to the teams pulled up least
 
 A team that is pulled up debates teams on more points than it has, so pull-ups should be shared out.
 The constitution lets the tab pull up the teams that have been pulled up least (36.2.6A), and puts
 that ahead of keeping positions even (36.2.7.1). Tabbit always does so. A bracket that is short of
-teams is filled from the bracket directly below, fewest pull-ups first, and from further down only
-once that bracket is used up.
+teams is filled from the next bracket down, fewest pull-ups first, and from further down only once
+that bracket is used up.
 
-Keeping positions even therefore never decides between teams that have been pulled up a different
-number of times, and never brings a team up past another bracket. The only teams left to choose
-between are tied teams: those on the same team points with the same number of pull-ups, when the
-bracket above needs some of them but not all.
+So keeping positions even never decides between teams that have been pulled up a different number of
+times, and never brings a team up past another bracket. The only teams left to choose between are
+tied teams. They are on the same team points with the same number of pull-ups, and the bracket above
+needs some of them but not all.
 
 A pull-up is something that happened to a team in a draw. Correcting a ballot afterwards changes the
 team's points but not how often it has been pulled up.
@@ -51,9 +51,9 @@ would have two such pairs, and four teams would repeat a position. With any othe
 has one pair, and two teams repeat. So Manchester and Imperial do not go up together, and each of
 the other five pairs has one chance in five.
 
-This means that tied teams do not always have the same chance of going up. What has the same chance
-is each choice that is left, and a team that is in more of them is more likely to go up. Here Oxford
-and Zagreb are each in three of the five pairs, and Manchester and Imperial in two.
+So tied teams do not always have the same chance of going up. What has the same chance is each
+choice that is left, and a team that is in more of them is more likely to go up. Here Oxford and
+Zagreb are each in three of the five pairs, and Manchester and Imperial in two.
 
 ## What counts as even
 
@@ -68,8 +68,8 @@ team's positions get, so that leaving one team's positions very uneven costs mor
 several teams' positions slightly uneven.
 
 The cost measures how uneven a team's positions are now, not how even they could still become by the
-end of the tournament. A team cannot know which bracket it will be in later, so an imbalance is
-corrected as soon as it can be.
+end of the tournament. A team cannot know which bracket it will be in later, so each draw makes
+positions as even as it can.
 
 ## Equal chances
 
@@ -99,17 +99,16 @@ formed afterwards.
 
 Giving teams positions at the lowest total cost is an
 [assignment problem](https://en.wikipedia.org/wiki/Assignment_problem), and the usual way to solve
-one is a solver such as the
-[Hungarian algorithm](https://en.wikipedia.org/wiki/Hungarian_algorithm). A solver returns one of
-the most even draws. Which one depends on the order of its input and on how it breaks ties.
-Shuffling the input makes the result vary, but does not, in general, give the most even draws the
-same chance, and it gives no way to say what their chances are.
+one is the [Hungarian algorithm](https://en.wikipedia.org/wiki/Hungarian_algorithm). It returns one
+of the most even draws. Which one depends on the order of its input and on how it breaks ties.
+Shuffling the input makes the result vary, but does not give the most even draws the same chance,
+and gives no way to say what their chances are.
 
-Tabbit counts instead of searching. By solving a
-[transportation problem](<https://en.wikipedia.org/wiki/Transportation_theory_(mathematics)>), it
-finds a set of positions for each team in each bracket that it could be in, such that a draw is most
-even exactly when every team has a position from its set for its bracket. It then counts the choices
-of pulled-up teams that leave every bracket able to give each of its teams such a position, which
-[Hall's marriage theorem](https://en.wikipedia.org/wiki/Hall%27s_marriage_theorem) decides without
-trying any positions, and the ways to form each bracket's debates. A random number below each count
-picks one, so each has exactly the same chance.
+Tabbit counts instead of searching. It solves a
+[transportation problem](<https://en.wikipedia.org/wiki/Transportation_theory_(mathematics)>) to
+find a set of positions for each team in each bracket that it could be in. A draw is most even if
+and only if every team has a position from its set for its bracket. Tabbit then counts the choices
+of pulled-up teams that leave every bracket able to give each of its teams such a position.
+[Hall's marriage theorem](https://en.wikipedia.org/wiki/Hall%27s_marriage_theorem) decides that
+without trying any positions. Tabbit also counts the ways to form each bracket's debates. A random
+number below each count picks one, so each has the same chance.

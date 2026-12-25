@@ -52,7 +52,7 @@ def _save_ballot(client: TestClient, debate_id: int) -> None:
     }
     client.put(
         f"/api/v1/debates/{debate_id}/ballot",
-        json={"revision": 0, "speeches": speeches},
+        json={"type": "preliminary", "revision": 0, "speeches": speeches},
     ).raise_for_status()
 
 
@@ -72,6 +72,38 @@ def test_round_starts_with_the_rooms_of_the_one_before() -> None:
     assert rooms == [
         {"room_id": 1, "is_available": False},
         {"room_id": 2, "is_available": True},
+    ]
+
+
+def test_elimination_round_starts_with_the_rooms_of_the_round_before() -> None:
+    """The semi-finals follow the last preliminary round, and the final follows them."""
+    with http_client() as client:
+        _create_rounds(client, teams=0, rooms=2)
+        client.put("/api/v1/rounds/3/rooms/1", json={"is_available": False})
+        client.post(
+            "/api/v1/rounds",
+            json={
+                "name": "Semi-finals",
+                "sequence": 1,
+                "tournament_id": 1,
+                "kind": "elimination",
+            },
+        )
+        client.put("/api/v1/rounds/4/rooms/2", json={"is_available": False})
+        client.post(
+            "/api/v1/rounds",
+            json={
+                "name": "Final",
+                "sequence": 2,
+                "tournament_id": 1,
+                "kind": "elimination",
+            },
+        )
+        rooms = client.get("/api/v1/rounds/5/rooms").json()
+
+    assert rooms == [
+        {"room_id": 1, "is_available": False},
+        {"room_id": 2, "is_available": False},
     ]
 
 

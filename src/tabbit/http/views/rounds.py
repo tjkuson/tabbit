@@ -17,49 +17,65 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Json
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database.operations import announcement as announcement_crud
+from tabbit.database.operations import breaks as breaks_crud
 from tabbit.database.operations import debate as debate_crud
 from tabbit.database.operations import draw
 from tabbit.database.operations import judge as judge_crud
+from tabbit.database.operations import judge_break as judge_break_crud
 from tabbit.database.operations import motion as motion_crud
 from tabbit.database.operations import panel as panel_crud
 from tabbit.database.operations import round as crud
+from tabbit.database.operations import team as team_crud
 from tabbit.database.operations.announcement import TabbitChangesOutOfDateError
 from tabbit.database.operations.announcement import TabbitDrawChangedError
 from tabbit.database.operations.announcement import TabbitDrawUnannouncedError
 from tabbit.database.operations.availability import count_available
+from tabbit.database.operations.breaks import TabbitPreliminaryRoundUnfinishedError
 from tabbit.database.operations.draw import TabbitRoundHasBallotsError
 from tabbit.database.operations.draw import TabbitRoundHasJudgesError
 from tabbit.database.operations.round import TabbitLaterRoundDrawnError
 from tabbit.database.operations.round import TabbitRoundDrawnError
+from tabbit.database.operations.round import TabbitRoundInDrawnBreakError
 from tabbit.database.operations.round import TabbitRoundSequenceTakenError
 from tabbit.database.schemas.debate import DebateDetails
 from tabbit.database.schemas.judge import Judge
 from tabbit.database.schemas.judge import JudgePlace
 from tabbit.database.schemas.room import Room
 from tabbit.database.schemas.round import RoundCreate
+from tabbit.database.schemas.round import RoundDetails
+from tabbit.database.schemas.tournament import Tournament
 from tabbit.database.session import SessionDep
 from tabbit.debating import panels
 from tabbit.debating.announcements import Announcement
 from tabbit.debating.announcements import Changes
 from tabbit.debating.announcements import Unannounced
 from tabbit.debating.british_parliamentary import DebatePosition
-from tabbit.debating.british_parliamentary import DecidedDebate
 from tabbit.debating.british_parliamentary import TabbitRoundUnfinishedError
 from tabbit.debating.british_parliamentary import Turnout
-from tabbit.debating.british_parliamentary import UndecidedDebate
+from tabbit.debating.elimination import NotReadyToDraw
+from tabbit.debating.elimination import ReadyToDraw
+from tabbit.debating.elimination import TabbitBreakRoundNotReadyError
+from tabbit.debating.elimination import TabbitRoundWithoutCategoryError
+from tabbit.debating.elimination import TabbitTeamInMultipleDebatesError
+from tabbit.debating.elimination import list_teams_in_multiple_debates
 from tabbit.debating.judges import JudgeId
 from tabbit.debating.judges import JudgeRole
 from tabbit.debating.judges import TabbitJudgesNotFoundError
 from tabbit.debating.panels import DebateId
 from tabbit.debating.power_pairing.seatings import TabbitTeamCountError
 from tabbit.debating.rooms import TabbitRoomShortageError
+from tabbit.debating.rounds import RoundKind
 from tabbit.debating.rounds import TabbitOtherDrawError
 from tabbit.http.api.schemas import announcement as schemas
+from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import PositiveInt64
+from tabbit.http.views.dependencies import BreakDebateNamesDep
 from tabbit.http.views.dependencies import CurrentRoundDep
 from tabbit.http.views.dependencies import RoundDep
+from tabbit.http.views.dependencies import RoundsDep
 from tabbit.http.views.dependencies import TournamentDep
 from tabbit.http.views.forms import ShownSeat
 from tabbit.http.views.templating import templates
@@ -123,6 +139,14 @@ class RoundForm(BaseModel):
 
 
 @final
+class EliminationRoundForm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sequence: PositiveInt64
+    name: NonBlankStr
+
+
+@final
 class AnnouncementForm(BaseModel):
     """The draw as the page showed it, which the form sends back unchanged."""
 
@@ -142,7 +166,7 @@ class ChangesForm(BaseModel):
 
 @final
 class DeleteDrawForm(BaseModel):
-    """The debates in the draw that the user chose to delete."""
+    """The debates in the draw that the director chose to delete."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -150,44 +174,51 @@ class DeleteDrawForm(BaseModel):
 
 
 @rounds_router.post("")
-async def add_round(
+async def add_preliminary_round(
     request: Request,
     tournament: TournamentDep,
+    rounds: RoundsDep,
     form: Annotated[RoundForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Add a round. Sending the form twice adds only one."""
-    round_ = RoundCreate(
+    round_create = RoundCreate(
         tournament_id=tournament.id,
         sequence=form.sequence,
         name=f"Round {form.sequence}",
         abbreviation=None,
+        kind=RoundKind.PRELIMINARY,
     )
-    try:
-        await crud.create_round(session, round_)
-    except TabbitRoundSequenceTakenError:
-        logger.info(
-            "Round already exists.",
-            extra={"tournament_id": tournament.id, "sequence": form.sequence},
-        )
-    except TabbitLaterRoundDrawnError as exc:
-        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
+    return await _add_round(request, session, tournament, rounds, round_create)
 
-    return RedirectResponse(
-        request.url_for("tournament_page", slug=tournament.slug),
-        status_code=http.HTTPStatus.SEE_OTHER,
+
+@rounds_router.post("/elimination")
+async def add_elimination_round(
+    request: Request,
+    tournament: TournamentDep,
+    rounds: RoundsDep,
+    form: Annotated[EliminationRoundForm, Form()],
+    session: SessionDep,
+) -> Response:
+    round_create = RoundCreate(
+        tournament_id=tournament.id,
+        sequence=form.sequence,
+        name=form.name,
+        abbreviation=None,
+        kind=RoundKind.ELIMINATION,
     )
+    return await _add_round(request, session, tournament, rounds, round_create)
 
 
 @rounds_router.get("/{round_id:int}")
 async def round_page(
     request: Request,
     tournament: TournamentDep,
+    rounds: RoundsDep,
     round_: RoundDep,
     current: CurrentRoundDep,
+    debate_names: BreakDebateNamesDep,
     session: SessionDep,
 ) -> Response:
-    """Show a round's debates and ballots, or what it needs before it is drawn."""
     counts = await count_available(session, tournament.id)
     available = counts[round_.id]
     motion_count = await motion_crud.count_motions(session, round_.id)
@@ -222,43 +253,56 @@ async def round_page(
             )
         case _:  # pragma: no cover
             assert_never(announcement)
-    missing = []
-    entered = []
-    for details in debates:
-        debate = details.debate
-        match debate:
-            case DecidedDebate():
-                entered.append(details)
-            case UndecidedDebate():
-                missing.append(details)
-            case _:  # pragma: no cover
-                assert_never(debate)
-
-    return templates.TemplateResponse(
-        request=request,
-        name="round.html",
-        context={
-            "tournament": tournament,
-            "round": round_,
-            "current": current,
-            "turnout": Turnout(available.teams),
-            "motion_count": motion_count,
-            "available": available,
-            "positions": list(DebatePosition),
-            "missing": missing,
-            "entered": entered,
-            "is_announced": is_announced,
-            "changes": schemas.Changes.from_domain(changes),
-            "to_announce": to_announce,
-            "debates_without_chair": without_chair,
-            "absent_judges": absent_judges,
-            "debates_with_unaccepted_conflicts": with_unaccepted,
-            "seats": [
-                ShownSeat(judge_id=judge_id, debate_id=seat.debate_id, role=seat.role)
-                for judge_id, seat in seats.items()
-            ],
-        },
-    )
+    context = {
+        "tournament": tournament,
+        "round": round_,
+        "current": current,
+        "motion_count": motion_count,
+        "available": available,
+        "positions": list(DebatePosition),
+        "missing": [details for details in debates if not details.has_ballot],
+        "entered": [details for details in debates if details.has_ballot],
+        "is_announced": is_announced,
+        "changes": schemas.Changes.from_domain(changes),
+        "to_announce": to_announce,
+        "debates_without_chair": without_chair,
+        "absent_judges": absent_judges,
+        "debates_with_unaccepted_conflicts": with_unaccepted,
+        "seats": [
+            ShownSeat(judge_id=judge_id, debate_id=seat.debate_id, role=seat.role)
+            for judge_id, seat in seats.items()
+        ],
+    }
+    match round_.kind:
+        case RoundKind.PRELIMINARY:
+            return templates.TemplateResponse(
+                request=request,
+                name="round.html",
+                context={**context, "turnout": Turnout(available.teams)},
+            )
+        case RoundKind.ELIMINATION:
+            breaking_judges = await judge_break_crud.list_breaking_judges(
+                session,
+                tournament.id,
+            )
+            if round_.progress.is_drawn:
+                debates_context = {
+                    "debate_names": debate_names,
+                    "details_of": {details.id: details for details in debates},
+                }
+            else:
+                debates_context = await _describe_draw_to_come(session, rounds, round_)
+            return templates.TemplateResponse(
+                request=request,
+                name="elimination_round.html",
+                context={
+                    **context,
+                    **debates_context,
+                    "breaking_judge_count": len(breaking_judges),
+                },
+            )
+        case _:  # pragma: no cover
+            assert_never(round_.kind)
 
 
 @rounds_router.post("/{round_id:int}/draw")
@@ -268,13 +312,16 @@ async def draw_round(
     round_: RoundDep,
     session: SessionDep,
 ) -> Response:
-    """Draw a round, then show its debates. Drawing it twice keeps the first draw."""
     try:
         await draw.create_draw(session, round_.id)
     except TabbitRoundDrawnError:
-        logger.info("Round is already drawn.", extra={"round_id": round_.id})
+        logger.info("The round is already drawn.", extra={"round_id": round_.id})
     except (
         TabbitRoundUnfinishedError,
+        TabbitPreliminaryRoundUnfinishedError,
+        TabbitRoundWithoutCategoryError,
+        TabbitBreakRoundNotReadyError,
+        TabbitTeamInMultipleDebatesError,
         TabbitTeamCountError,
         TabbitRoomShortageError,
     ) as exc:
@@ -291,6 +338,7 @@ async def draw_page(
     request: Request,
     tournament: TournamentDep,
     round_: RoundDep,
+    debate_names: BreakDebateNamesDep,
     session: SessionDep,
 ) -> Response:
     """Show where every debate, team, and judge is, to project or print."""
@@ -311,6 +359,7 @@ async def draw_page(
             "round": round_,
             "positions": list(DebatePosition),
             "debates": debates,
+            "debate_names": debate_names,
             "teams": [
                 DrawnTeam(name=team.name, room=details.room, position=position)
                 for details in debates
@@ -420,16 +469,99 @@ async def remove_round(
     round_: RoundDep,
     session: SessionDep,
 ) -> Response:
-    """Delete a round that has not been drawn."""
     try:
         await crud.delete_round(session, round_.id)
-    except TabbitRoundDrawnError as exc:
+    except (TabbitRoundDrawnError, TabbitRoundInDrawnBreakError) as exc:
         raise HTTPException(http.HTTPStatus.CONFLICT) from exc
 
     return RedirectResponse(
         request.url_for("tournament_page", slug=tournament.slug),
         status_code=http.HTTPStatus.SEE_OTHER,
     )
+
+
+async def _add_round(
+    request: Request,
+    session: AsyncSession,
+    tournament: Tournament,
+    rounds: Sequence[RoundDetails],
+    round_create: RoundCreate,
+) -> Response:
+    try:
+        await crud.create_round(session, round_create)
+    except TabbitRoundSequenceTakenError as exc:
+        is_sent_twice = any(
+            round_.kind == round_create.kind
+            and round_.sequence == round_create.sequence
+            and round_.name == round_create.name
+            for round_ in rounds
+        )
+        if not is_sent_twice:
+            raise HTTPException(http.HTTPStatus.CONFLICT) from exc
+        logger.info(
+            "The round already exists.",
+            extra={"tournament_id": tournament.id, "sequence": round_create.sequence},
+        )
+    except TabbitLaterRoundDrawnError as exc:
+        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
+
+    return RedirectResponse(
+        request.url_for("tournament_page", slug=tournament.slug),
+        status_code=http.HTTPStatus.SEE_OTHER,
+    )
+
+
+async def _describe_draw_to_come(
+    session: AsyncSession,
+    rounds: Sequence[RoundDetails],
+    round_: RoundDetails,
+) -> dict[str, object]:
+    planned = await breaks_crud.plan_round(session, round_.id)
+    categories = [planned_category.category for planned_category in planned]
+    ready = {}
+    not_ready = {}
+    for planned_category in planned:
+        plan = planned_category.plan
+        match plan:
+            case ReadyToDraw():
+                ready[planned_category.category.id] = plan
+            case NotReadyToDraw():
+                not_ready[planned_category.category.id] = plan
+            case _:  # pragma: no cover
+                assert_never(plan)
+    ready_categories = [category for category in categories if category.id in ready]
+    behind_standings = []
+    for category in ready_categories:
+        is_behind = await breaks_crud.is_break_out_of_date(session, category.id)
+        if is_behind:
+            behind_standings.append(category)
+    is_in_drawn_break = await crud.is_round_in_drawn_break(session, round_.id)
+    teams = await team_crud.list_team_details(session, round_.tournament_id)
+    in_multiple_debates = list_teams_in_multiple_debates(ready.values())
+    unfinished_rounds = [
+        other
+        for other in rounds
+        if other.kind == RoundKind.PRELIMINARY and not other.progress.is_finished
+    ]
+    can_be_drawn = (
+        len(ready) > 0
+        and len(not_ready) == 0
+        and len(unfinished_rounds) == 0
+        and len(in_multiple_debates) == 0
+    )
+    return {
+        "is_in_drawn_break": is_in_drawn_break,
+        "behind_standings": behind_standings,
+        "unfinished_rounds": unfinished_rounds,
+        "categories": categories,
+        "ready": ready,
+        "not_ready": not_ready,
+        "can_be_drawn": can_be_drawn,
+        "debates_to_draw": sum(len(plan.team_ids) for plan in ready.values()),
+        "teams_in_multiple_debates": [
+            team.name for team in teams if team.id in in_multiple_debates
+        ],
+    }
 
 
 def _show_draw(

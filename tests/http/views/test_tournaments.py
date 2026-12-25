@@ -76,7 +76,7 @@ def test_next_step_follows_the_tournament() -> None:
         "/tournaments/iv/teams/1",
         "/tournaments/iv/rooms/1",
         "/tournaments/iv/rounds/2",
-        "/tournaments/iv/debates/1/ballot",
+        "/tournaments/iv/debates/1/preliminary-ballot",
     ],
 )
 def test_missing_resource_has_no_page(path: str) -> None:

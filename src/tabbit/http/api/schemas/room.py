@@ -14,14 +14,8 @@ from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
 class RoomBase(BaseModel):
-    name: NonBlankStr = Field(
-        description="The name of the room.",
-        examples=["Room 3.204"],
-    )
-    tournament_id: StrictPositiveInt64 = Field(
-        description="The tournament ID.",
-        examples=[42],
-    )
+    name: NonBlankStr = Field(examples=["Room 3.204"])
+    tournament_id: StrictPositiveInt64 = Field(examples=[42])
 
 
 @final
@@ -33,53 +27,36 @@ class RoomCreate(RoomBase):
 class Room(RoomBase):
     model_config = ConfigDict(from_attributes=True)
 
-    id: int = Field(
-        description="The room ID.",
-        examples=[42],
-    )
+    id: int = Field(examples=[42])
 
 
 @final
 class RoomPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    name: NonBlankStr | MISSING = Field(
-        default=MISSING,
-        description="The updated name of the room; not updated if unset.",
-        examples=["Room 3.204"],
-    )
+    name: NonBlankStr | MISSING = Field(default=MISSING, examples=["Room 3.204"])
 
 
 @final
 class ListRoomsQuery(Page):
     name: str | None = Field(
         default=None,
-        description="Optional name filter to search for room.",
+        description="Only names that contain this text, ignoring case.",
     )
-    tournament_id: PositiveInt64 | None = Field(
-        default=None,
-        description="Optional tournament ID filter to search for a room.",
-    )
+    tournament_id: PositiveInt64 | None = None
 
 
 @final
 class RoomAvailability(BaseModel):
-    room_id: int = Field(
-        description="The room ID.",
-        examples=[42],
-    )
-    is_available: bool = Field(
-        description="Whether the round can use the room.",
-    )
+    room_id: int = Field(examples=[42])
+    is_available: bool
 
 
 @final
 class RoomAvailabilityChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    is_available: StrictBool = Field(
-        description="Whether the round can use the room.",
-    )
+    is_available: StrictBool
 
 
 @final

@@ -139,3 +139,61 @@
     <button>Take {{ judge.name }} off</button>
 </form>
 {% endmacro %}
+
+{% macro break_category_fields(tags, fields, tags_url) %}
+<p>
+    <label for="name">Category name</label>
+    <input id="name" name="name" list="category-names" value="{{ fields.name }}" autocomplete="off" required>
+    <datalist id="category-names">
+        <option value="Open">
+        <option value="ESL">
+        <option value="EFL">
+        <option value="Novice">
+        <option value="Pro-Am">
+    </datalist>
+</p>
+<p>
+    <label for="sequence">Order</label>
+    <input id="sequence" name="sequence" type="number" min="1" value="{{ fields.sequence }}" required>
+</p>
+<p>
+    <label for="size">Teams that break</label>
+    <input id="size" name="size" type="number" min="4" value="{{ fields.size }}" required>
+</p>
+<p>
+    <label for="eligible-teams">Eligible teams</label>
+    <select id="eligible-teams" name="eligible_teams" required>
+        <option value="every_team"{% if fields.eligible_teams == "every_team" %} selected{% endif %}>Every team</option>
+        <option value="every"{% if fields.eligible_teams == "every" %} selected{% endif %}>Teams whose speakers all have one of the ticked tags</option>
+        <option value="only_some"{% if fields.eligible_teams == "only_some" %} selected{% endif %}>Teams with some speakers, but not all, who have one of the ticked tags</option>
+    </select>
+</p>
+{% if tags %}
+<fieldset>
+    <legend>Tags</legend>
+    {% for tag in tags %}
+    <p>
+        <input id="tag-{{ tag.id }}" type="checkbox" name="tag_ids" value="{{ tag.id }}"{% if tag.id in fields.tag_ids %} checked{% endif %}>
+        <label for="tag-{{ tag.id }}">{{ tag.name }}</label>
+    </p>
+    {% endfor %}
+</fieldset>
+{% else %}
+<p>There are no tags yet. <a href="{{ tags_url }}">Add the tags</a>.</p>
+{% endif %}
+<p>
+    <label for="multiple-breaks">A team that breaks in an earlier category</label>
+    <select id="multiple-breaks" name="multiple_breaks" required>
+        <option value="forbidden"{% if fields.multiple_breaks == "forbidden" %} selected{% endif %}>is passed over, and the next team breaks</option>
+        <option value="allowed"{% if fields.multiple_breaks == "allowed" %} selected{% endif %}>can break in this one too</option>
+    </select>
+</p>
+{% endmacro %}
+
+{% macro not_ready_in_words(reason) %}{{ {
+    "wrong_round_count": "it does not have a round for each round of its break",
+    "break_not_made": "its break has not been made",
+    "earlier_break_not_made": "an earlier break has not been made",
+    "team_cannot_break": "a team of its break can no longer break in it",
+    "previous_round_unfinished": "its previous round is not finished",
+}[reason.value] }}{% endmacro %}

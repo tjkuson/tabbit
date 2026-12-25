@@ -121,3 +121,34 @@ def test_deleting_a_tag_keeps_its_people() -> None:
     assert response.status_code == http.HTTPStatus.NO_CONTENT
     assert speaker.status_code == http.HTTPStatus.OK
     assert judge.status_code == http.HTTPStatus.OK
+
+
+def test_tag_cannot_be_deleted_while_it_decides_who_breaks() -> None:
+    """It can be once the rule of the break category is about something else."""
+    with http_client() as client:
+        _add_tag(client)
+        client.post(
+            "/api/v1/break-categories",
+            json={
+                "name": "Novice",
+                "tournament_id": 1,
+                "sequence": 1,
+                "size": 4,
+                "multiple_breaks": "allowed",
+                "eligibility": {
+                    "type": "tag_rule",
+                    "speakers": "every",
+                    "tag_ids": [1],
+                },
+            },
+        )
+        refused = client.delete("/api/v1/tags/1")
+        client.patch(
+            "/api/v1/break-categories/1",
+            json={"eligibility": {"type": "every_team"}},
+        )
+        deleted = client.delete("/api/v1/tags/1")
+
+    assert refused.status_code == http.HTTPStatus.CONFLICT
+    assert refused.json()["type"] == "/problems/tag-in-use"
+    assert deleted.status_code == http.HTTPStatus.NO_CONTENT

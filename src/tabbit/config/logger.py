@@ -143,6 +143,6 @@ def setup_logging() -> None:
         not isinstance(queue_handler, logging.handlers.QueueHandler)
         or queue_handler.listener is None
     ):
-        raise TabbitLoggerError("Failed to initialize logging queue handler.")
+        raise TabbitLoggerError("The logging queue handler could not be set up.")
     queue_handler.listener.start()
     atexit.register(queue_handler.listener.stop)

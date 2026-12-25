@@ -6,6 +6,7 @@ from fastapi import Response
 
 from tabbit.database.operations import standings as crud
 from tabbit.database.session import SessionDep
+from tabbit.debating.rounds import RoundKind
 from tabbit.http.views.dependencies import RoundsDep
 from tabbit.http.views.dependencies import TournamentDep
 from tabbit.http.views.templating import templates
@@ -20,7 +21,6 @@ async def standings_page(
     rounds: RoundsDep,
     session: SessionDep,
 ) -> Response:
-    """Rank every team using the ballots entered so far."""
     standings = await crud.get_standings(session, tournament.id)
     return templates.TemplateResponse(
         request=request,
@@ -28,6 +28,8 @@ async def standings_page(
         context={
             "tournament": tournament,
             "standings": standings,
-            "rounds": rounds,
+            "preliminary_rounds": [
+                round_ for round_ in rounds if round_.kind == RoundKind.PRELIMINARY
+            ],
         },
     )

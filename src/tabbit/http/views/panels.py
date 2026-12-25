@@ -35,6 +35,7 @@ from tabbit.database.schemas.team import TeamDetails
 from tabbit.database.session import SessionDep
 from tabbit.debating import judges
 from tabbit.debating import panels
+from tabbit.debating.judges import Availability
 from tabbit.debating.judges import ConflictLevel
 from tabbit.debating.judges import JudgeId
 from tabbit.debating.judges import JudgeRole
@@ -50,6 +51,7 @@ from tabbit.debating.rounds import TabbitOtherDrawError
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.panel import JudgeMove
 from tabbit.http.api.schemas.proposal import ProposedMove
+from tabbit.http.views.dependencies import BreakDebateNamesDep
 from tabbit.http.views.dependencies import ConflictKindsDep
 from tabbit.http.views.dependencies import DebateDep
 from tabbit.http.views.dependencies import InstitutionsDep
@@ -335,7 +337,7 @@ class Names:
 class SeatedJudge:
     judge: Judge
     role: JudgeRole
-    is_available: bool
+    availability: Availability
     accepted_conflicts: Sequence[ConflictInWords]
 
     @property
@@ -379,7 +381,7 @@ class Panel:
             SeatedJudge(
                 judge=judge_place.judge,
                 role=seat.role,
-                is_available=judge_place.is_available,
+                availability=judge_place.availability,
                 accepted_conflicts=[
                     names.put_in_words(conflict)
                     for conflict in judge_place.accepted_conflicts
@@ -400,7 +402,9 @@ class Panel:
             judge_place.judge
             for judge_place in places
             if judge_place.place == panels.Unplaced()
-            and (judge_place.is_available or debate.has_ballot)
+            and (
+                judge_place.availability == Availability.AVAILABLE or debate.has_ballot
+            )
         ]
         return cls(
             debate=debate,
@@ -428,7 +432,11 @@ class Panel:
     def absent_judges(self) -> list[SeatedJudge]:
         if self.debate.has_ballot:
             return []
-        return [seated for seated in self.judges if not seated.is_available]
+        return [
+            seated
+            for seated in self.judges
+            if seated.availability != Availability.AVAILABLE
+        ]
 
 
 @final
@@ -533,7 +541,7 @@ class RoleForm(BaseModel):
 
 @final
 class AcceptConflictsForm(BaseModel):
-    """The conflicts that the page showed for a seat, which the user accepted."""
+    """The conflicts that the page showed for a seat, which the director accepted."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -565,9 +573,9 @@ async def panels_page(
     round_: RoundDep,
     institutions: InstitutionsDep,
     kinds: ConflictKindsDep,
+    debate_names: BreakDebateNamesDep,
     session: SessionDep,
 ) -> Response:
-    """Show the judges on each of a round's debates, with forms to move them."""
     debates = await debate_crud.list_debate_details_in_round(session, round_.id)
     if len(debates) == 0:
         raise HTTPException(http.HTTPStatus.NOT_FOUND)
@@ -581,10 +589,12 @@ async def panels_page(
             "tournament": tournament,
             "round": round_,
             "panels": [Panel.of_debate(debate, places, names) for debate in debates],
+            "debate_names": debate_names,
             "spare_judges": [
                 judge_place.judge
                 for judge_place in places
-                if judge_place.place == panels.Unplaced() and judge_place.is_available
+                if judge_place.place == panels.Unplaced()
+                and judge_place.availability == Availability.AVAILABLE
             ],
         },
     )
@@ -631,7 +641,6 @@ async def proposal_page(
     kinds: ConflictKindsDep,
     session: SessionDep,
 ) -> Response:
-    """Show where a round's free judges could go, with a form that puts them there."""
     debates = await debate_crud.list_debate_details_in_round(session, round_.id)
     if len(debates) == 0:
         raise HTTPException(http.HTTPStatus.NOT_FOUND)

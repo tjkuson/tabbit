@@ -53,7 +53,7 @@ def _save_ballot(
     }
     response = client.put(
         f"/api/v1/debates/{debate_id}/ballot",
-        json={"revision": revision, "speeches": speeches},
+        json={"type": "preliminary", "revision": revision, "speeches": speeches},
     )
     response.raise_for_status()
 
@@ -85,6 +85,7 @@ def test_standings_add_up_rounds() -> None:
             "speaker_points": 313,
             "firsts": 1,
             "seconds": 1,
+            "draw_strength": 14,
         },
         {
             "rank": 2,
@@ -93,6 +94,7 @@ def test_standings_add_up_rounds() -> None:
             "speaker_points": 311,
             "firsts": 1,
             "seconds": 1,
+            "draw_strength": 14,
         },
         {
             "rank": 3,
@@ -101,6 +103,7 @@ def test_standings_add_up_rounds() -> None:
             "speaker_points": 272,
             "firsts": 0,
             "seconds": 0,
+            "draw_strength": 22,
         },
         {
             "rank": 4,
@@ -109,6 +112,7 @@ def test_standings_add_up_rounds() -> None:
             "speaker_points": 271,
             "firsts": 0,
             "seconds": 0,
+            "draw_strength": 22,
         },
     ]
 
@@ -134,6 +138,54 @@ def test_correction_changes_standings() -> None:
 
     assert [team["team_id"] for team in standings] == [2, 3, 4, 1]
     assert [team["team_points"] for team in standings] == [3, 2, 1, 0]
+
+
+def test_elimination_rounds_do_not_count_towards_the_standings() -> None:
+    """The team that wins the final keeps the rank that it broke with."""
+    with http_client() as client:
+        _create_teams(client)
+        _draw_round(client, 1)
+        _save_ballot(
+            client,
+            debate_id=1,
+            points={1: (80, 81), 2: (75, 76), 3: (70, 71), 4: (65, 66)},
+        )
+        before = client.get("/api/v1/tournaments/1/standings").json()
+        client.post(
+            "/api/v1/break-categories",
+            json={
+                "name": "Open",
+                "tournament_id": 1,
+                "sequence": 1,
+                "size": 4,
+                "multiple_breaks": "allowed",
+                "eligibility": {"type": "every_team"},
+            },
+        )
+        client.put("/api/v1/break-categories/1/break", json={"team_ids": [1, 2, 3, 4]})
+        client.post(
+            "/api/v1/rounds",
+            json={
+                "name": "Final",
+                "sequence": 1,
+                "tournament_id": 1,
+                "kind": "elimination",
+            },
+        )
+        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [2]})
+        client.post("/api/v1/rounds/2/draw")
+        client.put(
+            "/api/v1/debates/2/ballot",
+            json={
+                "type": "elimination",
+                "revision": 0,
+                "advancing": ["closing_opposition"],
+            },
+        ).raise_for_status()
+        after = client.get("/api/v1/tournaments/1/standings").json()
+
+    assert [standing["team_id"] for standing in before] == [1, 2, 3, 4]
+    assert after == before
 
 
 def test_teams_are_level_before_any_ballots() -> None:

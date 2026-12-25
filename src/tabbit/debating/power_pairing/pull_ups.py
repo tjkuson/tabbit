@@ -46,8 +46,8 @@ class PullUpChoices[Team, Position: enum.Enum]:
         draw. The teams must fill a whole number of debates.
 
         Whether a bracket can seat its teams depends on which teams are pulled up
-        into it from the bracket below. So the brackets are counted from the bottom
-        up: for each option that a bracket has for pulling teams up, the choices in
+        into it from the bracket below, so the brackets are counted from the bottom
+        up. For each option that a bracket has for pulling teams up, the choices in
         the brackets below that fit with it are added up. Below the bottom bracket
         there is one option, in which nobody is pulled up.
         """
@@ -155,12 +155,12 @@ class _PositionGroup[Team, Position: enum.Enum]:
 @final
 @dataclass(frozen=True, slots=True)
 class _PullUpOption[Team, Position: enum.Enum]:
-    """An option for pulling teams up from a bracket: how many of each of its groups.
+    """How many teams of each group to pull up from a bracket.
 
     A team is confined to a set of positions if it is allowed no position outside
     it, and a bracket has a place in the set for each of its positions in each
-    debate. By Hall's theorem, a bracket can seat its teams exactly when no set of
-    positions has more teams confined to it than it has places.
+    debate. By Hall's theorem, a bracket can seat its teams if and only if no set
+    of positions has more teams confined to it than it has places.
 
     `needed` has, for each set of positions, how many of the teams pulled up are
     confined to it in the bracket above. `spare` has how many of the bracket's own

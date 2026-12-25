@@ -7,25 +7,20 @@ from pydantic import Field
 from tabbit.debating import judges
 from tabbit.debating import proposals
 from tabbit.http.api.schemas.conflict import Conflict
+from tabbit.http.api.schemas.conflict import conflict_from_domain
 from tabbit.http.api.schemas.panel import AcceptedConflict
 from tabbit.http.api.schemas.panel import Seat
 from tabbit.http.api.schemas.panel import Unplaced
+from tabbit.http.api.schemas.panel import accepted_conflict_from_domain
 
 
 @final
 class ProposedMove(BaseModel):
     """A move that puts a free judge on the debate that is proposed for them."""
 
-    judge_id: int = Field(
-        description="The judge ID.",
-        examples=[42],
-    )
-    origin: Unplaced = Field(
-        description="Where the judge is, which is on no debate.",
-    )
-    destination: Seat = Field(
-        description="The seat that is proposed for the judge.",
-    )
+    judge_id: int = Field(examples=[42])
+    origin: Unplaced
+    destination: Seat
     accepting: list[AcceptedConflict] = Field(
         description=(
             "Every conflict that the judge would have in the debate, with its "
@@ -44,7 +39,7 @@ class ProposedMove(BaseModel):
             origin=Unplaced(type="unplaced"),
             destination=Seat.from_domain(proposed.seat),
             accepting=[
-                AcceptedConflict.from_domain(accepted)
+                accepted_conflict_from_domain(accepted)
                 for accepted in proposed.accepting
             ],
         )
@@ -54,10 +49,7 @@ class ProposedMove(BaseModel):
 class JudgedBefore(BaseModel):
     """A team that a judge would judge again."""
 
-    judge_id: int = Field(
-        description="The judge ID.",
-        examples=[42],
-    )
+    judge_id: int = Field(examples=[42])
     team_id: int = Field(
         description="The ID of a team in the debate that is proposed for the judge.",
         examples=[42],
@@ -75,14 +67,8 @@ class PassedOver(BaseModel):
     At least one of the two lists has a conflict.
     """
 
-    debate_id: int = Field(
-        description="The debate ID.",
-        examples=[42],
-    )
-    judge_id: int = Field(
-        description="The judge ID.",
-        examples=[42],
-    )
+    debate_id: int = Field(examples=[42])
+    judge_id: int = Field(examples=[42])
     conflicts: list[Conflict] = Field(
         description=(
             "The conflicts that the judge would have as the debate's chair, with "
@@ -103,10 +89,10 @@ class PassedOver(BaseModel):
             debate_id=passed_over.debate_id,
             judge_id=passed_over.judge_id,
             conflicts=[
-                Conflict.from_domain(conflict) for conflict in passed_over.conflicts
+                conflict_from_domain(conflict) for conflict in passed_over.conflicts
             ],
             chair_conflicts_if_swapped=[
-                Conflict.from_domain(conflict)
+                conflict_from_domain(conflict)
                 for conflict in passed_over.chair_conflicts_if_swapped
             ],
         )
@@ -118,10 +104,11 @@ class Proposal(BaseModel):
 
     debate_ids_by_importance: list[list[int]] = Field(
         description=(
-            "The debates that are still to be held, from the most important, which "
-            "is the one whose teams have the most team points between them. Those "
-            "that are as important as each other are listed together, in the order "
-            "of the tournament's list of rooms."
+            "The debates that are still to be held, from the most important. In a "
+            "preliminary round, that is the one whose teams have the most team "
+            "points between them. The debates of an elimination round are as "
+            "important as each other. Those that are as important as each other "
+            "are listed together, in the order of the tournament's list of rooms."
         ),
         examples=[[[42, 43], [44]]],
     )
@@ -137,11 +124,11 @@ class Proposal(BaseModel):
     passed_over: list[PassedOver] = Field(
         description=(
             "For each debate still to be held that has no chair, the free judges "
-            "whose highest role is chair and whose base score is higher than that "
-            "of the chair proposed for it, or all of them if none is. Those "
-            "proposed to chair a debate that is at least as important are left "
-            "out. The debates are from the most important, and the judges of each "
-            "are in order of ID."
+            "whose highest role is chair. If a chair is proposed for the debate, "
+            "only those with a higher base score are listed. Those proposed to "
+            "chair a debate that is at least as important are left out. The "
+            "debates are from the most important, and the judges of each are in "
+            "order of ID."
         ),
     )
     left_out_judge_ids: list[int] = Field(

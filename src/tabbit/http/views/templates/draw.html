@@ -9,6 +9,9 @@
     <thead>
         <tr>
             <th scope="col">Room</th>
+            {% if debate_names %}
+            <th scope="col">Debate</th>
+            {% endif %}
             {% for position in positions %}
             <th scope="col">{{ position_name(position) }}</th>
             {% endfor %}
@@ -19,6 +22,9 @@
         {% for debate in debates %}
         <tr>
             <th scope="row">{{ debate.room.name }}</th>
+            {% if debate_names %}
+            <td>{{ debate_names[debate.id] }}</td>
+            {% endif %}
             {% for team in debate.teams.values() %}
             <td>{{ team.name }}</td>
             {% endfor %}

@@ -1,5 +1,3 @@
-"""The rules for proposing which debates the free judges go on."""
-
 import math
 from collections.abc import Mapping
 from collections.abc import Sequence

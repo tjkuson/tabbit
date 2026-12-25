@@ -38,9 +38,6 @@ announcements_router: Final = APIRouter(
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("draw")
     | conflict_response(
-        "A judge is not in the tournament; the request does not give the draw's "
-        "debates; or people have to be told how the draw differs from the one that "
-        "the request gives",
         JudgesNotFound,
         DebatesNotInDraw,
         DrawChanged,
@@ -105,7 +102,6 @@ async def get_announcement(
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("announcement")
     | conflict_response(
-        "The request does not give the changes since the draw was announced",
         ChangesOutOfDate,
     ),
 )

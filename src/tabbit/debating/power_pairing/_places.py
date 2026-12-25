@@ -18,7 +18,7 @@ def allowed_places[Team, Position: enum.Enum](
 ) -> dict[Team, frozenset[Place[Position]]]:
     """Find the places that a most even draw allows each team.
 
-    A draw is most even exactly when every team has one of its places.
+    A draw is most even if and only if every team has one of its places.
     """
     could_be_in: dict[Team, frozenset[int]] = {}
     for bracket in brackets:
@@ -57,7 +57,7 @@ class Place[Position: enum.Enum]:
 @final
 @dataclass(frozen=True, slots=True)
 class CostGroup[Position: enum.Enum]:
-    """Teams that a draw cannot tell apart: the same costs in the same brackets.
+    """Teams with the same costs in the same brackets, which a draw cannot tell apart.
 
     `brackets` has the points of the brackets that the teams could be drawn in.
     """

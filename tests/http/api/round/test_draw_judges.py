@@ -207,7 +207,7 @@ def _save_ballot(client: TestClient) -> None:
     }
     client.put(
         "/api/v1/debates/1/ballot",
-        json={"revision": 0, "speeches": speeches},
+        json={"type": "preliminary", "revision": 0, "speeches": speeches},
     ).raise_for_status()
 
 
@@ -227,7 +227,7 @@ def test_judges_are_listed_with_their_places_and_conflicts() -> None:
         [
             {
                 "judge_id": 1,
-                "is_available": True,
+                "availability": "available",
                 "place": {"type": "seat", "debate_id": 1, "role": "chair"},
                 "accepted_conflicts": [
                     {
@@ -275,7 +275,7 @@ def test_judges_are_listed_with_their_places_and_conflicts() -> None:
             },
             {
                 "judge_id": 2,
-                "is_available": False,
+                "availability": "unavailable",
                 "place": {"type": "unplaced"},
                 "accepted_conflicts": [],
                 "unaccepted_conflicts": [],
@@ -830,7 +830,7 @@ def test_judge_who_is_unavailable_for_another_round_can_join_a_debate() -> None:
 
     [judge] = response.json()
     assert response.status_code == http.HTTPStatus.OK
-    assert judge["is_available"] is True
+    assert judge["availability"] == "available"
 
 
 def test_judge_from_another_tournament_cannot_join_a_debate() -> None:
@@ -872,7 +872,7 @@ def test_judge_cannot_join_a_debate_that_is_not_in_the_draw() -> None:
 @pytest.mark.parametrize(
     ("moves", "loc"),
     [
-        (
+        pytest.param(
             [
                 {
                     "judge_id": 1,
@@ -881,8 +881,9 @@ def test_judge_cannot_join_a_debate_that_is_not_in_the_draw() -> None:
                 },
             ],
             ["body", "moves", 0],
+            id="judge goes nowhere",
         ),
-        (
+        pytest.param(
             [
                 {
                     "judge_id": 1,
@@ -899,8 +900,9 @@ def test_judge_cannot_join_a_debate_that_is_not_in_the_draw() -> None:
                 },
             ],
             ["body", "moves", 0],
+            id="judge accepts a conflict without joining a debate",
         ),
-        (
+        pytest.param(
             [
                 {
                     "judge_id": 1,
@@ -914,12 +916,8 @@ def test_judge_cannot_join_a_debate_that_is_not_in_the_draw() -> None:
                 },
             ],
             ["body", "moves"],
+            id="judge makes two moves",
         ),
-    ],
-    ids=[
-        "judge goes nowhere",
-        "judge accepts a conflict without joining a debate",
-        "judge makes two moves",
     ],
 )
 def test_moves_that_can_never_be_made_are_invalid(
@@ -1181,7 +1179,7 @@ def test_judge_on_a_debate_cannot_be_deleted() -> None:
 
 
 def test_draw_with_judges_on_it_is_not_deleted() -> None:
-    """Deleting a draw from an out-of-date page does not wipe the panels."""
+    """Deleting a draw from an out-of-date page does not take the judges off."""
     with http_client() as client:
         _draw_one_debate(client)
         _add_judge(client, "Emmeline Pankhurst", institution_id=None)

@@ -1,5 +1,3 @@
-"""The rules for which room each debate is in."""
-
 import random
 from collections.abc import Mapping
 from collections.abc import Sequence
@@ -107,6 +105,13 @@ class RoomAllocation:
             raise TabbitRoomTakenError
 
 
+def take_first_rooms(debate_count: int, available: Sequence[int]) -> list[int]:
+    if len(available) < debate_count:
+        raise TabbitRoomShortageError(debate_count - len(available))
+
+    return list(available[:debate_count])
+
+
 def give_out_rooms(
     debate_count: int,
     available: Sequence[int],
@@ -120,7 +125,4 @@ def give_out_rooms(
     Raises:
         TabbitRoomShortageError: If there are fewer rooms than debates.
     """
-    if len(available) < debate_count:
-        raise TabbitRoomShortageError(debate_count - len(available))
-
-    return rng.sample(available[:debate_count], debate_count)
+    return rng.sample(take_first_rooms(debate_count, available), debate_count)

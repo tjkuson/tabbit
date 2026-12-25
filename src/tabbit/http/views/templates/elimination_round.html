@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "macros.html" import count, delete_form, position_name, not_ready_in_words %}
+{% block title %}{{ round.name }} - {{ tournament.name }}{% endblock %}
+{% block content %}
+{% set judges_url = url_for("availability_page", slug=tournament.slug, grid="judges") %}
+{% set rooms_url = url_for("availability_page", slug=tournament.slug, grid="rooms") %}
+<h1>{{ round.name }}</h1>
+{% if not round.progress.is_finished %}
+<p>Available: <a href="{{ judges_url }}">{{ count(available.judges, "judge") }}</a> and <a href="{{ rooms_url }}">{{ count(available.rooms, "room") }}</a>.</p>
+{% if breaking_judge_count == 0 %}
+<p>There is no <a href="{{ url_for('judge_break_page', slug=tournament.slug) }}">judge break</a>, so every judge can judge.</p>
+{% else %}
+<p>{{ count(breaking_judge_count, "judge") }} in the <a href="{{ url_for('judge_break_page', slug=tournament.slug) }}">judge break</a>.</p>
+{% endif %}
+{% endif %}
+{% if not round.progress.is_drawn %}
+{% if categories %}
+<ul>
+    {% for category in categories %}
+    <li>
+        <a href="{{ url_for('break_category_page', slug=tournament.slug, category_id=category.id) }}">{{ category.name }}</a>
+        {%- if category.id in ready -%}
+        : {{ count(ready[category.id].team_ids | length, "debate") }}.
+        {%- else %} cannot be drawn, because {{ not_ready_in_words(not_ready[category.id]) }}.
+        {%- endif %}
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p>No break category has this round. <a href="{{ url_for('breaks_page', slug=tournament.slug) }}">Choose the rounds of each break</a>.</p>
+{% endif %}
+{% for category in behind_standings %}
+<p role="alert">The <a href="{{ url_for('break_category_page', slug=tournament.slug, category_id=category.id) }}">{{ category.name }}</a> break no longer has the best teams that can break.</p>
+{% endfor %}
+{% for unfinished in unfinished_rounds %}
+<p><a href="{{ url_for('round_page', slug=tournament.slug, round_id=unfinished.id) }}">{{ unfinished.name }}</a> has to be finished first.</p>
+{% endfor %}
+{% if teams_in_multiple_debates %}
+<p>{{ teams_in_multiple_debates | join(", ") }} would be in more than one debate. Give the categories different rounds.</p>
+{% endif %}
+{% if can_be_drawn %}
+{% if available.rooms < debates_to_draw %}
+<p>
+    {{ count(debates_to_draw, "debate") }} to draw, but {{ count(available.rooms, "room") }} available.
+    <a href="{{ url_for('rooms_page', slug=tournament.slug) }}">Add {{ count(debates_to_draw - available.rooms, "room") }}</a> or <a href="{{ rooms_url }}">make more available</a> before drawing this round.
+</p>
+{% else %}
+<form method="post" action="{{ url_for('draw_round', slug=tournament.slug, round_id=round.id) }}">
+    <button>Draw {{ round.name }}</button>
+</form>
+{% endif %}
+{% endif %}
+{% if not is_in_drawn_break %}
+{{ delete_form(
+    url_for("remove_round", slug=tournament.slug, round_id=round.id),
+    "Delete " ~ round.name,
+    "This also deletes " ~ count(motion_count, "motion") ~ ", and cannot be undone."
+        if motion_count > 0 else "A break category that has this round will need another."
+) }}
+{% endif %}
+{% else %}
+{% include "drawn_round.html" %}
+
+<h2>Debates</h2>
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Debate</th>
+            <th scope="col">Room</th>
+            {% for position in positions %}
+            <th scope="col">{{ position_name(position) }}</th>
+            {% endfor %}
+            <th scope="col">Ballot</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for debate_id, debate_name in debate_names.items() %}
+        {% set details = details_of[debate_id] %}
+        <tr>
+            <th scope="row">{{ debate_name }}</th>
+            <td>{{ details.room.name }}{% if not details.has_ballot %} (<a href="{{ url_for('move_debate_page', slug=tournament.slug, debate_id=details.id) }}">move</a>){% endif %}</td>
+            {% for position in positions %}
+            <td>{{ details.teams[position].name }}{% if details.has_ballot and position in details.debate.ballot.advancing %}: {{ "won" if details.debate.advancing_count == 1 else "advanced" }}{% endif %}</td>
+            {% endfor %}
+            <td><a href="{{ url_for('elimination_ballot_page', slug=tournament.slug, debate_id=details.id) }}">{{ "Correct ballot" if details.has_ballot else "Enter ballot" }}</a></td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% if not entered %}
+{% include "delete_draw.html" %}
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -102,7 +102,7 @@ def _save_ballot(client: TestClient, *, debate_id: int) -> None:
     }
     client.put(
         f"/api/v1/debates/{debate_id}/ballot",
-        json={"revision": 0, "speeches": speeches},
+        json={"type": "preliminary", "revision": 0, "speeches": speeches},
     ).raise_for_status()
 
 
@@ -324,12 +324,12 @@ def test_page_lists_what_the_panels_still_need() -> None:
 
     assert "Debates without a chair" in page.text
     assert "Marie Stopes, panellist in Room 3.204" in page.text
-    assert "1 debate without a chair" in round_page.text
+    assert "1 debate is without a chair" in round_page.text
     assert "1 judge on a debate is not available" in round_page.text
 
 
 def test_held_debate_asks_for_nothing_more() -> None:
-    """It is over, so no chair, judge, acceptance, or announcement is chased."""
+    """It is over, so no chair, judge, acceptance, or announcement is asked for."""
     with http_client() as client:
         _draw_round(client)
         client.post(
@@ -445,8 +445,14 @@ def test_conflict_between_seated_judges_is_listed_once_until_it_is_accepted() ->
 
 @pytest.mark.parametrize(
     ("judge_id", "status"),
-    [(3, http.HTTPStatus.CONFLICT), (2, http.HTTPStatus.NOT_FOUND)],
-    ids=["judge does not have the conflict", "judge is not on the debate"],
+    [
+        pytest.param(
+            3,
+            http.HTTPStatus.CONFLICT,
+            id="judge does not have the conflict",
+        ),
+        pytest.param(2, http.HTTPStatus.NOT_FOUND, id="judge is not on the debate"),
+    ],
 )
 def test_old_page_cannot_accept_a_conflict(
     judge_id: int,
@@ -554,16 +560,21 @@ def test_draw_is_cleared_of_judges_before_it_is_deleted() -> None:
 @pytest.mark.parametrize(
     "shown",
     [
-        ['{"judge_id":3,"debate_id":1,"role":"chair"}'],
-        [
-            '{"judge_id":3,"debate_id":1,"role":"panellist"}',
-            '{"judge_id":2,"debate_id":1,"role":"panellist"}',
-        ],
+        pytest.param(
+            ['{"judge_id":3,"debate_id":1,"role":"chair"}'],
+            id="a judge has been added since",
+        ),
+        pytest.param(
+            [
+                '{"judge_id":3,"debate_id":1,"role":"panellist"}',
+                '{"judge_id":2,"debate_id":1,"role":"panellist"}',
+            ],
+            id="a judge has changed role since",
+        ),
     ],
-    ids=["a judge has been added since", "a judge has changed role since"],
 )
 def test_old_page_cannot_take_every_judge_off(shown: list[str]) -> None:
-    """Judges are not swept off unless they all sit where the page showed them."""
+    """Judges are not taken off unless they all sit where the page showed them."""
     with http_client() as client:
         _draw_round(client)
         client.post(

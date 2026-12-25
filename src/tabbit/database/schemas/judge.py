@@ -6,6 +6,7 @@ from tabbit.database.schemas.conflict import JudgeInstitutionConflict
 from tabbit.database.schemas.conflict import JudgeSpeakerConflict
 from tabbit.database.schemas.conflict_kind import ConflictKind
 from tabbit.database.schemas.institution import Institution
+from tabbit.debating.judges import Availability
 from tabbit.debating.judges import Conflict
 from tabbit.debating.judges import JudgeRole
 from tabbit.debating.panels import Place
@@ -78,14 +79,14 @@ class ListJudgesQuery:
 @dataclass(frozen=True, slots=True)
 class JudgeAvailability:
     judge: Judge
-    is_available: bool
+    availability: Availability
 
 
 @final
 @dataclass(frozen=True, slots=True)
 class JudgePlace:
     judge: Judge
-    is_available: bool
+    availability: Availability
     place: Place
     accepted_conflicts: Sequence[Conflict]
     unaccepted_conflicts: Sequence[Conflict]

@@ -60,7 +60,7 @@ def test_ballot_is_saved() -> None:
         speeches["opening_government"].reverse()
         response = client.put(
             "/api/v1/debates/1/ballot",
-            json={"revision": 0, "speeches": speeches},
+            json={"type": "preliminary", "revision": 0, "speeches": speeches},
         )
         saved = client.get("/api/v1/debates/1/ballot").json()
 
@@ -72,7 +72,7 @@ def test_correction_replaces_ballot() -> None:
     """A ballot is corrected by changing what was saved and sending it back."""
     with http_client() as client:
         speeches = _prepare_speeches(client)
-        first = {"revision": 0, "speeches": speeches}
+        first = {"type": "preliminary", "revision": 0, "speeches": speeches}
         client.put("/api/v1/debates/1/ballot", json=first)
         correction = client.get("/api/v1/debates/1/ballot").json()
         correction["speeches"]["opening_government"][0]["points"] = 85
@@ -87,7 +87,7 @@ def test_correction_is_not_undone_by_an_older_one() -> None:
     """A correction is refused if the ballot has been corrected in the meantime."""
     with http_client() as client:
         speeches = _prepare_speeches(client)
-        first = {"revision": 0, "speeches": speeches}
+        first = {"type": "preliminary", "revision": 0, "speeches": speeches}
         client.put("/api/v1/debates/1/ballot", json=first)
         correction = client.get("/api/v1/debates/1/ballot").json()
         correction["speeches"]["opening_government"][0]["points"] = 85
@@ -106,14 +106,18 @@ def test_rejected_correction_keeps_ballot() -> None:
     """A correction that names another team's speaker changes nothing."""
     with http_client() as client:
         speeches = _prepare_speeches(client)
-        first = {"revision": 0, "speeches": speeches}
+        first = {"type": "preliminary", "revision": 0, "speeches": speeches}
         client.put("/api/v1/debates/1/ballot", json=first)
         before = client.get("/api/v1/debates/1/ballot").json()
         other_speaker = speeches["closing_opposition"][1]["speaker_id"]
         speeches["opening_government"][0]["speaker_id"] = other_speaker
         response = client.put(
             "/api/v1/debates/1/ballot",
-            json={"revision": before["revision"], "speeches": speeches},
+            json={
+                "type": "preliminary",
+                "revision": before["revision"],
+                "speeches": speeches,
+            },
         )
         after = client.get("/api/v1/debates/1/ballot").json()
 
@@ -129,7 +133,7 @@ def test_speaker_can_give_both_speeches() -> None:
         second["speaker_id"] = first["speaker_id"]
         response = client.put(
             "/api/v1/debates/1/ballot",
-            json={"revision": 0, "speeches": speeches},
+            json={"type": "preliminary", "revision": 0, "speeches": speeches},
         )
         saved = client.get("/api/v1/debates/1/ballot").json()
 
@@ -144,25 +148,25 @@ def test_invalid_speech_is_rejected() -> None:
         speeches["closing_government"][1]["points"] = 101
         response = client.put(
             "/api/v1/debates/1/ballot",
-            json={"revision": 0, "speeches": speeches},
+            json={"type": "preliminary", "revision": 0, "speeches": speeches},
         )
         missing = client.get("/api/v1/debates/1/ballot")
 
     [error] = response.json()["errors"]
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
-    assert error["loc"] == ["body", "speeches", "closing_government", 1]
+    assert error["loc"] == ["body", "preliminary", "speeches", "closing_government", 1]
     assert "Points must be a whole number from 50 to 100." in error["msg"]
     assert missing.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_tied_ballot_is_rejected() -> None:
-    """A ballot is rejected if two teams have the same total points."""
+    """A ballot is refused if two teams have the same total points."""
     with http_client() as client:
         speeches = _prepare_speeches(client)
         speeches["opening_government"][0]["points"] = 78
         response = client.put(
             "/api/v1/debates/1/ballot",
-            json={"revision": 0, "speeches": speeches},
+            json={"type": "preliminary", "revision": 0, "speeches": speeches},
         )
 
     [error] = response.json()["errors"]
@@ -176,7 +180,7 @@ def test_missing_debate_cannot_have_a_ballot() -> None:
         speeches = _prepare_speeches(client)
         response = client.put(
             "/api/v1/debates/2/ballot",
-            json={"revision": 0, "speeches": speeches},
+            json={"type": "preliminary", "revision": 0, "speeches": speeches},
         )
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
@@ -199,7 +203,7 @@ def test_speaker_on_a_ballot_cannot_be_deleted() -> None:
         speeches = _prepare_speeches(client)
         client.put(
             "/api/v1/debates/1/ballot",
-            json={"revision": 0, "speeches": speeches},
+            json={"type": "preliminary", "revision": 0, "speeches": speeches},
         )
         response = client.delete("/api/v1/speakers/1")
         saved = client.get("/api/v1/debates/1/ballot").json()
@@ -214,7 +218,7 @@ def test_draw_with_a_ballot_cannot_be_deleted() -> None:
         speeches = _prepare_speeches(client)
         client.put(
             "/api/v1/debates/1/ballot",
-            json={"revision": 0, "speeches": speeches},
+            json={"type": "preliminary", "revision": 0, "speeches": speeches},
         )
         response = client.delete("/api/v1/rounds/1/draw")
         saved = client.get("/api/v1/debates/1/ballot").json()
@@ -230,7 +234,7 @@ def test_tournament_with_a_ballot_can_be_deleted() -> None:
         speeches = _prepare_speeches(client)
         saved = client.put(
             "/api/v1/debates/1/ballot",
-            json={"revision": 0, "speeches": speeches},
+            json={"type": "preliminary", "revision": 0, "speeches": speeches},
         )
         response = client.delete("/api/v1/tournaments/1")
         missing = client.get("/api/v1/debates/1/ballot")

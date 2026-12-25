@@ -14,18 +14,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tabbit.database import models
 from tabbit.database.operations.round import TabbitRoundDrawnError
 from tabbit.database.schemas.team import TeamAvailability
+from tabbit.debating.rounds import RoundKind
+from tabbit.debating.rounds import TabbitEliminationRoundError
 
 
 def misses_round() -> ColumnElement[bool]:
     """Say whether a team misses a round, in a query that has both.
 
-    Only the teams in its debates are in a round that has been drawn, so a team that
-    is added later has missed it.
+    A drawn round has only the teams in its debates. An undrawn elimination round has
+    none, because a team reaches one by breaking or advancing.
     """
     is_unavailable = exists().where(
         models.UnavailableTeam.round_id == models.Round.id,
         models.UnavailableTeam.team_id == models.Team.id,
     )
+    is_elimination = models.Round.kind == RoundKind.ELIMINATION
     is_drawn = exists().where(models.Debate.round_id == models.Round.id)
     is_in_draw = exists().where(
         models.DebateTeam.round_id == models.Round.id,
@@ -34,7 +37,7 @@ def misses_round() -> ColumnElement[bool]:
     return or_(
         is_unavailable.correlate(models.Round, models.Team),
         and_(
-            is_drawn.correlate(models.Round),
+            or_(is_elimination, is_drawn.correlate(models.Round)),
             ~is_in_draw.correlate(models.Round, models.Team),
         ),
     )
@@ -80,8 +83,19 @@ async def change_team_availability(
     `changes` says whether each team that changes is to be available, by team ID.
 
     Raises:
-        TabbitRoundDrawnError: If a round has debates, which the teams are already in.
+        TabbitEliminationRoundError: If a round is an elimination round.
+        TabbitRoundDrawnError: If a round has debates.
     """
+    is_any_elimination = await session.scalars(
+        select(
+            exists().where(
+                models.Round.id.in_(round_ids),
+                models.Round.kind == RoundKind.ELIMINATION,
+            ),
+        ),
+    )
+    if is_any_elimination.one():
+        raise TabbitEliminationRoundError
     is_drawn = await session.scalars(
         select(exists().where(models.Debate.round_id.in_(round_ids))),
     )
@@ -103,8 +117,14 @@ async def change_team_availability(
                 models.UnavailableTeam.round_id,
                 models.UnavailableTeam.team_id,
                 models.UnavailableTeam.tournament_id,
+                models.UnavailableTeam.round_kind,
             ],
-            select(models.Round.id, models.Team.id, models.Team.tournament_id)
+            select(
+                models.Round.id,
+                models.Team.id,
+                models.Team.tournament_id,
+                models.Round.kind,
+            )
             .join(
                 models.Team,
                 models.Team.tournament_id == models.Round.tournament_id,

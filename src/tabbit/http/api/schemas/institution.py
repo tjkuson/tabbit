@@ -12,14 +12,8 @@ from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
 class InstitutionBase(BaseModel):
-    name: NonBlankStr = Field(
-        description="The name of the institution.",
-        examples=["Manchester Debating Union"],
-    )
-    tournament_id: StrictPositiveInt64 = Field(
-        description="The tournament ID.",
-        examples=[42],
-    )
+    name: NonBlankStr = Field(examples=["Manchester Debating Union"])
+    tournament_id: StrictPositiveInt64 = Field(examples=[42])
 
 
 @final
@@ -31,10 +25,7 @@ class InstitutionCreate(InstitutionBase):
 class Institution(InstitutionBase):
     model_config = ConfigDict(from_attributes=True)
 
-    id: int = Field(
-        description="The institution ID.",
-        examples=[42],
-    )
+    id: int = Field(examples=[42])
 
 
 @final
@@ -43,7 +34,6 @@ class InstitutionPatch(BaseModel):
 
     name: NonBlankStr | MISSING = Field(
         default=MISSING,
-        description="The updated name of the institution; not updated if unset.",
         examples=["Manchester Debating Union"],
     )
 
@@ -52,9 +42,6 @@ class InstitutionPatch(BaseModel):
 class ListInstitutionsQuery(Page):
     name: str | None = Field(
         default=None,
-        description="Optional name filter to search for institution.",
+        description="Only names that contain this text, ignoring case.",
     )
-    tournament_id: PositiveInt64 | None = Field(
-        default=None,
-        description="Optional tournament ID filter to search for an institution.",
-    )
+    tournament_id: PositiveInt64 | None = None

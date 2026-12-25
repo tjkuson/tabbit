@@ -82,7 +82,7 @@ def test_round_with_too_few_teams_is_not_drawn() -> None:
 
 
 def test_drawn_round_cannot_be_deleted() -> None:
-    """Deleting a round does not delete a draw that the user may not know about."""
+    """Deleting a round does not delete a draw that the director may not know about."""
     with http_client() as client:
         round_id = _create_round(client, teams=4)
         drawn = client.post(f"/api/v1/rounds/{round_id}/draw").json()
@@ -169,7 +169,7 @@ def test_next_round_is_drawn_from_the_results() -> None:
             }
             client.put(
                 f"/api/v1/debates/{debate['id']}/ballot",
-                json={"revision": 0, "speeches": speeches},
+                json={"type": "preliminary", "revision": 0, "speeches": speeches},
             )
         second_round = client.post("/api/v1/rounds/2/draw").json()
 
@@ -179,6 +179,54 @@ def test_next_round_is_drawn_from_the_results() -> None:
         for position in ("opening_government", "opening_opposition")
     )
     assert winners in [sorted(debate["team_ids"].values()) for debate in second_round]
+
+
+def test_next_round_does_not_wait_for_an_elimination_round() -> None:
+    """Preliminary rounds are held before an elimination round, whatever its number."""
+    points = {
+        "opening_government": 80,
+        "opening_opposition": 75,
+        "closing_government": 70,
+        "closing_opposition": 65,
+    }
+    with http_client() as client:
+        round_id = _create_round(client, teams=4)
+        for team_id in (1, 2, 3, 4):
+            client.post(
+                "/api/v1/speakers",
+                json={"name": "Emmeline", "team_id": team_id, "institution_id": None},
+            )
+        [debate] = client.post(f"/api/v1/rounds/{round_id}/draw").json()
+        client.put(
+            f"/api/v1/debates/{debate['id']}/ballot",
+            json={
+                "type": "preliminary",
+                "revision": 0,
+                "speeches": {
+                    position: [
+                        {"speaker_id": team_id, "points": points[position]},
+                        {"speaker_id": team_id, "points": points[position]},
+                    ]
+                    for position, team_id in debate["team_ids"].items()
+                },
+            },
+        ).raise_for_status()
+        client.post(
+            "/api/v1/rounds",
+            json={
+                "name": "Final",
+                "sequence": 1,
+                "tournament_id": 1,
+                "kind": "elimination",
+            },
+        )
+        client.post(
+            "/api/v1/rounds",
+            json={"name": "Round 2", "sequence": 2, "tournament_id": 1},
+        )
+        response = client.post("/api/v1/rounds/3/draw")
+
+    assert response.status_code == http.HTTPStatus.CREATED
 
 
 def test_next_round_waits_for_every_ballot() -> None:

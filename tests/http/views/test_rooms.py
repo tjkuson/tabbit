@@ -184,7 +184,7 @@ def test_round_lists_moves_to_announce() -> None:
 
 
 def test_draw_page_can_be_marked_as_announced_until_it_is() -> None:
-    """It sends back what it shows, stays on show, and offers to again once changed."""
+    """The form sends back the draw shown, and is offered again after a change."""
     first = '{"debates":[{"debate_id":1,"room_name":"Simon 3.40","judges":[]}]}'
     with http_client() as client:
         _draw_round(client, "Simon 3.40\nSimon 3.41")

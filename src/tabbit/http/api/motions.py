@@ -32,7 +32,7 @@ motions_router: Final = APIRouter(
 @motions_router.post(
     "",
     status_code=http.HTTPStatus.CREATED,
-    responses=conflict_response("The round does not exist", RoundNotFound),
+    responses=conflict_response(RoundNotFound),
 )
 async def create_motion(
     request: Request,

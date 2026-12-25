@@ -12,6 +12,9 @@
     <input id="name" name="name" value="{{ refused.name if refused is not none else team.name }}" autocomplete="off" required>
     <button>Rename team</button>
 </form>
+{% for category in breaks_in %}
+<p>Breaks in <a href="{{ url_for('break_category_page', slug=tournament.slug, category_id=category.id) }}">{{ category.name }}</a>.</p>
+{% endfor %}
 
 <h2>Speakers</h2>
 <ul>
@@ -69,7 +72,7 @@
 {% endif %}
 
 <h2>Debates</h2>
-{% if entered or missing %}
+{% if entered or missing or eliminations %}
 <table>
     <thead>
         <tr>
@@ -88,6 +91,13 @@
             <td>{{ result.speaker_points }}</td>
         </tr>
         {% endfor %}
+        {% for round, position, advancing in eliminations %}
+        <tr>
+            <th scope="row"><a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a></th>
+            <td>{{ position_name(position) }}</td>
+            <td colspan="2">{% if advancing | length == 1 %}{{ "Won" if position in advancing else "Lost" }}{% else %}{{ "Advanced" if position in advancing else "Eliminated" }}{% endif %}</td>
+        </tr>
+        {% endfor %}
         {% for round, position in missing %}
         <tr>
             <th scope="row"><a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a></th>
@@ -99,10 +109,12 @@
 </table>
 {% else %}
 <p>This team has not been in a draw yet.</p>
+{% if not breaks_in %}
 {{ delete_form(
     url_for("remove_team", slug=tournament.slug, team_id=team.id),
     "Delete " ~ team.name,
     "This also deletes the team's speakers, and cannot be undone."
 ) }}
+{% endif %}
 {% endif %}
 {% endblock %}

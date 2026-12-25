@@ -1,5 +1,3 @@
-"""The grids of which teams, judges, and rooms are available for each round."""
-
 import enum
 import http
 from collections.abc import Mapping
@@ -23,6 +21,7 @@ from pydantic import StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database.operations import announcement
+from tabbit.database.operations import breaks
 from tabbit.database.operations import institution as institution_crud
 from tabbit.database.operations import judge as judge_crud
 from tabbit.database.operations import judge_availability
@@ -41,7 +40,7 @@ from tabbit.debating.announcements import Announcement
 from tabbit.debating.announcements import Unannounced
 from tabbit.debating.british_parliamentary import Turnout
 from tabbit.debating.rooms import TabbitRoomShortageError
-from tabbit.debating.rounds import Progress
+from tabbit.debating.rounds import RoundKind
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.views.dependencies import RoundsDep
 from tabbit.http.views.dependencies import TournamentDep
@@ -62,13 +61,13 @@ class Grid(enum.Enum):
     JUDGES = "judges"
     ROOMS = "rooms"
 
-    def can_change(self, progress: Progress) -> bool:
-        """Say whether a round can still change. A drawn round has its teams."""
+    def can_change(self, round_: RoundDetails) -> bool:
         match self:
             case Grid.TEAMS:
-                return not progress.is_drawn
+                is_preliminary = round_.kind == RoundKind.PRELIMINARY
+                return is_preliminary and not round_.progress.is_drawn
             case Grid.JUDGES | Grid.ROOMS:
-                return not progress.is_finished
+                return not round_.progress.is_finished
             case _:  # pragma: no cover
                 assert_never(self)
 
@@ -92,19 +91,15 @@ class Row:
 class RoundSummary:
     round: RoundDetails
     available: AvailableCounts
+    turnout: Turnout
     moved_debates: int
     debates_without_chair: int
     absent_judges: int
 
     @property
-    def missing_teams(self) -> int:
-        return Turnout(self.available.teams).missing_teams
-
-    @property
     def missing_chairs(self) -> int:
         """Count the chairs that the round is short of, before it is drawn."""
-        debates = Turnout(self.available.teams).full_debates
-        return max(debates - self.available.chairs, 0)
+        return max(self.turnout.full_debates - self.available.chairs, 0)
 
     @property
     def missing_rooms(self) -> int:
@@ -114,11 +109,11 @@ class RoundSummary:
     def _debates_to_hold(self) -> int:
         if self.round.progress.is_drawn:
             return self.round.progress.missing_ballots
-        return Turnout(self.available.teams).full_debates
+        return self.turnout.full_debates
 
 
 async def _list_open_rounds(grid: Grid, rounds: RoundsDep) -> list[RoundDetails]:
-    return [round_ for round_ in rounds if grid.can_change(round_.progress)]
+    return [round_ for round_ in rounds if grid.can_change(round_)]
 
 
 type OpenRoundsDep = Annotated[list[RoundDetails], Depends(_list_open_rounds)]
@@ -127,7 +122,7 @@ type SearchText = Annotated[str, StringConstraints(strip_whitespace=True)]
 
 
 @final
-class TickForm(BaseModel):
+class OneTickForm(BaseModel):
     """Whether a box is ticked, and the rounds that the page shows.
 
     Browsers do not send a box that is not ticked, so a missing one means no.
@@ -141,14 +136,17 @@ class TickForm(BaseModel):
 
 @final
 class ManyTicksForm(BaseModel):
-    """What to change the boxes to, in these rows, from one round to another."""
+    """What to change the boxes to, in these rows, from one round to another.
+
+    The rounds are given by their position among those that the page shows.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     is_available: bool
     row_ids: Json[list[PositiveInt64]]
-    first_sequence: PositiveInt64
-    last_sequence: PositiveInt64
+    first_position: PositiveInt64
+    last_position: PositiveInt64
     shown_round_ids: Json[list[PositiveInt64]]
     search: SearchText = ""
 
@@ -187,8 +185,8 @@ async def change_many(
     has_same_rounds = form.shown_round_ids == [round_.id for round_ in open_rounds]
     round_ids = [
         round_.id
-        for round_ in open_rounds
-        if form.first_sequence <= round_.sequence <= form.last_sequence
+        for position, round_ in enumerate(open_rounds, start=1)
+        if form.first_position <= position <= form.last_position
     ]
     if not has_every_row or not has_same_rounds:
         refusal = _OUT_OF_DATE
@@ -233,7 +231,7 @@ async def change_one(
     grid: Grid,
     row_id: PositiveInt64,
     round_id: PositiveInt64,
-    form: Annotated[TickForm, Form()],
+    form: Annotated[OneTickForm, Form()],
     session: SessionDep,
 ) -> Response:
     """Tick or untick one box, and send back the new totals.
@@ -313,6 +311,11 @@ async def _describe_page(
         "rounds": await _summarise_rounds(session, tournament, open_rounds),
         "rows": [row for row in rows if search.casefold() in row.label.casefold()],
         "absences": await _list_absences(session, tournament, grid),
+        "not_in_judge_break": await _list_judges_not_in_judge_break(
+            session,
+            tournament,
+            grid,
+        ),
         "search": search,
     }
 
@@ -325,18 +328,31 @@ async def _summarise_rounds(
     counts = await count_available(session, tournament.id)
     summaries = []
     for round_ in open_rounds:
+        teams = await _count_teams(session, round_, counts[round_.id])
         moved_debates = await _count_moved_debates(session, round_.id)
         without_chair = await panel.count_debates_without_chair(session, round_.id)
         absent_judges = await panel.count_absent_judges(session, round_.id)
         summary = RoundSummary(
             round=round_,
             available=counts[round_.id],
+            turnout=Turnout(teams),
             moved_debates=moved_debates,
             debates_without_chair=without_chair,
             absent_judges=absent_judges,
         )
         summaries.append(summary)
     return summaries
+
+
+async def _count_teams(
+    session: AsyncSession,
+    round_: RoundDetails,
+    available: AvailableCounts,
+) -> int:
+    if round_.kind == RoundKind.PRELIMINARY or round_.progress.is_drawn:
+        return available.teams
+
+    return await breaks.count_teams_to_draw(session, round_.id)
 
 
 async def _count_moved_debates(session: AsyncSession, round_id: int) -> int:
@@ -371,6 +387,24 @@ async def _list_absences(
         case _:  # pragma: no cover
             assert_never(grid)
     return await list_absences(session, tournament.id)
+
+
+async def _list_judges_not_in_judge_break(
+    session: AsyncSession,
+    tournament: Tournament,
+    grid: Grid,
+) -> set[tuple[int, int]]:
+    """List the round ID and row ID of every box that the judge break rules out."""
+    match grid:
+        case Grid.TEAMS | Grid.ROOMS:
+            return set()
+        case Grid.JUDGES:
+            return await judge_availability.list_judges_not_in_judge_break(
+                session,
+                tournament.id,
+            )
+        case _:  # pragma: no cover
+            assert_never(grid)
 
 
 async def _list_rows(

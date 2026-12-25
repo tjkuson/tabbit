@@ -8,7 +8,7 @@
 <tr>
     <th scope="row">Teams available</th>
     {% for summary in rounds %}
-    <td>{{ summary.available.teams }}{% if summary.missing_teams > 0 %} (add {{ summary.missing_teams }}){% endif %}</td>
+    <td>{{ summary.turnout.teams }}{% if summary.turnout.missing_teams > 0 %} (add {{ summary.turnout.missing_teams }}){% endif %}</td>
     {% endfor %}
 </tr>
 <tr>

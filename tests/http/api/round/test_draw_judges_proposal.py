@@ -75,7 +75,7 @@ def _save_ballot(client: TestClient, *, debate_id: int) -> None:
     }
     client.put(
         f"/api/v1/debates/{debate_id}/ballot",
-        json={"revision": 0, "speeches": speeches},
+        json={"type": "preliminary", "revision": 0, "speeches": speeches},
     ).raise_for_status()
 
 
@@ -422,6 +422,51 @@ def test_debates_that_are_level_are_listed_together_in_the_order_of_their_rooms(
         proposal = client.get("/api/v1/rounds/1/draw/judges/proposal").json()
 
     assert proposal["debate_ids_by_importance"] == [[2, 1]]
+
+
+def test_debates_of_an_elimination_round_are_as_important_as_each_other() -> None:
+    """Team points only decide which debate matters more in a preliminary round."""
+    with http_client() as client:
+        _draw_round(client, teams=8)
+        _save_ballot(client, debate_id=1)
+        _save_ballot(client, debate_id=2)
+        standings = client.get("/api/v1/tournaments/1/standings").json()
+        best_first = [standing["team_id"] for standing in standings]
+        for name, sequence in [("Open", 1), ("Novice", 2)]:
+            client.post(
+                "/api/v1/break-categories",
+                json={
+                    "name": name,
+                    "tournament_id": 1,
+                    "sequence": sequence,
+                    "size": 4,
+                    "multiple_breaks": "forbidden",
+                    "eligibility": {"type": "every_team"},
+                },
+            )
+        client.put(
+            "/api/v1/break-categories/1/break",
+            json={"team_ids": best_first[:4]},
+        ).raise_for_status()
+        client.put(
+            "/api/v1/break-categories/2/break",
+            json={"team_ids": best_first[4:]},
+        ).raise_for_status()
+        client.post(
+            "/api/v1/rounds",
+            json={
+                "name": "Finals",
+                "sequence": 1,
+                "tournament_id": 1,
+                "kind": "elimination",
+            },
+        )
+        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [2]})
+        client.put("/api/v1/break-categories/2/rounds", json={"round_ids": [2]})
+        client.post("/api/v1/rounds/2/draw").raise_for_status()
+        proposal = client.get("/api/v1/rounds/2/draw/judges/proposal").json()
+
+    assert proposal["debate_ids_by_importance"] == [[3, 4]]
 
 
 def test_round_without_a_draw_has_no_proposal() -> None:

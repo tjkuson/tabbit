@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Mapping
+from typing import assert_never
 from typing import final
 
 from sqlalchemy import func
@@ -18,6 +19,7 @@ from tabbit.debating.panels import Move
 from tabbit.debating.proposals import JudgeAllocation
 from tabbit.debating.proposals import JudgeRecord
 from tabbit.debating.proposals import Proposal
+from tabbit.debating.rounds import RoundKind
 from tabbit.exceptions import TabbitError
 
 
@@ -29,11 +31,7 @@ class TabbitProposalOutOfDateError(TabbitError):
 
 
 async def get_proposal(session: AsyncSession, round_id: int) -> Proposal:
-    """Propose a debate and a role for each of a round's free judges.
-
-    This can take seconds for a large round, so a thread works it out and the event
-    loop is not held up.
-    """
+    """Propose a debate and a role for each of a round's free judges."""
     round_model = await session.get_one(models.Round, round_id)
     panels = await load_panels(session, round_model)
     judges = await list_judges_in_tournament(session, round_model.tournament_id)
@@ -108,5 +106,14 @@ async def _list_debates_by_importance(
     team_ids: dict[DebateId, list[int]] = {}
     for debate_id, team_id in rows:
         team_ids.setdefault(DebateId(debate_id), []).append(team_id)
-    standings = await get_standings(session, round_model.tournament_id)
-    return debates_by_importance(team_ids, [entry.standing for entry in standings])
+    match round_model.kind:
+        case RoundKind.PRELIMINARY:
+            standings = await get_standings(session, round_model.tournament_id)
+            return debates_by_importance(
+                team_ids,
+                [entry.standing for entry in standings],
+            )
+        case RoundKind.ELIMINATION:
+            return [list(team_ids)]
+        case _:  # pragma: no cover
+            assert_never(round_model.kind)

@@ -46,6 +46,7 @@
     {% for seated in panel.absent_judges %}
     <li>
         {{ seated.judge.name }}, {{ seated.role.value }} in {{ panel.debate.room.name }}
+        {%- if seated.availability.value == "not_in_judge_break" %} (not in the <a href="{{ url_for('judge_break_page', slug=tournament.slug) }}">judge break</a>){% endif %}
         {{ take_off_form(url_for('take_judge_off', slug=tournament.slug, debate_id=panel.debate.id, judge_id=seated.judge.id), seated.judge) }}
     </li>
     {% endfor %}
@@ -54,7 +55,7 @@
 {% endif %}
 
 {% for panel in panels %}
-<h2>{{ panel.debate.room.name }}</h2>
+<h2>{{ panel.debate.room.name }}{% if panel.debate.id in debate_names %}: {{ debate_names[panel.debate.id] }}{% endif %}</h2>
 <p>{{ panel.debate.teams.values() | map(attribute="name") | join(", ") }}</p>
 {% if panel.judges %}
 <ul>

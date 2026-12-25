@@ -1,5 +1,3 @@
-"""The rules for who can judge whom."""
-
 import enum
 from collections.abc import Collection
 from collections.abc import Iterable
@@ -40,6 +38,18 @@ class JudgeRole(enum.Enum):
         """Say whether this role is above another. The roles are listed from the top."""
         roles = list(JudgeRole)
         return roles.index(self) < roles.index(other)
+
+
+@final
+class Availability(enum.Enum):
+    """Whether a judge can judge in a round, or why not.
+
+    A judge whom both reasons rule out is `NOT_IN_JUDGE_BREAK`.
+    """
+
+    AVAILABLE = "available"
+    UNAVAILABLE = "unavailable"
+    NOT_IN_JUDGE_BREAK = "not_in_judge_break"
 
 
 @final

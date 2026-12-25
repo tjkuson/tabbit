@@ -1,9 +1,16 @@
-"""The rules for how far a round has got."""
-
+import enum
 from dataclasses import dataclass
 from typing import final
 
 from tabbit.exceptions import TabbitError
+
+
+@final
+class RoundKind(enum.Enum):
+    """A preliminary round counts towards the standings that decide who breaks."""
+
+    PRELIMINARY = "preliminary"
+    ELIMINATION = "elimination"
 
 
 @final
@@ -17,10 +24,13 @@ class TabbitOtherDrawError(TabbitError):
 
 
 @final
+class TabbitEliminationRoundError(TabbitError):
+    pass
+
+
+@final
 @dataclass(frozen=True, slots=True)
 class Progress:
-    """How many debates a round has, and how many of them have a ballot."""
-
     debates: int
     ballots: int
 

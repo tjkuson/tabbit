@@ -17,7 +17,7 @@
 {% if panel.seated or panel.proposed %}
 <ul>
     {% for seated in panel.seated %}
-    <li>{{ seated.judge.name }}: {{ seated.role.value }}, on the debate already{% if not seated.is_available %}, not available{% endif %} (base score {{ seated.judge.base_score }})</li>
+    <li>{{ seated.judge.name }}: {{ seated.role.value }}, on the debate already{% if seated.availability.value != "available" %}, not available{% endif %} (base score {{ seated.judge.base_score }})</li>
     {% endfor %}
     {% for proposed in panel.proposed %}
     <li>

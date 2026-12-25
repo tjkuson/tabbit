@@ -8,6 +8,7 @@ from fastapi import Query
 from fastapi import Request
 from fastapi import Response
 
+from tabbit.database.operations import breaks as breaks_crud
 from tabbit.database.operations import draw
 from tabbit.database.operations import judge as judge_crud
 from tabbit.database.operations import judge_availability
@@ -16,27 +17,36 @@ from tabbit.database.operations import room_allocation
 from tabbit.database.operations import round as crud
 from tabbit.database.operations import team as team_crud
 from tabbit.database.operations import team_availability
+from tabbit.database.operations.breaks import TabbitPreliminaryRoundUnfinishedError
 from tabbit.database.operations.draw import TabbitRoundHasBallotsError
 from tabbit.database.operations.draw import TabbitRoundHasJudgesError
 from tabbit.database.operations.round import TabbitLaterRoundDrawnError
 from tabbit.database.operations.round import TabbitRoundDrawnError
+from tabbit.database.operations.round import TabbitRoundInDrawnBreakError
 from tabbit.database.operations.round import TabbitRoundSequenceTakenError
 from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas import round as db_schemas
 from tabbit.database.session import SessionDep
 from tabbit.debating.british_parliamentary import TabbitRoundUnfinishedError
+from tabbit.debating.elimination import TabbitBreakRoundNotReadyError
+from tabbit.debating.elimination import TabbitRoundWithoutCategoryError
+from tabbit.debating.elimination import TabbitTeamInMultipleDebatesError
 from tabbit.debating.power_pairing.seatings import TabbitTeamCountError
 from tabbit.debating.rooms import TabbitDebateHeldError
 from tabbit.debating.rooms import TabbitRoomShortageError
 from tabbit.debating.rooms import TabbitRoomTakenError
 from tabbit.debating.rooms import TabbitRoomUnavailableError
+from tabbit.debating.rounds import TabbitEliminationRoundError
 from tabbit.debating.rounds import TabbitOtherDrawError
 from tabbit.debating.rounds import TabbitRoundFinishedError
 from tabbit.http.api.enums import Tags
+from tabbit.http.api.problems import BreakRoundNotReady
 from tabbit.http.api.problems import DebateHeld
 from tabbit.http.api.problems import DebatesNotInDraw
 from tabbit.http.api.problems import EarlierRoundUnfinished
+from tabbit.http.api.problems import EliminationRound
 from tabbit.http.api.problems import LaterRoundDrawn
+from tabbit.http.api.problems import PreliminaryRoundUnfinished
 from tabbit.http.api.problems import RefusalError
 from tabbit.http.api.problems import RoomShortage
 from tabbit.http.api.problems import RoomTaken
@@ -45,12 +55,20 @@ from tabbit.http.api.problems import RoundDrawn
 from tabbit.http.api.problems import RoundFinished
 from tabbit.http.api.problems import RoundHasBallots
 from tabbit.http.api.problems import RoundHasJudges
+from tabbit.http.api.problems import RoundInDrawnBreak
+from tabbit.http.api.problems import RoundWithoutBreakCategory
 from tabbit.http.api.problems import SequenceTaken
+from tabbit.http.api.problems import TeamInMultipleDebates
 from tabbit.http.api.problems import TeamsDoNotFillDebates
 from tabbit.http.api.problems import TournamentNotFound
 from tabbit.http.api.problems import conflict_response
 from tabbit.http.api.problems import not_found_response
+from tabbit.http.api.schemas.breaks import CategoryInRound
+from tabbit.http.api.schemas.breaks import DrawnCategory
+from tabbit.http.api.schemas.breaks import NotReadyCategory
+from tabbit.http.api.schemas.breaks import planned_category_from_schema
 from tabbit.http.api.schemas.debate import Debate
+from tabbit.http.api.schemas.debate import debate_from_schema
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.judge import JudgeAvailability
 from tabbit.http.api.schemas.judge import JudgeAvailabilityChange
@@ -74,8 +92,6 @@ rounds_router: Final = APIRouter(
     "",
     status_code=http.HTTPStatus.CREATED,
     responses=conflict_response(
-        "A round with this sequence already exists in this tournament, a later "
-        "round has debates, or the tournament does not exist",
         SequenceTaken,
         LaterRoundDrawn,
         TournamentNotFound,
@@ -93,6 +109,7 @@ async def create_round(
         sequence=round_.sequence,
         name=round_.name,
         abbreviation=round_.abbreviation,
+        kind=round_.kind,
     )
     try:
         db_round = await crud.create_round(session, round_create)
@@ -127,17 +144,21 @@ async def get_round(
     "/{round_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("round")
-    | conflict_response("The round has debates", RoundDrawn),
+    | conflict_response(
+        RoundDrawn,
+        RoundInDrawnBreak,
+    ),
 )
 async def delete_round(
     round_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete a round that has not been drawn."""
     try:
         deleted_id = await crud.delete_round(session, round_id)
     except TabbitRoundDrawnError as exc:
         raise RefusalError(RoundDrawn()) from exc
+    except TabbitRoundInDrawnBreakError as exc:
+        raise RefusalError(RoundInDrawnBreak()) from exc
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
 
@@ -146,8 +167,6 @@ async def delete_round(
     "/{round_id}",
     responses=not_found_response("round")
     | conflict_response(
-        "Round with this sequence already exists, or the round would move and it "
-        "or a later round has debates",
         RoundDrawn,
         SequenceTaken,
         LaterRoundDrawn,
@@ -158,6 +177,7 @@ async def patch_round(
     round_patch: RoundPatch,
     session: SessionDep,
 ) -> Round:
+    """A round cannot move once it has debates, or to before a round that has them."""
     patch_data = round_patch.model_dump()
     db_patch = db_schemas.RoundPatch(**patch_data)
     try:
@@ -189,11 +209,12 @@ async def list_rounds(
     status_code=http.HTTPStatus.CREATED,
     responses=not_found_response("round")
     | conflict_response(
-        "The round already has debates, an earlier round is unfinished, the "
-        "available teams do not fill a whole number of debates, or there are fewer "
-        "available rooms than debates",
         RoundDrawn,
         EarlierRoundUnfinished,
+        PreliminaryRoundUnfinished,
+        RoundWithoutBreakCategory,
+        BreakRoundNotReady,
+        TeamInMultipleDebates,
         TeamsDoNotFillDebates,
         RoomShortage,
     ),
@@ -202,13 +223,30 @@ async def create_draw(
     round_id: PositiveInt64,
     session: SessionDep,
 ) -> list[Debate]:
-    """Draw every available team into debates, using earlier results."""
+    """Draw a round's debates.
+
+    A preliminary round has every available team, drawn using earlier results. An
+    elimination round has the teams of each of its break categories, seated by lot.
+    """
     try:
         db_debates = await draw.create_draw(session, round_id)
     except TabbitRoundDrawnError as exc:
         raise RefusalError(RoundDrawn()) from exc
     except TabbitRoundUnfinishedError as exc:
         raise RefusalError(EarlierRoundUnfinished()) from exc
+    except TabbitPreliminaryRoundUnfinishedError as exc:
+        raise RefusalError(PreliminaryRoundUnfinished()) from exc
+    except TabbitRoundWithoutCategoryError as exc:
+        raise RefusalError(RoundWithoutBreakCategory()) from exc
+    except TabbitBreakRoundNotReadyError as exc:
+        not_ready = [
+            NotReadyCategory(break_category_id=category_id, reason=reason)
+            for category_id, reason in exc.not_ready.items()
+        ]
+        raise RefusalError(BreakRoundNotReady(not_ready=not_ready)) from exc
+    except TabbitTeamInMultipleDebatesError as exc:
+        refusal = TeamInMultipleDebates(team_ids=sorted(exc.team_ids))
+        raise RefusalError(refusal) from exc
     except TabbitTeamCountError as exc:
         refusal = TeamsDoNotFillDebates(
             team_count=exc.team_count,
@@ -220,7 +258,7 @@ async def create_draw(
     if db_debates is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
 
-    return [Debate.model_validate(db_debate) for db_debate in db_debates]
+    return [debate_from_schema(db_debate) for db_debate in db_debates]
 
 
 @rounds_router.delete(
@@ -228,7 +266,6 @@ async def create_draw(
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("round")
     | conflict_response(
-        "The round has ballots, or judges on its debates",
         RoundHasBallots,
         RoundHasJudges,
     ),
@@ -237,7 +274,6 @@ async def delete_draw(
     round_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete every debate in a round, so that it can be drawn again."""
     try:
         deleted_id = await draw.delete_draw(session, round_id)
     except TabbitRoundHasBallotsError as exc:
@@ -253,8 +289,6 @@ async def delete_draw(
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("draw")
     | conflict_response(
-        "One of the debates is not in the draw or has a ballot, the round cannot use "
-        "one of the rooms, or two debates would be in the same room",
         DebatesNotInDraw,
         DebateHeld,
         RoomUnavailable,
@@ -292,7 +326,8 @@ async def list_team_availability(
 ) -> list[TeamAvailability]:
     """List the tournament's teams, and whether each one can debate in the round.
 
-    If the round has debates, only the teams in them are available.
+    A drawn round has only the teams in its debates, and an undrawn elimination round
+    has none.
     """
     if await crud.get_round(session, round_id) is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
@@ -308,7 +343,10 @@ async def list_team_availability(
     "/{round_id}/teams/{team_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("round or team")
-    | conflict_response("The round has debates", RoundDrawn),
+    | conflict_response(
+        RoundDrawn,
+        EliminationRound,
+    ),
 )
 async def put_team_availability(
     round_id: PositiveInt64,
@@ -316,7 +354,6 @@ async def put_team_availability(
     change: TeamAvailabilityChange,
     session: SessionDep,
 ) -> None:
-    """Make a team available or unavailable for a round, but no other."""
     round_ = await crud.get_round(session, round_id)
     if round_ is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
@@ -330,6 +367,8 @@ async def put_team_availability(
             [round_id],
             {team_id: change.is_available},
         )
+    except TabbitEliminationRoundError as exc:
+        raise RefusalError(EliminationRound()) from exc
     except TabbitRoundDrawnError as exc:
         raise RefusalError(RoundDrawn()) from exc
 
@@ -358,7 +397,6 @@ async def list_room_availability(
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("round or room")
     | conflict_response(
-        "Every debate in the round has a ballot, or one would be left without a room",
         RoundFinished,
         RoomShortage,
     ),
@@ -394,6 +432,29 @@ async def put_room_availability(
 
 
 @rounds_router.get(
+    "/{round_id}/break-categories",
+    responses=not_found_response("round"),
+)
+async def list_categories_in_round(
+    round_id: PositiveInt64,
+    session: SessionDep,
+) -> list[CategoryInRound]:
+    """List the break categories that debate in a round, in order of sequence."""
+    if await crud.get_round(session, round_id) is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.")
+
+    drawn = await breaks_crud.list_debate_ids_by_category(session, round_id)
+    if len(drawn) > 0:
+        return [
+            DrawnCategory(break_category_id=category_id, debate_ids=debate_ids)
+            for category_id, debate_ids in drawn.items()
+        ]
+
+    planned = await breaks_crud.plan_round(session, round_id)
+    return [planned_category_from_schema(entry) for entry in planned]
+
+
+@rounds_router.get(
     "/{round_id}/judges",
     responses=not_found_response("round"),
 )
@@ -407,7 +468,7 @@ async def list_judge_availability(
 
     availability = await judge_availability.list_judge_availability(session, round_id)
     return [
-        JudgeAvailability(judge_id=entry.judge.id, is_available=entry.is_available)
+        JudgeAvailability(judge_id=entry.judge.id, availability=entry.availability)
         for entry in availability
     ]
 
@@ -417,7 +478,6 @@ async def list_judge_availability(
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("round or judge")
     | conflict_response(
-        "Every debate in the round already has a ballot",
         RoundFinished,
     ),
 )

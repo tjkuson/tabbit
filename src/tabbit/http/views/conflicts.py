@@ -79,7 +79,6 @@ async def conflicts_page(
     kinds: ConflictKindsDep,
     session: SessionDep,
 ) -> Response:
-    """Show how a tournament treats conflicts, with forms to change it."""
     context = await _conflicts_context(session, tournament, kinds)
     return templates.TemplateResponse(
         request=request,
@@ -95,7 +94,6 @@ async def change_same_institution_rule(
     form: Annotated[SameInstitutionForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Change what happens if a judge and a speaker are from the same institution."""
     await tournament_crud.patch_tournament(
         session,
         tournament.id,
@@ -114,7 +112,6 @@ async def change_panel_institution_rule(
     form: Annotated[PanelInstitutionForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Change what happens if two judges on a debate share an institution."""
     await tournament_crud.patch_tournament(
         session,
         tournament.id,
@@ -134,7 +131,6 @@ async def add_conflict_kind(
     form: Annotated[ConflictKindForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Add a kind of conflict, unless its name is taken."""
     kind_create = ConflictKindCreate(
         tournament_id=tournament.id,
         name=form.name,
@@ -166,7 +162,6 @@ async def change_conflict_kind(
     form: Annotated[ConflictKindForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Change a kind of conflict, unless its new name is taken."""
     kind_patch = ConflictKindPatch(name=form.name, level=form.level)
     try:
         await crud.patch_conflict_kind(session, kind.id, kind_patch)
@@ -192,7 +187,6 @@ async def remove_conflict_kind(
     kind: ConflictKindDep,
     session: SessionDep,
 ) -> Response:
-    """Delete a kind of conflict that no recorded conflict is of."""
     try:
         await crud.delete_conflict_kind(session, kind.id)
     except TabbitConflictKindInUseError as exc:

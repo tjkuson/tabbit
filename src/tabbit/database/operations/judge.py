@@ -11,6 +11,7 @@ from sqlalchemy.orm.interfaces import ORMOption
 from tabbit.database import models
 from tabbit.database.operations.institution import TabbitInstitutionNotFoundError
 from tabbit.database.operations.institution import is_institution_missing
+from tabbit.database.operations.round import round_order
 from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas.judge import Judge
 from tabbit.database.schemas.judge import JudgeCreate
@@ -74,7 +75,7 @@ async def delete_judge(
     session: AsyncSession,
     judge_id: int,
 ) -> int | None:
-    """Delete a judge via its ID.
+    """Delete a judge.
 
     Raises:
         TabbitJudgeOnDebateError: If the judge is on a debate.
@@ -100,7 +101,7 @@ async def list_rounds_judged(session: AsyncSession, judge_id: int) -> list[Round
         select(models.Round)
         .join(models.DebateJudge, models.DebateJudge.round_id == models.Round.id)
         .where(models.DebateJudge.judge_id == judge_id)
-        .order_by(models.Round.sequence),
+        .order_by(*round_order()),
     )
     return [round_model.to_schema() for round_model in round_models]
 

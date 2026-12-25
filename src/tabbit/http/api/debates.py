@@ -13,6 +13,7 @@ from tabbit.http.api.enums import Tags
 from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.debate import Debate
 from tabbit.http.api.schemas.debate import ListDebatesQuery
+from tabbit.http.api.schemas.debate import debate_from_schema
 from tabbit.http.api.schemas.fields import PositiveInt64
 
 debates_router: Final = APIRouter(
@@ -33,7 +34,7 @@ async def get_debate(
     if db_debate is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Debate not found.")
 
-    return Debate.model_validate(db_debate)
+    return debate_from_schema(db_debate)
 
 
 @debates_router.get("")
@@ -43,4 +44,4 @@ async def list_debates(
 ) -> list[Debate]:
     db_query = DBListDebatesQuery(**query.model_dump())
     db_debates = await crud.list_debates(session, db_query)
-    return [Debate.model_validate(db_debate) for db_debate in db_debates]
+    return [debate_from_schema(db_debate) for db_debate in db_debates]

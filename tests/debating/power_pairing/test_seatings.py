@@ -76,7 +76,7 @@ def test_repeat_goes_to_the_team_whose_positions_are_more_even() -> None:
 
 
 def test_bracket_with_two_debates_is_seated_in_every_most_even_way() -> None:
-    """The ways differ in which teams meet, as well as in who takes which position."""
+    """The ways differ in which teams meet, and in who takes which position."""
     proposition, opposition = Side
     choices = PullUpChoices.most_even(
         Side,

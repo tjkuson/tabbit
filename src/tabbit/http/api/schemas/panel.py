@@ -7,18 +7,21 @@ from typing import final
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
-from pydantic import RootModel
 from pydantic import field_validator
 from pydantic import model_validator
 
 from tabbit.database.schemas import judge as db_schemas
 from tabbit.debating import judges
 from tabbit.debating import panels
+from tabbit.debating.judges import Availability
 from tabbit.debating.judges import ConflictLevel
 from tabbit.debating.judges import JudgeRole
 from tabbit.http.api.schemas.conflict import Conflict
 from tabbit.http.api.schemas.conflict import ConflictWithJudgeReason
 from tabbit.http.api.schemas.conflict import ConflictWithSpeakerReason
+from tabbit.http.api.schemas.conflict import conflict_from_domain
+from tabbit.http.api.schemas.conflict import reason_with_judge_from_domain
+from tabbit.http.api.schemas.conflict import reason_with_speaker_from_domain
 from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
@@ -29,14 +32,8 @@ class Seat(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     type: Literal["seat"]
-    debate_id: StrictPositiveInt64 = Field(
-        description="The debate ID.",
-        examples=[42],
-    )
-    role: JudgeRole = Field(
-        description="What the judge does in the debate.",
-        examples=[JudgeRole.CHAIR],
-    )
+    debate_id: StrictPositiveInt64 = Field(examples=[42])
+    role: JudgeRole = Field(examples=[JudgeRole.CHAIR])
 
     @classmethod
     def from_domain(cls, seat: panels.Seat) -> Self:
@@ -58,22 +55,17 @@ class Unplaced(BaseModel):
         return panels.Unplaced()
 
 
-@final
-class Place(RootModel[Annotated[Seat | Unplaced, Field(discriminator="type")]]):
-    """Where a judge is in a round."""
+type Place = Annotated[Seat | Unplaced, Field(discriminator="type")]
 
-    @classmethod
-    def from_domain(cls, place: panels.Place) -> Self:
-        match place:
-            case panels.Seat():
-                return cls(Seat.from_domain(place))
-            case panels.Unplaced():
-                return cls(Unplaced(type="unplaced"))
-            case _:  # pragma: no cover
-                assert_never(place)
 
-    def to_domain(self) -> panels.Place:
-        return self.root.to_domain()
+def place_from_domain(place: panels.Place) -> Place:
+    match place:
+        case panels.Seat():
+            return Seat.from_domain(place)
+        case panels.Unplaced():
+            return Unplaced(type="unplaced")
+        case _:  # pragma: no cover
+            assert_never(place)
 
 
 @final
@@ -83,17 +75,9 @@ class AcceptedConflictWithSpeaker(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     type: Literal["with_speaker"]
-    speaker_id: StrictPositiveInt64 = Field(
-        description="The speaker ID.",
-        examples=[42],
-    )
-    level: ConflictLevel = Field(
-        description="The level of the conflict that is accepted.",
-        examples=[ConflictLevel.NEVER],
-    )
-    reason: ConflictWithSpeakerReason = Field(
-        description="Where the conflict comes from.",
-    )
+    speaker_id: StrictPositiveInt64 = Field(examples=[42])
+    level: ConflictLevel = Field(examples=[ConflictLevel.NEVER])
+    reason: ConflictWithSpeakerReason
 
     @classmethod
     def from_domain(cls, accepted: panels.AcceptedConflictWithSpeaker) -> Self:
@@ -101,7 +85,7 @@ class AcceptedConflictWithSpeaker(BaseModel):
             type="with_speaker",
             speaker_id=accepted.speaker_id,
             level=accepted.level,
-            reason=ConflictWithSpeakerReason.from_domain(accepted.reason),
+            reason=reason_with_speaker_from_domain(accepted.reason),
         )
 
     def to_domain(self) -> panels.AcceptedConflictWithSpeaker:
@@ -119,17 +103,9 @@ class AcceptedConflictWithJudge(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     type: Literal["with_judge"]
-    other_judge_id: StrictPositiveInt64 = Field(
-        description="The ID of the other judge.",
-        examples=[43],
-    )
-    level: ConflictLevel = Field(
-        description="The level of the conflict that is accepted.",
-        examples=[ConflictLevel.NEVER],
-    )
-    reason: ConflictWithJudgeReason = Field(
-        description="Where the conflict comes from.",
-    )
+    other_judge_id: StrictPositiveInt64 = Field(examples=[43])
+    level: ConflictLevel = Field(examples=[ConflictLevel.NEVER])
+    reason: ConflictWithJudgeReason
 
     @classmethod
     def from_domain(cls, accepted: panels.AcceptedConflictWithJudge) -> Self:
@@ -137,7 +113,7 @@ class AcceptedConflictWithJudge(BaseModel):
             type="with_judge",
             other_judge_id=accepted.other_judge_id,
             level=accepted.level,
-            reason=ConflictWithJudgeReason.from_domain(accepted.reason),
+            reason=reason_with_judge_from_domain(accepted.reason),
         )
 
     def to_domain(self) -> panels.AcceptedConflictWithJudge:
@@ -148,29 +124,22 @@ class AcceptedConflictWithJudge(BaseModel):
         )
 
 
-@final
-class AcceptedConflict(
-    RootModel[
-        Annotated[
-            AcceptedConflictWithSpeaker | AcceptedConflictWithJudge,
-            Field(discriminator="type"),
-        ]
-    ],
-):
-    """A conflict that a judge is allowed to sit in spite of."""
+type AcceptedConflict = Annotated[
+    AcceptedConflictWithSpeaker | AcceptedConflictWithJudge,
+    Field(discriminator="type"),
+]
 
-    @classmethod
-    def from_domain(cls, accepted: panels.AcceptedConflict) -> Self:
-        match accepted:
-            case panels.AcceptedConflictWithSpeaker():
-                return cls(AcceptedConflictWithSpeaker.from_domain(accepted))
-            case panels.AcceptedConflictWithJudge():
-                return cls(AcceptedConflictWithJudge.from_domain(accepted))
-            case _:  # pragma: no cover
-                assert_never(accepted)
 
-    def to_domain(self) -> panels.AcceptedConflict:
-        return self.root.to_domain()
+def accepted_conflict_from_domain(
+    accepted: panels.AcceptedConflict,
+) -> AcceptedConflict:
+    match accepted:
+        case panels.AcceptedConflictWithSpeaker():
+            return AcceptedConflictWithSpeaker.from_domain(accepted)
+        case panels.AcceptedConflictWithJudge():
+            return AcceptedConflictWithJudge.from_domain(accepted)
+        case _:  # pragma: no cover
+            assert_never(accepted)
 
 
 @final
@@ -192,16 +161,13 @@ class JudgeMove(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    judge_id: StrictPositiveInt64 = Field(
-        description="The judge ID.",
-        examples=[42],
-    )
+    judge_id: StrictPositiveInt64 = Field(examples=[42])
     origin: Place = Field(
         description=(
             "Where the judge is. If they are somewhere else, nobody is moved."
         ),
     )
-    destination: Place = Field(description="Where the judge goes.")
+    destination: Place
     accepting: list[AcceptedConflict] = Field(
         default=[],
         description=(
@@ -251,44 +217,32 @@ class JudgeMoves(BaseModel):
 class CurrentPlace(BaseModel):
     """Where a judge is, when that is not where a move said."""
 
-    judge_id: int = Field(
-        description="The judge ID.",
-        examples=[42],
-    )
-    place: Place = Field(description="Where the judge is.")
+    judge_id: int = Field(examples=[42])
+    place: Place
 
 
 @final
 class JudgePlace(BaseModel):
     """Where a judge is in a round, and the conflicts that they have in that debate."""
 
-    judge_id: int = Field(
-        description="The judge ID.",
-        examples=[42],
-    )
-    is_available: bool = Field(
-        description="Whether the judge can judge in the round.",
-    )
-    place: Place = Field(description="Where the judge is.")
-    accepted_conflicts: list[Conflict] = Field(
-        description="The conflicts that were accepted for the judge's seat.",
-    )
-    unaccepted_conflicts: list[Conflict] = Field(
-        description="The conflicts that have not been accepted.",
-    )
+    judge_id: int = Field(examples=[42])
+    availability: Availability = Field(examples=[Availability.AVAILABLE])
+    place: Place
+    accepted_conflicts: list[Conflict]
+    unaccepted_conflicts: list[Conflict]
 
     @classmethod
     def from_schema(cls, judge_place: db_schemas.JudgePlace) -> Self:
         return cls(
             judge_id=judge_place.judge.id,
-            is_available=judge_place.is_available,
-            place=Place.from_domain(judge_place.place),
+            availability=judge_place.availability,
+            place=place_from_domain(judge_place.place),
             accepted_conflicts=[
-                Conflict.from_domain(conflict)
+                conflict_from_domain(conflict)
                 for conflict in judge_place.accepted_conflicts
             ],
             unaccepted_conflicts=[
-                Conflict.from_domain(conflict)
+                conflict_from_domain(conflict)
                 for conflict in judge_place.unaccepted_conflicts
             ],
         )

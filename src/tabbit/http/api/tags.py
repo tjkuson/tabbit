@@ -10,6 +10,7 @@ from fastapi import Response
 
 from tabbit.database.operations import tag as crud
 from tabbit.database.operations.speaker import TabbitSpeakersNotFoundError
+from tabbit.database.operations.tag import TabbitTagInUseError
 from tabbit.database.operations.tag import TabbitTagNameTakenError
 from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas import tag as db_schemas
@@ -20,6 +21,7 @@ from tabbit.http.api.problems import JudgesNotFound
 from tabbit.http.api.problems import NameTaken
 from tabbit.http.api.problems import RefusalError
 from tabbit.http.api.problems import SpeakersNotFound
+from tabbit.http.api.problems import TagInUse
 from tabbit.http.api.problems import TournamentNotFound
 from tabbit.http.api.problems import conflict_response
 from tabbit.http.api.problems import not_found_response
@@ -43,8 +45,6 @@ tags_router: Final = APIRouter(
     "",
     status_code=http.HTTPStatus.CREATED,
     responses=conflict_response(
-        "A tag with this name already exists in this tournament, "
-        "or the tournament does not exist",
         NameTaken,
         TournamentNotFound,
     ),
@@ -87,13 +87,17 @@ async def get_tag(
 @tags_router.delete(
     "/{tag_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("tag"),
+    responses=not_found_response("tag") | conflict_response(TagInUse),
 )
 async def delete_tag(
     tag_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    deleted_id = await crud.delete_tag(session, tag_id)
+    """Delete a tag, which takes it off every speaker and judge."""
+    try:
+        deleted_id = await crud.delete_tag(session, tag_id)
+    except TabbitTagInUseError as exc:
+        raise RefusalError(TagInUse()) from exc
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tag not found.")
 
@@ -102,7 +106,6 @@ async def delete_tag(
     "/{tag_id}",
     responses=not_found_response("tag")
     | conflict_response(
-        "A tag with this name already exists in this tournament",
         NameTaken,
     ),
 )
@@ -137,7 +140,6 @@ async def list_tags(
     "/{tag_id}/speakers",
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=conflict_response(
-        "A speaker is not in the same tournament",
         SpeakersNotFound,
     )
     | not_found_response("tag"),
@@ -175,7 +177,7 @@ async def remove_speaker_from_tag(
     if result is None:
         raise HTTPException(
             http.HTTPStatus.NOT_FOUND,
-            "Speaker-tag association not found.",
+            "The speaker did not have the tag.",
         )
 
 
@@ -192,7 +194,6 @@ async def list_speakers_for_tag(
     "/{tag_id}/judges",
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=conflict_response(
-        "A judge is not in the same tournament",
         JudgesNotFound,
     )
     | not_found_response("tag"),
@@ -226,7 +227,7 @@ async def remove_judge_from_tag(
     if result is None:
         raise HTTPException(
             http.HTTPStatus.NOT_FOUND,
-            "Judge-tag association not found.",
+            "The judge did not have the tag.",
         )
 
 

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Judge break - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Judge break</h1>
+{% if judges %}
+{% if not breaking_ids %}
+<p>No judge is in the judge break, so every judge can judge the elimination rounds.</p>
+{% endif %}
+<form method="post" action="{{ url_for('save_judge_break', slug=tournament.slug) }}">
+    {% for judge in judges %}
+    <p>
+        <input id="judge-{{ judge.id }}" type="checkbox" name="judge_ids" value="{{ judge.id }}"{% if judge.id in breaking_ids %} checked{% endif %}>
+        <label for="judge-{{ judge.id }}">{{ judge.name }} ({% if judge.institution_id is not none %}{{ institution_names[judge.institution_id] }}, {% endif %}{{ judge.highest_role.value }}, base score {{ judge.base_score }})</label>
+    </p>
+    {% endfor %}
+    <button>Save the judge break</button>
+</form>
+{% else %}
+<p>There are no judges yet. <a href="{{ url_for('judges_page', slug=tournament.slug) }}">Add the judges</a>.</p>
+{% endif %}
+{% endblock %}

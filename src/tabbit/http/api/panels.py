@@ -59,10 +59,6 @@ async def list_judge_places(
     "/rounds/{round_id}/draw/judges",
     responses=not_found_response("draw")
     | conflict_response(
-        "A judge is not in the tournament, is not where their move starts, or is not "
-        "available; a debate is not in the draw, or would have more than one chair; "
-        "or the conflicts that the request accepts are not the ones that the judges "
-        "have with the debates that they would join",
         JudgesNotFound,
         DebatesNotInDraw,
         JudgesElsewhere,
@@ -128,7 +124,6 @@ async def get_proposal(round_id: PositiveInt64, session: SessionDep) -> Proposal
     "/rounds/{round_id}/draw/judges/proposal",
     responses=not_found_response("draw")
     | conflict_response(
-        "The request does not give the moves that are proposed now",
         ProposalOutOfDate,
     ),
 )
@@ -163,7 +158,6 @@ async def make_proposed_moves(
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("seat")
     | conflict_response(
-        "The judge does not have one of the conflicts with the debate",
         ConflictsNotFound,
     ),
 )
