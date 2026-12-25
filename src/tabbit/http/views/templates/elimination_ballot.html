@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "macros.html" import position_name %}
+{% block title %}Ballot - {{ debate.round.name }} - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Ballot for {{ debate.round.name }} in {{ debate.room.name }}</h1>
+{% if refusal is not none %}
+<p role="alert">This ballot has not been saved. {{ refusal }}</p>
+{% endif %}
+<form method="post" action="{{ url_for('save_elimination_ballot', slug=tournament.slug, debate_id=debate.id) }}">
+    <input type="hidden" name="revision" value="{{ revision }}">
+    <fieldset>
+        <legend>{{ "The team that won" if advancing_count == 1 else "The " ~ advancing_count ~ " teams that advance" }}</legend>
+        {% for position, team in debate.teams.items() %}
+        <p>
+            <input id="{{ position.value }}" type="checkbox" name="advancing" value="{{ position.value }}"{% if position in advancing %} checked{% endif %}>
+            <label for="{{ position.value }}">{{ team.name }} ({{ position_name(position) }})</label>
+        </p>
+        {% endfor %}
+    </fieldset>
+    <button>Save ballot</button>
+</form>
+{% endblock %}

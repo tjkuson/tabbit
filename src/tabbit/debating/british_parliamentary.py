@@ -1,7 +1,6 @@
-"""The rules of British Parliamentary debating."""
-
 import collections
 import enum
+import random
 from collections.abc import Callable
 from collections.abc import Collection
 from collections.abc import Mapping
@@ -12,6 +11,7 @@ from typing import Self
 from typing import assert_never
 from typing import final
 
+from tabbit.debating.elimination import BreakSize
 from tabbit.debating.power_pairing.history import History
 from tabbit.debating.power_pairing.pull_ups import PullUpChoices
 from tabbit.debating.power_pairing.seatings import Seatings
@@ -35,6 +35,19 @@ class TabbitTiedTeamsError(TabbitBallotError):
     def __init__(self, ties: Sequence[Sequence[DebatePosition]]) -> None:
         super().__init__("Two teams cannot have the same total points.")
         self.ties = ties
+
+
+@final
+class TabbitBallotKindError(TabbitBallotError):
+    def __init__(self) -> None:
+        super().__init__("The ballot is not of the kind that the debate takes.")
+
+
+@final
+class TabbitAdvancingCountError(TabbitBallotError):
+    def __init__(self, advancing_count: int) -> None:
+        super().__init__(f"The debate has {advancing_count} advancing teams.")
+        self.advancing_count = advancing_count
 
 
 @final
@@ -78,7 +91,7 @@ class Result:
 
 @final
 @dataclass(frozen=True, slots=True)
-class Ballot:
+class PreliminaryBallot:
     """What the judges decided, with each team's speeches in speaking order."""
 
     speeches: frozendict[DebatePosition, tuple[Speech, Speech]]
@@ -112,12 +125,21 @@ class Ballot:
         }
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class _DrawnDebate:
+@final
+@dataclass(frozen=True, slots=True)
+class EliminationBallot:
+    advancing: frozenset[DebatePosition]
+
+
+type Ballot = PreliminaryBallot | EliminationBallot
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class Seating:
     """The team in each position of a debate."""
 
     team_ids: frozendict[DebatePosition, int]
-    pulled_up: frozenset[int] = frozenset()
 
     def __post_init__(self) -> None:
         if self.team_ids.keys() != set(DebatePosition):
@@ -126,29 +148,107 @@ class _DrawnDebate:
         if len(set(self.team_ids.values())) != len(self.team_ids):
             raise TabbitDebateError("A team cannot have two positions in a debate.")
 
-        if not self.pulled_up <= set(self.team_ids.values()):
-            raise TabbitDebateError("Only a team in the debate can be pulled up.")
+    def position_of(self, team_id: int) -> DebatePosition:
+        positions = {team: position for position, team in self.team_ids.items()}
+        return positions[team_id]
+
+    @classmethod
+    def by_lot(cls, team_ids: Sequence[int], rng: random.Random) -> Self:
+        """Seat the teams by lot, following section 38.1 of the WUDC constitution."""
+        by_lot = rng.sample(team_ids, len(team_ids))
+        return cls(frozendict(zip(DebatePosition, by_lot, strict=True)))
 
 
 @final
 @dataclass(frozen=True, slots=True, kw_only=True)
-class UndecidedDebate(_DrawnDebate):
-    """A debate that has no ballot yet."""
+class UndecidedPreliminaryDebate:
+    seating: Seating
+    pulled_up: frozenset[int] = frozenset()
+
+    def __post_init__(self) -> None:
+        _check_pulled_up(self.seating, self.pulled_up)
 
 
 @final
 @dataclass(frozen=True, slots=True, kw_only=True)
-class DecidedDebate(_DrawnDebate):
-    ballot: Ballot
+class DecidedPreliminaryDebate:
+    seating: Seating
+    pulled_up: frozenset[int] = frozenset()
+    ballot: PreliminaryBallot
+
+    def __post_init__(self) -> None:
+        _check_pulled_up(self.seating, self.pulled_up)
 
     def results(self) -> dict[int, Result]:
         results = self.ballot.results()
         return {
-            team_id: results[position] for position, team_id in self.team_ids.items()
+            team_id: results[position]
+            for position, team_id in self.seating.team_ids.items()
         }
 
 
-type Debate = UndecidedDebate | DecidedDebate
+def _check_pulled_up(seating: Seating, pulled_up: frozenset[int]) -> None:
+    if not pulled_up <= set(seating.team_ids.values()):
+        raise TabbitDebateError("Only a team in the debate can be pulled up.")
+
+
+@final
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UndecidedEliminationDebate:
+    seating: Seating
+    advancing_count: int
+
+
+@final
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DecidedEliminationDebate:
+    seating: Seating
+    advancing_count: int
+    ballot: EliminationBallot
+
+    def __post_init__(self) -> None:
+        if len(self.ballot.advancing) != self.advancing_count:
+            raise TabbitAdvancingCountError(self.advancing_count)
+
+    def advancing_team_ids(self) -> list[int]:
+        return [
+            team_id
+            for position, team_id in self.seating.team_ids.items()
+            if position in self.ballot.advancing
+        ]
+
+
+type PreliminaryDebate = UndecidedPreliminaryDebate | DecidedPreliminaryDebate
+
+type EliminationDebate = UndecidedEliminationDebate | DecidedEliminationDebate
+
+type Debate = PreliminaryDebate | EliminationDebate
+
+type DecidedDebate = DecidedPreliminaryDebate | DecidedEliminationDebate
+
+
+def decide(debate: Debate, ballot: Ballot) -> DecidedDebate:
+    match debate, ballot:
+        case (
+            UndecidedPreliminaryDebate() | DecidedPreliminaryDebate(),
+            PreliminaryBallot(),
+        ):
+            return DecidedPreliminaryDebate(
+                seating=debate.seating,
+                pulled_up=debate.pulled_up,
+                ballot=ballot,
+            )
+        case (
+            UndecidedEliminationDebate() | DecidedEliminationDebate(),
+            EliminationBallot(),
+        ):
+            return DecidedEliminationDebate(
+                seating=debate.seating,
+                advancing_count=debate.advancing_count,
+                ballot=ballot,
+            )
+        case _:
+            raise TabbitBallotKindError
 
 
 type TeamHistory = History[DebatePosition]
@@ -156,7 +256,7 @@ type TeamHistory = History[DebatePosition]
 
 def team_histories(
     team_ids: Collection[int],
-    rounds: Collection[Collection[Debate]],
+    rounds: Collection[Collection[PreliminaryDebate]],
 ) -> dict[int, TeamHistory]:
     """Work out each team's history from the rounds before the one being drawn.
 
@@ -170,9 +270,9 @@ def team_histories(
     finished = []
     for debate in (*debates for debates in rounds):
         match debate:
-            case DecidedDebate():
+            case DecidedPreliminaryDebate():
                 finished.append(debate)
-            case UndecidedDebate():
+            case UndecidedPreliminaryDebate():
                 raise TabbitRoundUnfinishedError
             case _:  # pragma: no cover
                 assert_never(debate)
@@ -185,7 +285,7 @@ def team_histories(
             team_points[team_id] += result.team_points
         for team_id in decided.pulled_up:
             pull_ups[team_id] += 1
-        for position, team_id in decided.team_ids.items():
+        for position, team_id in decided.seating.team_ids.items():
             positions[team_id][position] += 1
 
     return {
@@ -226,11 +326,11 @@ class Turnout:
 def draw(
     histories: Mapping[int, TeamHistory],
     randbelow: Callable[[int], int],
-) -> list[UndecidedDebate]:
+) -> list[UndecidedPreliminaryDebate]:
     """Draw a round by section 36 of the WUDC constitution.
 
     The rules are set out in `docs/reference/draws.md`. `randbelow` makes each
-    choice: given the number of ways that it can be made, it returns a whole number
+    choice. Given the number of ways to make it, `randbelow` returns a whole number
     below that, each with the same chance.
 
     The debates are listed by the lowest team ID in each, so that their order says
@@ -243,8 +343,8 @@ def draw(
     if not Turnout(len(histories)).can_be_drawn:
         raise TabbitTeamCountError(len(histories), len(DebatePosition))
 
-    def lowest_team_id(debate: UndecidedDebate) -> int:
-        return min(debate.team_ids.values())
+    def lowest_team_id(debate: UndecidedPreliminaryDebate) -> int:
+        return min(debate.seating.team_ids.values())
 
     choices = PullUpChoices.most_even(DebatePosition, histories)
     debates = []
@@ -256,8 +356,15 @@ def draw(
                 for team_id in team_ids.values()
                 if histories[team_id].team_points < bracket.points
             )
-            debates.append(UndecidedDebate(team_ids=team_ids, pulled_up=pulled_up))
+            seating = Seating(team_ids)
+            debates.append(
+                UndecidedPreliminaryDebate(seating=seating, pulled_up=pulled_up)
+            )
     return sorted(debates, key=lowest_team_id)
+
+
+def break_size(team_count: int) -> BreakSize:
+    return BreakSize(team_count, teams_per_debate=len(DebatePosition))
 
 
 @final
@@ -269,15 +376,17 @@ class Score:
     speaker_points: int
     firsts: int
     seconds: int
+    draw_strength: int
 
     @classmethod
-    def from_results(cls, results: Collection[Result]) -> Self:
+    def from_results(cls, results: Collection[Result], *, draw_strength: int) -> Self:
         ranks = [result.rank for result in results]
         return cls(
             team_points=sum(result.team_points for result in results),
             speaker_points=sum(result.speaker_points for result in results),
             firsts=ranks.count(1),
             seconds=ranks.count(2),
+            draw_strength=draw_strength,
         )
 
 
@@ -291,7 +400,7 @@ class Standing:
 
 def rank_teams(
     team_ids: Collection[int],
-    debates: Collection[DecidedDebate],
+    debates: Collection[DecidedPreliminaryDebate],
 ) -> list[Standing]:
     """Rank teams from best to worst, with teams that are level sharing a rank."""
     results: dict[int, list[Result]] = {team_id: [] for team_id in team_ids}
@@ -299,8 +408,22 @@ def rank_teams(
         for team_id, result in debate.results().items():
             results[team_id].append(result)
 
+    team_points = {
+        team_id: sum(result.team_points for result in team_results)
+        for team_id, team_results in results.items()
+    }
+    draw_strength = dict.fromkeys(team_ids, 0)
+    for debate in debates:
+        debate_team_ids = debate.seating.team_ids.values()
+        in_debate = sum(team_points[team_id] for team_id in debate_team_ids)
+        for team_id in debate_team_ids:
+            draw_strength[team_id] += in_debate - team_points[team_id]
+
     scores = {
-        team_id: Score.from_results(team_results)
+        team_id: Score.from_results(
+            team_results,
+            draw_strength=draw_strength[team_id],
+        )
         for team_id, team_results in results.items()
     }
     best_first = sorted(scores.values(), reverse=True)

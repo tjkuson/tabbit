@@ -12,14 +12,8 @@ from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
 class MotionBase(BaseModel):
-    round_id: StrictPositiveInt64 = Field(
-        description="The round ID.",
-        examples=[42],
-    )
-    text: NonBlankStr = Field(
-        description="The motion text.",
-        examples=["This House would ban zoos."],
-    )
+    round_id: StrictPositiveInt64 = Field(examples=[42])
+    text: NonBlankStr = Field(examples=["This House would ban zoos."])
 
 
 @final
@@ -28,7 +22,6 @@ class MotionCreate(MotionBase):
 
     infoslide: NonBlankStr | None = Field(
         default=None,
-        description="The infoslide providing additional context for the motion.",
         examples=["Zoos are facilities where animals are kept in captivity."],
     )
 
@@ -37,12 +30,8 @@ class MotionCreate(MotionBase):
 class Motion(MotionBase):
     model_config = ConfigDict(from_attributes=True)
 
-    id: int = Field(
-        description="The motion ID.",
-        examples=[42],
-    )
+    id: int = Field(examples=[42])
     infoslide: str | None = Field(
-        description="The infoslide providing additional context for the motion.",
         examples=["Zoos are facilities where animals are kept in captivity."],
     )
 
@@ -53,23 +42,18 @@ class MotionPatch(BaseModel):
 
     text: NonBlankStr | MISSING = Field(
         default=MISSING,
-        description="The updated motion text; not updated if unset.",
         examples=["This House would legalise all drugs."],
     )
     infoslide: NonBlankStr | MISSING | None = Field(
         default=MISSING,
-        description="The updated infoslide; not updated if unset.",
         examples=["Updated infoslide text."],
     )
 
 
 @final
 class ListMotionsQuery(Page):
-    round_id: PositiveInt64 | None = Field(
-        default=None,
-        description="Optional round ID filter to search for motions.",
-    )
+    round_id: PositiveInt64 | None = None
     text: str | None = Field(
         default=None,
-        description="Optional text filter to search for motions.",
+        description="Only motions that contain this text, ignoring case.",
     )

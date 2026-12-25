@@ -59,8 +59,8 @@ def test_drawn_round_leads_to_its_ballots() -> None:
         _add_teams(client, 8)
         response = client.post("/tournaments/iv/rounds/1/draw")
 
-    assert "/tournaments/iv/debates/1/ballot" in response.text
-    assert "/tournaments/iv/debates/2/ballot" in response.text
+    assert "/tournaments/iv/debates/1/preliminary-ballot" in response.text
+    assert "/tournaments/iv/debates/2/preliminary-ballot" in response.text
 
 
 def test_drawing_twice_keeps_the_first_draw() -> None:
@@ -91,7 +91,7 @@ def test_old_page_cannot_delete_a_newer_draw() -> None:
         response = client.get("/tournaments/iv/rounds/1")
 
     assert refused.status_code == http.HTTPStatus.CONFLICT
-    assert "/tournaments/iv/debates/2/ballot" in response.text
+    assert "/tournaments/iv/debates/2/preliminary-ballot" in response.text
 
 
 def test_old_page_cannot_delete_a_drawn_round() -> None:
@@ -103,7 +103,7 @@ def test_old_page_cannot_delete_a_drawn_round() -> None:
         response = client.get("/tournaments/iv/rounds/1")
 
     assert refused.status_code == http.HTTPStatus.CONFLICT
-    assert "/tournaments/iv/debates/1/ballot" in response.text
+    assert "/tournaments/iv/debates/1/preliminary-ballot" in response.text
 
 
 def test_deleting_a_round_warns_about_its_motions() -> None:

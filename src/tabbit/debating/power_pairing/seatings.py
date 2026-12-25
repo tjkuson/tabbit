@@ -1,4 +1,4 @@
-"""Seating the teams of a bracket: forming debates with one team in each position."""
+"""Forming debates from the teams of a bracket, with one team in each position."""
 
 import collections
 import enum
@@ -98,9 +98,9 @@ class Seatings[Team, Position: enum.Enum]:
     def nth(self, index: int) -> list[frozendict[Position, Team]]:
         """Return the debates of the seating that has this number.
 
-        Positions are given in the opposite order to the count: first to the teams
-        allowed any position, then to the others, taking the teams allowed the same
-        positions together.
+        Positions go first to the teams allowed any position and then to the others,
+        which is the opposite order to the count. Teams allowed the same positions are
+        taken together.
 
         Raises:
             IndexError: If no seating has this number.

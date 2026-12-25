@@ -9,6 +9,7 @@ from fastapi import Request
 from fastapi import Response
 
 from tabbit.database.operations import conflict as conflict_crud
+from tabbit.database.operations import judge_break as judge_break_crud
 from tabbit.database.operations import room as room_crud
 from tabbit.database.operations import standings as standings_crud
 from tabbit.database.operations import tournament as crud
@@ -16,13 +17,17 @@ from tabbit.database.operations.room import TabbitRoomOrderError
 from tabbit.database.operations.tournament import TabbitSlugTakenError
 from tabbit.database.schemas import tournament as db_schemas
 from tabbit.database.session import SessionDep
+from tabbit.debating.judges import TabbitJudgesNotFoundError
 from tabbit.http.api.enums import Tags
+from tabbit.http.api.problems import JudgesNotFound
 from tabbit.http.api.problems import RefusalError
 from tabbit.http.api.problems import RoomOrderMismatch
 from tabbit.http.api.problems import SlugTaken
 from tabbit.http.api.problems import conflict_response
 from tabbit.http.api.problems import not_found_response
+from tabbit.http.api.schemas.breaks import JudgeBreak
 from tabbit.http.api.schemas.conflict import Conflict
+from tabbit.http.api.schemas.conflict import conflict_from_domain
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.room import RoomOrder
 from tabbit.http.api.schemas.standings import Standing
@@ -42,7 +47,6 @@ tournaments_router: Final = APIRouter(
     "",
     status_code=http.HTTPStatus.CREATED,
     responses=conflict_response(
-        "A tournament with this slug already exists",
         SlugTaken,
     ),
 )
@@ -116,8 +120,7 @@ async def delete_tournament(
 
 @tournaments_router.patch(
     "/{tournament_id}",
-    responses=not_found_response("tournament")
-    | conflict_response("A tournament with this slug already exists", SlugTaken),
+    responses=not_found_response("tournament") | conflict_response(SlugTaken),
 )
 async def patch_tournament(
     tournament_id: PositiveInt64,
@@ -144,9 +147,10 @@ async def get_standings(
     tournament_id: PositiveInt64,
     session: SessionDep,
 ) -> list[Standing]:
-    """Rank every team using the ballots saved so far.
+    """Rank every team using the preliminary ballots saved so far.
 
-    Ties on team points are broken by speaker points, then firsts, then seconds.
+    Ties on team points are broken by speaker points, then firsts, then seconds,
+    then draw strength.
     """
     if await crud.get_tournament(session, tournament_id) is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
@@ -172,7 +176,7 @@ async def list_conflicts(
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
 
     conflicts = await conflict_crud.list_conflicts(session, tournament_id)
-    return [Conflict.from_domain(conflict) for conflict in conflicts]
+    return [conflict_from_domain(conflict) for conflict in conflicts]
 
 
 @tournaments_router.get(
@@ -196,7 +200,6 @@ async def get_room_order(
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("tournament")
     | conflict_response(
-        "The order does not have all of the tournament's rooms",
         RoomOrderMismatch,
     ),
 )
@@ -225,3 +228,42 @@ async def list_tournaments(
     return [
         Tournament.model_validate(db_tournament) for db_tournament in db_tournaments
     ]
+
+
+@tournaments_router.get(
+    "/{tournament_id}/judge-break",
+    responses=not_found_response("tournament"),
+)
+async def get_judge_break(
+    tournament_id: PositiveInt64,
+    session: SessionDep,
+) -> JudgeBreak:
+    if await crud.get_tournament(session, tournament_id) is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
+
+    judges = await judge_break_crud.list_breaking_judges(session, tournament_id)
+    return JudgeBreak(judge_ids=sorted(judge.id for judge in judges))
+
+
+@tournaments_router.put(
+    "/{tournament_id}/judge-break",
+    status_code=http.HTTPStatus.NO_CONTENT,
+    responses=not_found_response("tournament") | conflict_response(JudgesNotFound),
+)
+async def put_judge_break(
+    tournament_id: PositiveInt64,
+    judge_break: JudgeBreak,
+    session: SessionDep,
+) -> None:
+    if await crud.get_tournament(session, tournament_id) is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
+
+    try:
+        await judge_break_crud.set_judge_break(
+            session,
+            tournament_id,
+            set(judge_break.judge_ids),
+        )
+    except TabbitJudgesNotFoundError as exc:
+        refusal = JudgesNotFound(judge_ids=sorted(exc.judge_ids))
+        raise RefusalError(refusal) from exc

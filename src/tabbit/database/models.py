@@ -1,13 +1,8 @@
-# SQLAlchemy's ORM constructors return Any-parameterized types, which
+# SQLAlchemy's ORM constructors return Any-parameterised types, which
 # are assignable to Mapped[T] but not subtypes of it.
 # ty: ignore[unsound-assignment]
 
-"""The database's tables.
-
-A table repeats an ID that could be found through another row, such as the
-tournament of a speaker's team, where a composite foreign key or a unique
-constraint needs the column.
-"""
+"""A table repeats a column of a row that it points to where a constraint needs it."""
 
 from typing import final
 
@@ -24,6 +19,8 @@ from sqlalchemy.orm import mapped_column
 from sqlalchemy.orm import relationship
 
 from tabbit.database.enums import TableName
+from tabbit.database.schemas.break_category import BreakCategory as BreakCategorySchema
+from tabbit.database.schemas.breaks import BreakDebate as BreakDebateSchema
 from tabbit.database.schemas.conflict import (
     JudgeInstitutionConflict as JudgeInstitutionConflictSchema,
 )
@@ -36,6 +33,8 @@ from tabbit.database.schemas.conflict import (
 from tabbit.database.schemas.conflict_kind import ConflictKind as ConflictKindSchema
 from tabbit.database.schemas.debate import Debate as DebateSchema
 from tabbit.database.schemas.debate import DebateDetails
+from tabbit.database.schemas.debate import EliminationDebate as EliminationDebateSchema
+from tabbit.database.schemas.debate import PreliminaryDebate as PreliminaryDebateSchema
 from tabbit.database.schemas.institution import Institution as InstitutionSchema
 from tabbit.database.schemas.judge import Judge as JudgeSchema
 from tabbit.database.schemas.judge import JudgeDetails
@@ -48,8 +47,11 @@ from tabbit.database.schemas.tag import Tag as TagSchema
 from tabbit.database.schemas.team import Team as TeamSchema
 from tabbit.database.schemas.team import TeamDetails
 from tabbit.database.schemas.tournament import Tournament as TournamentSchema
+from tabbit.debating import breaks
 from tabbit.debating import british_parliamentary
 from tabbit.debating import judges
+from tabbit.debating.breaks import MultipleBreaks
+from tabbit.debating.breaks import Speakers
 from tabbit.debating.british_parliamentary import DebatePosition
 from tabbit.debating.judges import ALLOWED_BASE_SCORES
 from tabbit.debating.judges import ConflictLevel
@@ -57,6 +59,7 @@ from tabbit.debating.judges import JudgeId
 from tabbit.debating.judges import JudgeRole
 from tabbit.debating.judges import PanelInstitutionRule
 from tabbit.debating.judges import SameInstitutionRule
+from tabbit.debating.rounds import RoundKind
 
 
 class Base(DeclarativeBase):
@@ -202,6 +205,7 @@ class Speaker(Base):
         lazy="raise",
         viewonly=True,
     )
+    tags: Mapped[list[SpeakerTag]] = relationship(lazy="raise", viewonly=True)
 
     def to_schema(self) -> SpeakerSchema:
         return SpeakerSchema(
@@ -332,8 +336,6 @@ class Judge(Base):
 
 @final
 class ConflictKind(Base):
-    """A reason for a conflict."""
-
     __tablename__ = TableName.CONFLICT_KIND
     __table_args__ = (
         UniqueConstraint(
@@ -365,8 +367,6 @@ class ConflictKind(Base):
 
 @final
 class JudgeInstitutionConflict(Base):
-    """A judge's conflict with an institution, such as one that they coach."""
-
     __tablename__ = TableName.JUDGE_INSTITUTION_CONFLICT
     __table_args__ = (
         ForeignKeyConstraint(
@@ -452,8 +452,6 @@ class JudgeSpeakerConflict(Base):
 
 @final
 class SpeakerInstitutionConflict(Base):
-    """A speaker's conflict with an institution, such as one that they have left."""
-
     __tablename__ = TableName.SPEAKER_INSTITUTION_CONFLICT
     __table_args__ = (
         ForeignKeyConstraint(
@@ -586,10 +584,17 @@ class Round(Base):
     __table_args__ = (
         UniqueConstraint(
             "tournament_id",
+            "kind",
             "sequence",
-            name="uq_round_tournament_sequence",
+            name="uq_round_tournament_kind_sequence",
         ),
         UniqueConstraint("tournament_id", "id", name="uq_round_tournament_id"),
+        UniqueConstraint(
+            "tournament_id",
+            "id",
+            "kind",
+            name="uq_round_tournament_id_kind",
+        ),
         {"sqlite_autoincrement": True},
     )
 
@@ -600,6 +605,7 @@ class Round(Base):
     name: Mapped[str]
     abbreviation: Mapped[str | None]
     sequence: Mapped[int]
+    kind: Mapped[RoundKind] = mapped_column(Enum(RoundKind, create_constraint=True))
 
     def to_schema(self) -> RoundSchema:
         return RoundSchema(
@@ -608,6 +614,7 @@ class Round(Base):
             sequence=self.sequence,
             name=self.name,
             abbreviation=self.abbreviation,
+            kind=self.kind,
         )
 
 
@@ -616,8 +623,12 @@ class UnavailableTeam(Base):
     __tablename__ = TableName.UNAVAILABLE_TEAM
     __table_args__ = (
         ForeignKeyConstraint(
-            ["tournament_id", "round_id"],
-            [f"{TableName.ROUND}.tournament_id", f"{TableName.ROUND}.id"],
+            ["tournament_id", "round_id", "round_kind"],
+            [
+                f"{TableName.ROUND}.tournament_id",
+                f"{TableName.ROUND}.id",
+                f"{TableName.ROUND}.kind",
+            ],
             ondelete="CASCADE",
         ),
         ForeignKeyConstraint(
@@ -625,11 +636,18 @@ class UnavailableTeam(Base):
             [f"{TableName.TEAM}.tournament_id", f"{TableName.TEAM}.id"],
             ondelete="CASCADE",
         ),
+        CheckConstraint(
+            f"round_kind = '{RoundKind.PRELIMINARY.name}'",
+            name="ck_unavailable_team_round_kind",
+        ),
     )
 
     round_id: Mapped[int] = mapped_column(primary_key=True)
     team_id: Mapped[int] = mapped_column(primary_key=True, index=True)
     tournament_id: Mapped[int]
+    round_kind: Mapped[RoundKind] = mapped_column(
+        Enum(RoundKind, create_constraint=True),
+    )
 
 
 @final
@@ -738,13 +756,26 @@ class Debate(Base):
     round: Mapped[Round] = relationship(lazy="raise")
     debate_room: Mapped[DebateRoom] = relationship(lazy="raise")
     teams: Mapped[list[DebateTeam]] = relationship(lazy="raise")
+    break_debate: Mapped[BreakDebate | None] = relationship(lazy="raise")
 
     def to_schema(self) -> DebateSchema:
-        return DebateSchema(
+        team_ids = {team.position: team.team_id for team in self.teams}
+        if self.break_debate is None:
+            return PreliminaryDebateSchema(
+                id=self.id,
+                round_id=self.round_id,
+                room_id=self.debate_room.room_id,
+                team_ids=team_ids,
+            )
+
+        return EliminationDebateSchema(
             id=self.id,
             round_id=self.round_id,
             room_id=self.debate_room.room_id,
-            team_ids={team.position: team.team_id for team in self.teams},
+            team_ids=team_ids,
+            break_category_id=self.break_debate.break_category_id,
+            number=self.break_debate.number,
+            advancing_count=self.break_debate.advancing_count,
         )
 
     def to_details(self) -> DebateDetails:
@@ -762,7 +793,7 @@ class Debate(Base):
     def from_domain(
         cls,
         round_model: Round,
-        debate: british_parliamentary.UndecidedDebate,
+        debate: british_parliamentary.UndecidedPreliminaryDebate,
         room_id: int,
     ) -> Debate:
         return cls(
@@ -779,16 +810,55 @@ class Debate(Base):
                     position=position,
                     pulled_up=team_id in debate.pulled_up,
                 )
-                for position, team_id in debate.team_ids.items()
+                for position, team_id in debate.seating.team_ids.items()
             ],
+            break_debate=None,
+        )
+
+    @classmethod
+    def from_break(
+        cls,
+        round_model: Round,
+        break_category_id: int,
+        number: int,
+        debate: british_parliamentary.UndecidedEliminationDebate,
+        room_id: int,
+    ) -> Debate:
+        return cls(
+            round_id=round_model.id,
+            ballot_revision=0,
+            debate_room=DebateRoom(
+                tournament_id=round_model.tournament_id,
+                room_id=room_id,
+            ),
+            teams=[
+                DebateTeam(
+                    tournament_id=round_model.tournament_id,
+                    team_id=team_id,
+                    position=position,
+                    pulled_up=False,
+                )
+                for position, team_id in debate.seating.team_ids.items()
+            ],
+            break_debate=BreakDebate(
+                break_category_id=break_category_id,
+                number=number,
+                advancing_count=debate.advancing_count,
+            ),
         )
 
     def to_domain(self) -> british_parliamentary.Debate:
-        team_ids = frozendict({team.position: team.team_id for team in self.teams})
+        if self.break_debate is None:
+            return self.to_preliminary()
+
+        return self.break_debate.to_domain(self._seating(), self.ballot_revision)
+
+    def to_preliminary(self) -> british_parliamentary.PreliminaryDebate:
+        seating = self._seating()
         pulled_up = frozenset(team.team_id for team in self.teams if team.pulled_up)
         if self.ballot_revision == 0:
-            return british_parliamentary.UndecidedDebate(
-                team_ids=team_ids,
+            return british_parliamentary.UndecidedPreliminaryDebate(
+                seating=seating,
                 pulled_up=pulled_up,
             )
 
@@ -796,11 +866,17 @@ class Debate(Base):
         for team in self.teams:
             first, second = team.speeches
             speeches[team.position] = (first.to_domain(), second.to_domain())
-        return british_parliamentary.DecidedDebate(
-            team_ids=team_ids,
+        return british_parliamentary.DecidedPreliminaryDebate(
+            seating=seating,
             pulled_up=pulled_up,
-            ballot=british_parliamentary.Ballot(speeches=frozendict(speeches)),
+            ballot=british_parliamentary.PreliminaryBallot(
+                speeches=frozendict(speeches)
+            ),
         )
+
+    def _seating(self) -> british_parliamentary.Seating:
+        team_ids = {team.position: team.team_id for team in self.teams}
+        return british_parliamentary.Seating(frozendict(team_ids))
 
 
 @final
@@ -878,10 +954,7 @@ class DebateTeam(Base):
 
 @final
 class DebateJudge(Base):
-    """A judge's seat on the panel of a debate.
-
-    A judge who has a seat cannot be deleted.
-    """
+    """A judge's seat on the panel of a debate."""
 
     __tablename__ = TableName.DEBATE_JUDGE
     __table_args__ = (
@@ -1362,3 +1435,321 @@ class JudgeTag(Base):
     judge_id: Mapped[int] = mapped_column(primary_key=True)
     tag_id: Mapped[int] = mapped_column(primary_key=True, index=True)
     tournament_id: Mapped[int]
+
+
+@final
+class BreakCategory(Base):
+    """The break of a category with a lower sequence is made earlier."""
+
+    __tablename__ = TableName.BREAK_CATEGORY
+    __table_args__ = (
+        UniqueConstraint(
+            "tournament_id",
+            "name",
+            name="uq_break_category_tournament_name",
+        ),
+        UniqueConstraint(
+            "tournament_id",
+            "sequence",
+            name="uq_break_category_tournament_sequence",
+        ),
+        UniqueConstraint(
+            "tournament_id",
+            "id",
+            name="uq_break_category_tournament_id",
+        ),
+        CheckConstraint("size > 0", name="ck_break_category_size"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tournament_id: Mapped[int] = mapped_column(
+        ForeignKey(f"{TableName.TOURNAMENT}.id", ondelete="CASCADE"),
+    )
+    name: Mapped[str]
+    sequence: Mapped[int]
+    size: Mapped[int]
+    multiple_breaks: Mapped[MultipleBreaks] = mapped_column(
+        Enum(MultipleBreaks, create_constraint=True),
+    )
+
+    tag_rule: Mapped[BreakCategoryTagRule | None] = relationship(
+        lazy="raise",
+        viewonly=True,
+    )
+
+    def to_schema(self) -> BreakCategorySchema:
+        return BreakCategorySchema(
+            id=self.id,
+            tournament_id=self.tournament_id,
+            name=self.name,
+            sequence=self.sequence,
+            size=british_parliamentary.break_size(self.size),
+            multiple_breaks=self.multiple_breaks,
+            eligibility=(
+                breaks.EveryTeam()
+                if self.tag_rule is None
+                else self.tag_rule.to_domain()
+            ),
+        )
+
+
+@final
+class BreakCategoryTagRule(Base):
+    """A category without a tag rule is one that every team is eligible for."""
+
+    __tablename__ = TableName.BREAK_CATEGORY_TAG_RULE
+
+    break_category_id: Mapped[int] = mapped_column(
+        ForeignKey(f"{TableName.BREAK_CATEGORY}.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    speakers: Mapped[Speakers] = mapped_column(Enum(Speakers, create_constraint=True))
+
+    tags: Mapped[list[BreakCategoryTag]] = relationship(
+        order_by="BreakCategoryTag.tag_id",
+        lazy="raise",
+        viewonly=True,
+    )
+
+    def to_domain(self) -> breaks.TagRule:
+        return breaks.TagRule(
+            speakers=self.speakers,
+            tag_ids=frozenset(tag.tag_id for tag in self.tags),
+        )
+
+
+@final
+class BreakCategoryTag(Base):
+    """A tag that a category's rule counts."""
+
+    __tablename__ = TableName.BREAK_CATEGORY_TAG
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["break_category_id"],
+            [f"{TableName.BREAK_CATEGORY_TAG_RULE}.break_category_id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "break_category_id"],
+            [
+                f"{TableName.BREAK_CATEGORY}.tournament_id",
+                f"{TableName.BREAK_CATEGORY}.id",
+            ],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "tag_id"],
+            [f"{TableName.TAG}.tournament_id", f"{TableName.TAG}.id"],
+        ),
+    )
+
+    break_category_id: Mapped[int] = mapped_column(primary_key=True)
+    tag_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tournament_id: Mapped[int]
+
+
+@final
+class ExcludedTeam(Base):
+    __tablename__ = TableName.EXCLUDED_TEAM
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "break_category_id"],
+            [
+                f"{TableName.BREAK_CATEGORY}.tournament_id",
+                f"{TableName.BREAK_CATEGORY}.id",
+            ],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "team_id"],
+            [f"{TableName.TEAM}.tournament_id", f"{TableName.TEAM}.id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    break_category_id: Mapped[int] = mapped_column(primary_key=True)
+    team_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tournament_id: Mapped[int]
+
+
+@final
+class BreakingTeam(Base):
+    """A team's seed in a break, where the best team is seed 1."""
+
+    __tablename__ = TableName.BREAKING_TEAM
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "break_category_id"],
+            [
+                f"{TableName.BREAK_CATEGORY}.tournament_id",
+                f"{TableName.BREAK_CATEGORY}.id",
+            ],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "team_id"],
+            [f"{TableName.TEAM}.tournament_id", f"{TableName.TEAM}.id"],
+        ),
+        UniqueConstraint(
+            "break_category_id",
+            "team_id",
+            name="uq_breaking_team_break_category_team",
+        ),
+        CheckConstraint("seed > 0", name="ck_breaking_team_seed"),
+    )
+
+    break_category_id: Mapped[int] = mapped_column(primary_key=True)
+    seed: Mapped[int] = mapped_column(primary_key=True)
+    team_id: Mapped[int] = mapped_column(index=True)
+    tournament_id: Mapped[int]
+
+    team: Mapped[Team] = relationship(lazy="raise", viewonly=True)
+
+
+@final
+class BreakRound(Base):
+    """One of the rounds of a category's break, which are held in order of sequence."""
+
+    __tablename__ = TableName.BREAK_ROUND
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "break_category_id"],
+            [
+                f"{TableName.BREAK_CATEGORY}.tournament_id",
+                f"{TableName.BREAK_CATEGORY}.id",
+            ],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "round_id", "round_kind"],
+            [
+                f"{TableName.ROUND}.tournament_id",
+                f"{TableName.ROUND}.id",
+                f"{TableName.ROUND}.kind",
+            ],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            f"round_kind = '{RoundKind.ELIMINATION.name}'",
+            name="ck_break_round_round_kind",
+        ),
+    )
+
+    break_category_id: Mapped[int] = mapped_column(primary_key=True)
+    round_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tournament_id: Mapped[int]
+    round_kind: Mapped[RoundKind] = mapped_column(
+        Enum(RoundKind, create_constraint=True),
+    )
+
+
+@final
+class BreakDebate(Base):
+    """Which of the debates of a category's round a debate is, counting from 1."""
+
+    __tablename__ = TableName.BREAK_DEBATE
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["round_id", "debate_id"],
+            [f"{TableName.DEBATE}.round_id", f"{TableName.DEBATE}.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["break_category_id", "round_id"],
+            [
+                f"{TableName.BREAK_ROUND}.break_category_id",
+                f"{TableName.BREAK_ROUND}.round_id",
+            ],
+        ),
+        UniqueConstraint(
+            "break_category_id",
+            "round_id",
+            "number",
+            name="uq_break_debate_break_category_round_number",
+        ),
+        CheckConstraint("number > 0", name="ck_break_debate_number"),
+        CheckConstraint("advancing_count > 0", name="ck_break_debate_advancing_count"),
+    )
+
+    debate_id: Mapped[int] = mapped_column(primary_key=True)
+    round_id: Mapped[int] = mapped_column(index=True)
+    break_category_id: Mapped[int]
+    number: Mapped[int]
+    advancing_count: Mapped[int]
+
+    advancing_teams: Mapped[list[AdvancingTeam]] = relationship(
+        lazy="raise",
+        viewonly=True,
+    )
+
+    def to_schema(self) -> BreakDebateSchema:
+        return BreakDebateSchema(
+            debate_id=self.debate_id,
+            break_category_id=self.break_category_id,
+            round_id=self.round_id,
+            number=self.number,
+            advancing_count=self.advancing_count,
+        )
+
+    def to_domain(
+        self,
+        seating: british_parliamentary.Seating,
+        ballot_revision: int,
+    ) -> british_parliamentary.EliminationDebate:
+        if ballot_revision == 0:
+            return british_parliamentary.UndecidedEliminationDebate(
+                seating=seating,
+                advancing_count=self.advancing_count,
+            )
+
+        advancing_ids = {
+            advancing_team.team_id for advancing_team in self.advancing_teams
+        }
+        advancing = frozenset(
+            position
+            for position, team_id in seating.team_ids.items()
+            if team_id in advancing_ids
+        )
+        return british_parliamentary.DecidedEliminationDebate(
+            seating=seating,
+            advancing_count=self.advancing_count,
+            ballot=british_parliamentary.EliminationBallot(advancing),
+        )
+
+
+@final
+class AdvancingTeam(Base):
+    """A team that advances from an elimination debate, or wins it if it is a final."""
+
+    __tablename__ = TableName.ADVANCING_TEAM
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["debate_id", "team_id"],
+            [f"{TableName.DEBATE_TEAM}.debate_id", f"{TableName.DEBATE_TEAM}.team_id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    debate_id: Mapped[int] = mapped_column(
+        ForeignKey(f"{TableName.BREAK_DEBATE}.debate_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    team_id: Mapped[int] = mapped_column(primary_key=True)
+
+
+@final
+class BreakingJudge(Base):
+    """Once a tournament has any, only these judges can judge its elimination rounds."""
+
+    __tablename__ = TableName.BREAKING_JUDGE
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "judge_id"],
+            [f"{TableName.JUDGE}.tournament_id", f"{TableName.JUDGE}.id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    judge_id: Mapped[int] = mapped_column(primary_key=True)
+    tournament_id: Mapped[int] = mapped_column(index=True)

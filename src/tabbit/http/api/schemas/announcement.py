@@ -14,6 +14,7 @@ from tabbit.debating.panels import Seat
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import StrictPositiveInt64
 from tabbit.http.api.schemas.panel import Place
+from tabbit.http.api.schemas.panel import place_from_domain
 
 
 @final
@@ -22,14 +23,8 @@ class AnnouncedJudge(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    judge_id: StrictPositiveInt64 = Field(
-        description="The judge ID.",
-        examples=[42],
-    )
-    role: JudgeRole = Field(
-        description="What the judge does in the debate.",
-        examples=[JudgeRole.CHAIR],
-    )
+    judge_id: StrictPositiveInt64 = Field(examples=[42])
+    role: JudgeRole = Field(examples=[JudgeRole.CHAIR])
 
 
 @final
@@ -38,17 +33,9 @@ class AnnouncedDebate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    debate_id: StrictPositiveInt64 = Field(
-        description="The debate ID.",
-        examples=[42],
-    )
-    room_name: NonBlankStr = Field(
-        description="The name of the room that the debate is in.",
-        examples=["Room 3.204"],
-    )
-    judges: list[AnnouncedJudge] = Field(
-        description="The judges on the debate.",
-    )
+    debate_id: StrictPositiveInt64 = Field(examples=[42])
+    room_name: NonBlankStr = Field(examples=["Room 3.204"])
+    judges: list[AnnouncedJudge]
 
 
 @final
@@ -113,18 +100,9 @@ class MovedDebate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    debate_id: StrictPositiveInt64 = Field(
-        description="The debate ID.",
-        examples=[42],
-    )
-    announced_room_name: NonBlankStr = Field(
-        description="The name of the room that was announced.",
-        examples=["Room 3.204"],
-    )
-    room_name: NonBlankStr = Field(
-        description="The name of the room that the debate is in.",
-        examples=["Room 4.209"],
-    )
+    debate_id: StrictPositiveInt64 = Field(examples=[42])
+    announced_room_name: NonBlankStr = Field(examples=["Room 3.204"])
+    room_name: NonBlankStr = Field(examples=["Room 4.209"])
 
 
 @final
@@ -133,12 +111,9 @@ class MovedJudge(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    judge_id: StrictPositiveInt64 = Field(
-        description="The judge ID.",
-        examples=[42],
-    )
-    announced_place: Place = Field(description="Where the judge was announced.")
-    place: Place = Field(description="Where the judge is.")
+    judge_id: StrictPositiveInt64 = Field(examples=[42])
+    announced_place: Place
+    place: Place
 
 
 @final
@@ -188,8 +163,8 @@ class Changes(BaseModel):
             moved_judges=[
                 MovedJudge(
                     judge_id=judge.judge_id,
-                    announced_place=Place.from_domain(judge.announced_place),
-                    place=Place.from_domain(judge.place),
+                    announced_place=place_from_domain(judge.announced_place),
+                    place=place_from_domain(judge.place),
                 )
                 for judge in changes.moved_judges
             ],

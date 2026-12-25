@@ -28,18 +28,19 @@ class _Arguments(argparse.Namespace):
         parser = argparse.ArgumentParser(
             prog="tabbit",
             description="Run Tabbit on this computer and open it in a web browser.",
+            formatter_class=argparse.ArgumentDefaultsHelpFormatter,
         )
         parser.add_argument(
             "--port",
             type=int,
             default=8224,
-            help="port to listen on, or 0 to pick a free one (default: %(default)s)",
+            help="port to listen on, or 0 to pick a free one",
         )
         parser.add_argument(
             "--browser",
             action=argparse.BooleanOptionalAction,
             default=True,
-            help="open Tabbit in a web browser (default: %(default)s)",
+            help="open Tabbit in a web browser",
         )
         arguments = parser.parse_args(argv, namespace=cls())
         highest_port = 65535
@@ -107,7 +108,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("Tabbit has stopped.")
         except TabbitDatabaseVersionError:
             print(
-                "Could not start Tabbit: its data was saved by a different version.",
+                "Could not start Tabbit. Its data was saved by a different version.",
                 "To start again with no data, move this directory somewhere else: "
                 f"{settings.data_dir.resolve()}",
                 sep="\n",

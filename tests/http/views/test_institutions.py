@@ -4,7 +4,7 @@ from tabbit.testing import http_client
 
 
 def test_institutions_are_added_once() -> None:
-    """A column copied from a list of teams repeats each one, not always exactly."""
+    """A column copied from a list of teams repeats each one, in differing capitals."""
     with http_client() as client:
         client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         client.post("/tournaments/iv/institutions", data={"names": "Zagreb"})

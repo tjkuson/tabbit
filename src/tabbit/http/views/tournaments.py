@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
 
+from tabbit.database.operations import break_category as break_category_crud
 from tabbit.database.operations import judge as judge_crud
 from tabbit.database.operations import room as room_crud
 from tabbit.database.operations import round as round_crud
@@ -25,6 +26,7 @@ from tabbit.database.schemas.tournament import TournamentCreate
 from tabbit.database.session import SessionDep
 from tabbit.debating.judges import PanelInstitutionRule
 from tabbit.debating.judges import SameInstitutionRule
+from tabbit.debating.rounds import RoundKind
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.tournament import Slug
 from tabbit.http.views.dependencies import CurrentRoundDep
@@ -46,7 +48,6 @@ class TournamentForm(BaseModel):
 
 @tournaments_router.get("/")
 async def tournaments_page(request: Request, session: SessionDep) -> Response:
-    """Show every tournament, and a form to add one."""
     tournaments = await crud.list_all_tournaments(session)
     return templates.TemplateResponse(
         request=request,
@@ -61,7 +62,6 @@ async def add_tournament(
     form: Annotated[TournamentForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Add a tournament and its rounds, unless its slug is taken."""
     tournament_create = TournamentCreate(
         name=form.name,
         abbreviation=None,
@@ -86,6 +86,7 @@ async def add_tournament(
             sequence=sequence,
             name=f"Round {sequence}",
             abbreviation=None,
+            kind=RoundKind.PRELIMINARY,
         )
         await round_crud.create_round(session, round_create)
 
@@ -103,10 +104,15 @@ async def tournament_page(
     current: CurrentRoundDep,
     session: SessionDep,
 ) -> Response:
-    """Show how far a tournament has got, and what to do next."""
     team_count = await team_crud.count_teams(session, tournament.id)
     judges = await judge_crud.list_judges_in_tournament(session, tournament.id)
     rooms = await room_crud.list_rooms_in_tournament(session, tournament.id)
+    categories = await break_category_crud.list_break_categories_in_tournament(
+        session,
+        tournament.id,
+    )
+    preliminary = [round_ for round_ in rounds if round_.kind == RoundKind.PRELIMINARY]
+    elimination = [round_ for round_ in rounds if round_.kind == RoundKind.ELIMINATION]
     return templates.TemplateResponse(
         request=request,
         name="tournament.html",
@@ -115,16 +121,20 @@ async def tournament_page(
             "team_count": team_count,
             "judge_count": len(judges),
             "room_count": len(rooms),
+            "break_category_count": len(categories),
             "rounds": rounds,
             "current": current,
-            "next_sequence": _next_sequence(rounds),
+            "next_sequence": _first_gap_after_drawn(preliminary),
+            "is_elimination_round_drawn": any(
+                round_.progress.is_drawn for round_ in elimination
+            ),
+            "next_elimination_sequence": _first_gap_after_drawn(elimination),
         },
     )
 
 
-def _next_sequence(rounds: list[RoundDetails]) -> int:
-    """Find the first gap that is after every drawn round."""
-    taken = {round_.sequence for round_ in rounds}
-    drawn = [round_.sequence for round_ in rounds if round_.progress.is_drawn]
+def _first_gap_after_drawn(rounds_of_kind: list[RoundDetails]) -> int:
+    taken = {round_.sequence for round_ in rounds_of_kind}
+    drawn = [round_.sequence for round_ in rounds_of_kind if round_.progress.is_drawn]
     later = itertools.count(max(drawn, default=0) + 1)
     return next(sequence for sequence in later if sequence not in taken)

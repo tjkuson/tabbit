@@ -121,7 +121,7 @@ def test_held_debate_needs_nothing_announced() -> None:
 
 
 def test_judge_is_listed_if_one_of_their_debates_is_still_to_be_held() -> None:
-    """The debate that they left for a held one, or joined from it, has to be told."""
+    """A judge who joins or leaves a debate still to be held is a change to announce."""
     room_names = {DebateId(1): "Room 3.204", DebateId(2): "Room 4.209"}
     held_panellist = Seat(debate_id=DebateId(1), role=JudgeRole.PANELLIST)
     panellist = Seat(debate_id=DebateId(2), role=JudgeRole.PANELLIST)

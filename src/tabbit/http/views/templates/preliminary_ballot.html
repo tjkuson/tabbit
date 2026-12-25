@@ -32,8 +32,8 @@
 {% endif %}
 <form
     method="post"
-    action="{{ url_for('save_ballot', slug=tournament.slug, debate_id=debate.id) }}"
-    hx-get="{{ url_for('ballot_ranking', slug=tournament.slug, debate_id=debate.id) }}"
+    action="{{ url_for('save_preliminary_ballot', slug=tournament.slug, debate_id=debate.id) }}"
+    hx-get="{{ url_for('preliminary_ballot_ranking', slug=tournament.slug, debate_id=debate.id) }}"
     hx-trigger="input delay:200ms"
     hx-target="#ranking"
     hx-status:4xx="select:main"

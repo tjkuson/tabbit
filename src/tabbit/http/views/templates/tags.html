@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "macros.html" import delete_form %}
+{% block title %}Tags - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Tags</h1>
+<form method="post" action="{{ url_for('add_tag', slug=tournament.slug) }}">
+    <label for="name">Tag name</label>
+    <input id="name" name="name" list="tag-names" autocomplete="off" required>
+    <datalist id="tag-names">
+        <option value="ESL">
+        <option value="EFL">
+        <option value="Novice">
+    </datalist>
+    <button>Add tag</button>
+</form>
+{% for tag in tags %}
+<h2>{{ tag.name }}</h2>
+{% if speakers_with[tag.id] %}
+<ul>
+    {% for speaker in speakers_with[tag.id] %}
+    <li>
+        <form method="post" action="{{ url_for('take_tag', slug=tournament.slug, tag_id=tag.id, speaker_id=speaker.id) }}">
+            {{ speaker.name }} ({{ team_names[speaker.team_id] }})
+            <button>Take {{ tag.name }} off {{ speaker.name }}</button>
+        </form>
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+<form method="post" action="{{ url_for('give_tag', slug=tournament.slug, tag_id=tag.id) }}">
+    <label for="speaker-{{ tag.id }}">Speaker</label>
+    <select id="speaker-{{ tag.id }}" name="speaker_id" required>
+        <option value="">Choose a speaker</option>
+        {% for team in teams %}
+        {% for speaker in team.speakers %}
+        <option value="{{ speaker.id }}">{{ speaker.name }} ({{ team.name }})</option>
+        {% endfor %}
+        {% endfor %}
+    </select>
+    <button>Give {{ tag.name }} to the speaker</button>
+</form>
+{% if categories_counting[tag.id] %}
+<p>
+    Counted by
+    {% for category in categories_counting[tag.id] -%}
+    the <a href="{{ url_for('break_category_page', slug=tournament.slug, category_id=category.id) }}">{{ category.name }}</a> break{{ ", " if not loop.last else "." }}
+    {%- endfor %}
+</p>
+{% else %}
+{{ delete_form(
+    url_for("remove_tag", slug=tournament.slug, tag_id=tag.id),
+    "Delete " ~ tag.name,
+    "This takes the tag off every speaker and judge, and cannot be undone."
+) }}
+{% endif %}
+{% endfor %}
+{% endblock %}

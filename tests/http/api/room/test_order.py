@@ -33,10 +33,13 @@ def test_rooms_are_used_in_the_order_given() -> None:
 @pytest.mark.parametrize(
     ("room_ids", "status_code"),
     [
-        ([2, 1], http.HTTPStatus.CONFLICT),
-        ([3, 2, 1, 1], http.HTTPStatus.UNPROCESSABLE_CONTENT),
+        pytest.param([2, 1], http.HTTPStatus.CONFLICT, id="missing"),
+        pytest.param(
+            [3, 2, 1, 1],
+            http.HTTPStatus.UNPROCESSABLE_CONTENT,
+            id="repeated",
+        ),
     ],
-    ids=["missing", "repeated"],
 )
 def test_order_has_every_room_once(
     room_ids: list[int],

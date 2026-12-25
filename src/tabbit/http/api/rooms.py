@@ -37,8 +37,6 @@ rooms_router: Final = APIRouter(
     "",
     status_code=http.HTTPStatus.CREATED,
     responses=conflict_response(
-        "A room with this name already exists in this tournament, "
-        "or the tournament does not exist",
         NameTaken,
         TournamentNotFound,
     ),
@@ -82,14 +80,12 @@ async def get_room(
 @rooms_router.delete(
     "/{room_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("room")
-    | conflict_response("The room is in a draw", RoomInDraw),
+    responses=not_found_response("room") | conflict_response(RoomInDraw),
 )
 async def delete_room(
     room_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete a room that is not in a draw."""
     try:
         deleted_id = await crud.delete_room(session, room_id)
     except TabbitRoomInDrawError as exc:
@@ -102,7 +98,6 @@ async def delete_room(
     "/{room_id}",
     responses=not_found_response("room")
     | conflict_response(
-        "A room with this name already exists in this tournament",
         NameTaken,
     ),
 )

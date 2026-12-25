@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+{% from "macros.html" import break_category_fields, count, delete_form %}
+{% block title %}{{ category.name }} break - {{ tournament.name }}{% endblock %}
+{% block content %}
+{% set page = url_for("break_category_page", slug=tournament.slug, category_id=category.id) %}
+<h1>{{ category.name }} break</h1>
+{% if refusal is not none %}
+<p role="alert">{{ refusal }}</p>
+{% endif %}
+
+<h2>Break</h2>
+{% if is_made %}
+{% if not made.follows_standings %}
+<p role="alert">These are no longer the best teams that can break.{% if not is_drawn %} Make the break again below.{% endif %}</p>
+{% endif %}
+<ol>
+    {% for team in made.teams %}
+    <li><a href="{{ url_for('team_page', slug=tournament.slug, team_id=team.id) }}">{{ team.name }}</a>{% if team.id not in contender_ids %} (can no longer break here){% endif %}</li>
+    {% endfor %}
+</ol>
+{% endif %}
+{% if not is_drawn %}
+{% if unfinished_rounds %}
+{% for round in unfinished_rounds %}
+<p><a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a> has to be finished first.</p>
+{% endfor %}
+{% elif is_waiting_for_earlier_break %}
+<p>The break of every earlier category has to be made first.</p>
+{% elif contender_ids | length < category.size.team_count %}
+<p>{{ count(contender_ids | length, "team") }} can break, but the break is of {{ category.size.team_count }}.</p>
+{% else %}
+<form method="post" action="{{ url_for('make_break', slug=tournament.slug, category_id=category.id) }}">
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Seed</th>
+                <th scope="col">Team</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for seed in seeds %}
+            <tr>
+                {% if seed.level_teams | length == 1 %}
+                <th scope="row">{{ loop.index }}</th>
+                <td>
+                    <input type="hidden" name="team_ids" value="{{ seed.team.id }}">
+                    {{ seed.team.name }}
+                </td>
+                {% else %}
+                <th scope="row"><label for="seed-{{ loop.index }}">{{ loop.index }}</label></th>
+                <td>
+                    <select id="seed-{{ loop.index }}" name="team_ids" required>
+                        {% if not are_ties_decided %}
+                        <option value="">Choose between the level teams</option>
+                        {% endif %}
+                        {% for team in seed.level_teams %}
+                        <option value="{{ team.id }}"{% if are_ties_decided and team.id == seed.team.id %} selected{% endif %}>{{ team.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                {% endif %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <button>{{ "Make the break again" if is_made else "Make the break" }}</button>
+</form>
+{% endif %}
+{% if is_made %}
+{{ delete_form(
+    url_for("remove_break", slug=tournament.slug, category_id=category.id),
+    "Delete the break",
+    "You can make the break again later."
+) }}
+{% endif %}
+{% endif %}
+
+<h2>Eligible teams</h2>
+{% if eligible %}
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Rank</th>
+            <th scope="col">Team</th>
+            <th scope="col">Team points</th>
+            <th scope="col">Speaker points</th>
+            <th scope="col">Firsts</th>
+            <th scope="col">Seconds</th>
+            <th scope="col">Draw strength</th>
+            <th scope="col">Can break</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for entry in eligible %}
+        <tr>
+            <td>{{ entry.standing.rank }}</td>
+            <th scope="row"><a href="{{ url_for('team_page', slug=tournament.slug, team_id=entry.team.id) }}">{{ entry.team.name }}</a></th>
+            <td>{{ entry.standing.score.team_points }}</td>
+            <td>{{ entry.standing.score.speaker_points }}</td>
+            <td>{{ entry.standing.score.firsts }}</td>
+            <td>{{ entry.standing.score.seconds }}</td>
+            <td>{{ entry.standing.score.draw_strength }}</td>
+            <td>{{ can_break[entry.team.id] }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>No team is eligible.</p>
+{% endif %}
+
+<h2>Excluded teams</h2>
+{% if excluded %}
+<ul>
+    {% for team in excluded %}
+    <li>
+        <form method="post" action="{{ url_for('include_team', slug=tournament.slug, category_id=category.id, team_id=team.id) }}">
+            {{ team.name }}
+            <button>Include {{ team.name }}</button>
+        </form>
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+<form method="post" action="{{ url_for('exclude_team', slug=tournament.slug, category_id=category.id) }}">
+    <label for="team">Team</label>
+    <select id="team" name="team_id" required>
+        <option value="">Choose a team</option>
+        {% for team in teams %}
+        <option value="{{ team.id }}">{{ team.name }}</option>
+        {% endfor %}
+    </select>
+    <button>Exclude the team</button>
+</form>
+
+<h2>Rounds</h2>
+<p>A break of {{ category.size.team_count }} has {{ count(break_round_count, "round") }}.</p>
+{% if drawn_rounds %}
+<ul>
+    {% for round in drawn_rounds %}
+    <li><a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a></li>
+    {% endfor %}
+</ul>
+{% endif %}
+{% if drawn_rounds | length < break_round_count %}
+{% if rounds_to_choose %}
+<form method="post" action="{{ url_for('choose_break_rounds', slug=tournament.slug, category_id=category.id) }}">
+    {% for round in drawn_rounds %}
+    <input type="hidden" name="round_ids" value="{{ round.id }}">
+    {% endfor %}
+    {% for round in rounds_to_choose %}
+    <p>
+        <input id="round-{{ round.id }}" type="checkbox" name="round_ids" value="{{ round.id }}"{% if round.id in break_round_ids %} checked{% endif %}>
+        <label for="round-{{ round.id }}">{{ round.name }}</label>
+    </p>
+    {% endfor %}
+    <button>Save the rounds</button>
+</form>
+{% else %}
+<p>There is no elimination round to choose. <a href="{{ url_for('tournament_page', slug=tournament.slug) }}">Add one</a>.</p>
+{% endif %}
+{% endif %}
+
+<h2>Change the category</h2>
+<form method="post" action="{{ page }}">
+    {{ break_category_fields(tags, fields, url_for("tags_page", slug=tournament.slug)) }}
+    <button>Save the category</button>
+</form>
+{% if not is_drawn %}
+{{ delete_form(
+    url_for("remove_break_category", slug=tournament.slug, category_id=category.id),
+    "Delete the " ~ category.name ~ " category",
+    "This cannot be undone."
+) }}
+{% endif %}
+{% endblock %}

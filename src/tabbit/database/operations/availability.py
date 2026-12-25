@@ -4,7 +4,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
-from tabbit.database.operations.team_availability import misses_round
+from tabbit.database.operations.judge_availability import (
+    misses_round as judge_misses_round,
+)
+from tabbit.database.operations.team_availability import (
+    misses_round as team_misses_round,
+)
 from tabbit.database.schemas.round import AvailableCounts
 from tabbit.debating.judges import JudgeRole
 
@@ -14,21 +19,17 @@ async def count_available(
     tournament_id: int,
 ) -> dict[int, AvailableCounts]:
     """Count the teams, judges, and rooms that each round can use, by round ID."""
-    judge_misses_round = exists().where(
-        models.UnavailableJudge.round_id == models.Round.id,
-        models.UnavailableJudge.judge_id == models.Judge.id,
-    )
     room_misses_round = exists().where(
         models.UnavailableRoom.round_id == models.Round.id,
         models.UnavailableRoom.room_id == models.Room.id,
     )
     teams = select(func.count(models.Team.id)).where(
         models.Team.tournament_id == tournament_id,
-        ~misses_round(),
+        ~team_misses_round(),
     )
     judges = select(func.count(models.Judge.id)).where(
         models.Judge.tournament_id == tournament_id,
-        ~judge_misses_round.correlate(models.Round, models.Judge),
+        ~judge_misses_round(),
     )
     chairs = judges.where(models.Judge.highest_role == JudgeRole.CHAIR)
     rooms = select(func.count(models.Room.id)).where(

@@ -55,30 +55,34 @@ def _save_first_ballot(client: TestClient) -> None:
     }
     client.put(
         "/api/v1/debates/1/ballot",
-        json={"revision": 0, "speeches": speeches},
+        json={"type": "preliminary", "revision": 0, "speeches": speeches},
     ).raise_for_status()
 
 
-@pytest.mark.parametrize("grid", ["teams", "judges", "rooms"])
-def test_box_is_for_one_round(grid: str) -> None:
+@pytest.mark.parametrize(
+    ("grid", "unticked"),
+    [
+        ("teams", {"team_id": 1, "is_available": False}),
+        ("judges", {"judge_id": 1, "availability": "unavailable"}),
+        ("rooms", {"room_id": 1, "is_available": False}),
+    ],
+)
+def test_box_is_for_one_round(grid: str, unticked: dict[str, object]) -> None:
     """Unticking it changes nothing else, and it can be ticked again."""
     with http_client() as client:
         _add_tournament(client)
         box = f"/tournaments/iv/availability/{grid}/1/rounds/2"
         client.post(box, data={"shown_round_ids": "[1, 2, 3]"})
-        unticked = [
-            [row["is_available"] for row in client.get(path).json()]
-            for path in (f"/api/v1/rounds/1/{grid}", f"/api/v1/rounds/2/{grid}")
-        ]
+        other_round = client.get(f"/api/v1/rounds/1/{grid}").json()
+        after_untick = client.get(f"/api/v1/rounds/2/{grid}").json()
         client.post(
             box,
             data={"is_available": "true", "shown_round_ids": "[1, 2, 3]"},
         )
-        ticked = client.get(f"/api/v1/rounds/2/{grid}").json()
+        after_tick = client.get(f"/api/v1/rounds/2/{grid}").json()
 
-    assert all(unticked[0])
-    assert unticked[1].count(False) == 1
-    assert all(row["is_available"] for row in ticked)
+    assert [row for row in after_untick if row not in other_round] == [unticked]
+    assert after_tick == other_round
 
 
 def test_grid_shows_who_misses_which_round() -> None:
@@ -97,26 +101,31 @@ def test_grid_shows_who_misses_which_round() -> None:
 
 
 def test_many_boxes_change_together() -> None:
-    """A building can be lost for the rest of the tournament in one go."""
+    """One change covers a run of rounds, elimination rounds included."""
     with http_client() as client:
         _add_tournament(client)
+        client.post(
+            "/tournaments/iv/rounds/elimination",
+            data={"sequence": 1, "name": "Final"},
+        )
         client.post(
             "/tournaments/iv/availability/rooms",
             data={
                 "is_available": "false",
                 "row_ids": "[1, 2]",
-                "first_sequence": 2,
-                "last_sequence": 3,
-                "shown_round_ids": "[1, 2, 3]",
+                "first_position": 2,
+                "last_position": 4,
+                "shown_round_ids": "[1, 2, 3, 4]",
             },
         ).raise_for_status()
         rounds = [
             client.get(f"/api/v1/rounds/{round_id}/rooms").json()
-            for round_id in (1, 2, 3)
+            for round_id in (1, 2, 3, 4)
         ]
 
     assert [[room["is_available"] for room in rooms] for rooms in rounds] == [
         [True, True],
+        [False, False],
         [False, False],
         [False, False],
     ]
@@ -131,8 +140,8 @@ def test_first_round_comes_before_the_last() -> None:
             data={
                 "is_available": "false",
                 "row_ids": "[1, 2]",
-                "first_sequence": 3,
-                "last_sequence": 2,
+                "first_position": 3,
+                "last_position": 2,
                 "shown_round_ids": "[1, 2, 3]",
             },
         )
@@ -221,8 +230,17 @@ def test_drawn_round_keeps_its_teams() -> None:
     assert all(team["is_available"] for team in teams)
 
 
-@pytest.mark.parametrize("grid", ["judges", "rooms"])
-def test_finished_round_keeps_its_judges_and_rooms(grid: str) -> None:
+@pytest.mark.parametrize(
+    ("grid", "kept"),
+    [
+        ("judges", {"judge_id": 1, "availability": "available"}),
+        ("rooms", {"room_id": 1, "is_available": True}),
+    ],
+)
+def test_finished_round_keeps_its_judges_and_rooms(
+    grid: str,
+    kept: dict[str, object],
+) -> None:
     """They can change until then, as a judge may leave after the draw."""
     with http_client() as client:
         _add_tournament(client)
@@ -239,7 +257,7 @@ def test_finished_round_keeps_its_judges_and_rooms(grid: str) -> None:
     assert drawn.text.count('type="checkbox"') == 6
     assert finished.text.count('type="checkbox"') == 4
     assert refused.status_code == http.HTTPStatus.CONFLICT
-    assert all(row["is_available"] for row in rows)
+    assert kept in rows
 
 
 def test_debates_keep_enough_rooms() -> None:
@@ -252,8 +270,8 @@ def test_debates_keep_enough_rooms() -> None:
             data={
                 "is_available": "false",
                 "row_ids": "[1, 2]",
-                "first_sequence": 1,
-                "last_sequence": 2,
+                "first_position": 1,
+                "last_position": 2,
                 "shown_round_ids": "[1, 2, 3]",
             },
         )
@@ -336,8 +354,8 @@ def test_tick_for_something_deleted_is_refused(deleted: str, box: str) -> None:
             data={
                 "is_available": "false",
                 "row_ids": "[1]",
-                "first_sequence": 1,
-                "last_sequence": 3,
+                "first_position": 1,
+                "last_position": 3,
                 "shown_round_ids": "[1, 2, 3]",
             },
         )
@@ -359,8 +377,8 @@ def test_refusal_is_shown_without_any_rounds() -> None:
             data={
                 "is_available": "false",
                 "row_ids": "[1]",
-                "first_sequence": 1,
-                "last_sequence": 1,
+                "first_position": 1,
+                "last_position": 1,
                 "shown_round_ids": "[1]",
             },
         )
@@ -380,7 +398,7 @@ def test_tick_is_saved_from_a_page_without_every_round() -> None:
 
     assert response.status_code == http.HTTPStatus.OK
     assert "The rounds have changed since you opened this page" in response.text
-    assert [judge["is_available"] for judge in judges].count(False) == 1
+    assert [judge["availability"] for judge in judges].count("unavailable") == 1
 
 
 def test_totals_show_what_a_round_is_short_of() -> None:
@@ -401,8 +419,8 @@ def test_totals_show_what_a_round_is_short_of() -> None:
             data={
                 "is_available": "false",
                 "row_ids": "[1, 2]",
-                "first_sequence": 2,
-                "last_sequence": 2,
+                "first_position": 2,
+                "last_position": 2,
                 "shown_round_ids": "[1, 2, 3]",
             },
         )

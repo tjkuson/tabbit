@@ -9,6 +9,7 @@ from fastapi import Request
 from fastapi import Response
 
 from tabbit.database.operations import team as crud
+from tabbit.database.operations.team import TabbitTeamBreaksError
 from tabbit.database.operations.team import TabbitTeamInDrawError
 from tabbit.database.operations.team import TabbitTeamNameTakenError
 from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
@@ -17,6 +18,7 @@ from tabbit.database.session import SessionDep
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.problems import NameTaken
 from tabbit.http.api.problems import RefusalError
+from tabbit.http.api.problems import TeamBreaks
 from tabbit.http.api.problems import TeamInDraw
 from tabbit.http.api.problems import TournamentNotFound
 from tabbit.http.api.problems import conflict_response
@@ -37,8 +39,6 @@ teams_router: Final = APIRouter(
     "",
     status_code=http.HTTPStatus.CREATED,
     responses=conflict_response(
-        "A team with this name already exists in this tournament, "
-        "or the tournament does not exist",
         NameTaken,
         TournamentNotFound,
     ),
@@ -82,18 +82,18 @@ async def get_team(
 @teams_router.delete(
     "/{team_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("team")
-    | conflict_response("The team is in a draw", TeamInDraw),
+    responses=not_found_response("team") | conflict_response(TeamInDraw, TeamBreaks),
 )
 async def delete_team(
     team_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete a team that is not in a draw."""
     try:
         deleted_id = await crud.delete_team(session, team_id)
     except TabbitTeamInDrawError as exc:
         raise RefusalError(TeamInDraw()) from exc
+    except TabbitTeamBreaksError as exc:
+        raise RefusalError(TeamBreaks()) from exc
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Team not found.")
 
@@ -102,7 +102,6 @@ async def delete_team(
     "/{team_id}",
     responses=not_found_response("team")
     | conflict_response(
-        "A team with this name already exists in this tournament",
         NameTaken,
     ),
 )

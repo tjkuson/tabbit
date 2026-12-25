@@ -33,6 +33,11 @@ class TabbitTeamInDrawError(TabbitError):
     pass
 
 
+@final
+class TabbitTeamBreaksError(TabbitError):
+    pass
+
+
 async def create_team(
     session: AsyncSession,
     team_create: TeamCreate,
@@ -74,16 +79,22 @@ async def delete_team(
     session: AsyncSession,
     team_id: int,
 ) -> int | None:
-    """Delete a team via its ID.
+    """Delete a team.
 
     Raises:
         TabbitTeamInDrawError: If the team is in a debate.
+        TabbitTeamBreaksError: If the team is in a break.
     """
     is_in_draw = await session.scalars(
         select(exists().where(models.DebateTeam.team_id == team_id)),
     )
     if is_in_draw.one():
         raise TabbitTeamInDrawError
+    is_breaking = await session.scalars(
+        select(exists().where(models.BreakingTeam.team_id == team_id)),
+    )
+    if is_breaking.one():
+        raise TabbitTeamBreaksError
 
     return await session.scalar(
         delete(models.Team).where(models.Team.id == team_id).returning(models.Team.id),

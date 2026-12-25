@@ -28,7 +28,7 @@ def test_incomplete_form_returns_html() -> None:
 
 
 def test_api_returns_json_behind_a_path_prefix() -> None:
-    """The API is still recognized when Tabbit does not have a domain to itself."""
+    """The API is still recognised when Tabbit does not have a domain to itself."""
     client = TestClient(setup_app(), root_path="/debate")
     response = client.get("/debate/api/v1/nonexistent")
 

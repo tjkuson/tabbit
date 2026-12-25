@@ -101,7 +101,7 @@ async def delete_room(
     session: AsyncSession,
     room_id: int,
 ) -> int | None:
-    """Delete a room via its ID.
+    """Delete a room.
 
     Raises:
         TabbitRoomInDrawError: If a debate is in the room.

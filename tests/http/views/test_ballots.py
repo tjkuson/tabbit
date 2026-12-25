@@ -66,10 +66,10 @@ def test_last_ballot_finishes_the_round() -> None:
     with http_client() as client:
         _draw_debates(client, "Manchester B", "Imperial B", "Oxford B", "Zagreb B")
         ballot = _fill_in_ballot(client, debate_id=1)
-        client.post("/tournaments/iv/debates/1/ballot", data=ballot)
+        client.post("/tournaments/iv/debates/1/preliminary-ballot", data=ballot)
         after_first = client.get("/tournaments/iv")
         ballot = _fill_in_ballot(client, debate_id=2)
-        client.post("/tournaments/iv/debates/2/ballot", data=ballot)
+        client.post("/tournaments/iv/debates/2/preliminary-ballot", data=ballot)
         after_last = client.get("/tournaments/iv")
 
     assert "1 ballot still to enter" in after_first.text
@@ -82,7 +82,7 @@ def test_team_page_shows_results() -> None:
         _draw_debates(client)
         ballot = _fill_in_ballot(client)
         before = client.get("/tournaments/iv/teams/2")
-        client.post("/tournaments/iv/debates/1/ballot", data=ballot)
+        client.post("/tournaments/iv/debates/1/preliminary-ballot", data=ballot)
         after = client.get("/tournaments/iv/teams/2")
 
     assert "No ballot yet" in before.text
@@ -104,12 +104,12 @@ def test_round_page_lists_its_own_debates() -> None:
     with http_client() as client:
         _draw_debates(client)
         ballot = _fill_in_ballot(client)
-        client.post("/tournaments/iv/debates/1/ballot", data=ballot)
+        client.post("/tournaments/iv/debates/1/preliminary-ballot", data=ballot)
         client.post("/tournaments/iv/rounds", data={"sequence": 2})
         response = client.post("/tournaments/iv/rounds/2/draw")
 
-    assert "/tournaments/iv/debates/2/ballot" in response.text
-    assert "/tournaments/iv/debates/1/ballot" not in response.text
+    assert "/tournaments/iv/debates/2/preliminary-ballot" in response.text
+    assert "/tournaments/iv/debates/1/preliminary-ballot" not in response.text
 
 
 def test_saved_ballot_opens_for_correction() -> None:
@@ -117,8 +117,8 @@ def test_saved_ballot_opens_for_correction() -> None:
     with http_client() as client:
         _draw_debates(client)
         ballot = _fill_in_ballot(client)
-        client.post("/tournaments/iv/debates/1/ballot", data=ballot)
-        page = client.get("/tournaments/iv/debates/1/ballot").text
+        client.post("/tournaments/iv/debates/1/preliminary-ballot", data=ballot)
+        page = client.get("/tournaments/iv/debates/1/preliminary-ballot").text
 
     assert (
         page.index('value="1" selected')
@@ -137,9 +137,12 @@ def test_ballot_is_corrected() -> None:
     with http_client() as client:
         _draw_debates(client)
         ballot = _fill_in_ballot(client)
-        client.post("/tournaments/iv/debates/1/ballot", data=ballot)
+        client.post("/tournaments/iv/debates/1/preliminary-ballot", data=ballot)
         correction = _fill_in_ballot(client, zagreb_points=("90", "72"), revision=1)
-        response = client.post("/tournaments/iv/debates/1/ballot", data=correction)
+        response = client.post(
+            "/tournaments/iv/debates/1/preliminary-ballot",
+            data=correction,
+        )
 
     assert "Zagreb A: 1st, 162 points" in response.text
     assert "Manchester A: 2nd, 159 points" in response.text
@@ -150,9 +153,12 @@ def test_ballot_saved_elsewhere_is_not_replaced() -> None:
     with http_client() as client:
         _draw_debates(client)
         ballot = _fill_in_ballot(client)
-        client.post("/tournaments/iv/debates/1/ballot", data=ballot)
+        client.post("/tournaments/iv/debates/1/preliminary-ballot", data=ballot)
         other = _fill_in_ballot(client, zagreb_points=("90", "72"))
-        response = client.post("/tournaments/iv/debates/1/ballot", data=other)
+        response = client.post(
+            "/tournaments/iv/debates/1/preliminary-ballot",
+            data=other,
+        )
         round_page = client.get("/tournaments/iv/rounds/1")
 
     assert response.status_code == http.HTTPStatus.CONFLICT
@@ -167,8 +173,11 @@ def test_sending_a_ballot_twice_saves_it_once() -> None:
     with http_client() as client:
         _draw_debates(client)
         ballot = _fill_in_ballot(client)
-        client.post("/tournaments/iv/debates/1/ballot", data=ballot)
-        response = client.post("/tournaments/iv/debates/1/ballot", data=ballot)
+        client.post("/tournaments/iv/debates/1/preliminary-ballot", data=ballot)
+        response = client.post(
+            "/tournaments/iv/debates/1/preliminary-ballot",
+            data=ballot,
+        )
         saved = client.get("/api/v1/debates/1/ballot")
 
     assert response.url.path == "/tournaments/iv/rounds/1"
@@ -180,7 +189,7 @@ def test_saved_ballot_counts_in_the_standings() -> None:
     with http_client() as client:
         _draw_debates(client)
         ballot = _fill_in_ballot(client)
-        client.post("/tournaments/iv/debates/1/ballot", data=ballot)
+        client.post("/tournaments/iv/debates/1/preliminary-ballot", data=ballot)
         page = client.get("/tournaments/iv/standings").text
 
     assert (
@@ -206,10 +215,13 @@ def test_ranking_can_be_checked_before_saving() -> None:
     with http_client() as client:
         _draw_debates(client)
         ballot = _fill_in_ballot(client)
-        page = client.get("/tournaments/iv/debates/1/ballot")
-        response = client.get("/tournaments/iv/debates/1/ballot/ranking", params=ballot)
+        page = client.get("/tournaments/iv/debates/1/preliminary-ballot")
+        response = client.get(
+            "/tournaments/iv/debates/1/preliminary-ballot/ranking",
+            params=ballot,
+        )
 
-    assert "/tournaments/iv/debates/1/ballot/ranking" in page.text
+    assert "/tournaments/iv/debates/1/preliminary-ballot/ranking" in page.text
     assert "Manchester A: 1st, 159 points" in response.text
 
 
@@ -225,7 +237,10 @@ def test_unusable_points_are_refused(points: str, advice: str) -> None:
     with http_client() as client:
         _draw_debates(client)
         ballot = _fill_in_ballot(client, zagreb_points=(points, "72"))
-        response = client.post("/tournaments/iv/debates/1/ballot", data=ballot)
+        response = client.post(
+            "/tournaments/iv/debates/1/preliminary-ballot",
+            data=ballot,
+        )
         saved = client.get("/api/v1/debates/1/ballot")
 
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
@@ -235,11 +250,14 @@ def test_unusable_points_are_refused(points: str, advice: str) -> None:
 
 
 def test_speaker_giving_both_speeches_is_pointed_out() -> None:
-    """One speaker may give both speeches, but it is usually a slip."""
+    """One speaker can give both speeches, but it is usually a slip."""
     with http_client() as client:
         _draw_debates(client)
         ballot = _fill_in_ballot(client, zagreb_speakers=("7", "7"))
-        response = client.get("/tournaments/iv/debates/1/ballot/ranking", params=ballot)
+        response = client.get(
+            "/tournaments/iv/debates/1/preliminary-ballot/ranking",
+            params=ballot,
+        )
 
     assert response.text.count("one speaker gave both speeches") == 1
 
@@ -249,7 +267,10 @@ def test_refused_ballot_stays_in_the_form() -> None:
     with http_client() as client:
         _draw_debates(client)
         ballot = _fill_in_ballot(client, zagreb_points=("74", "76"))
-        response = client.post("/tournaments/iv/debates/1/ballot", data=ballot)
+        response = client.post(
+            "/tournaments/iv/debates/1/preliminary-ballot",
+            data=ballot,
+        )
 
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
     assert 'value="81"' in response.text
@@ -261,7 +282,10 @@ def test_tied_teams_are_named() -> None:
     with http_client() as client:
         _draw_debates(client)
         ballot = _fill_in_ballot(client, zagreb_points=("74", "76"))
-        response = client.get("/tournaments/iv/debates/1/ballot/ranking", params=ballot)
+        response = client.get(
+            "/tournaments/iv/debates/1/preliminary-ballot/ranking",
+            params=ballot,
+        )
 
     assert "Oxford A" in response.text
     assert "Zagreb A" in response.text
@@ -275,7 +299,10 @@ def test_ballot_waits_for_speakers() -> None:
         ballot = _fill_in_ballot(client)
         client.post("/tournaments/iv/teams/1/speakers/1/delete")
         client.post("/tournaments/iv/teams/1/speakers/2/delete")
-        response = client.post("/tournaments/iv/debates/1/ballot", data=ballot)
+        response = client.post(
+            "/tournaments/iv/debates/1/preliminary-ballot",
+            data=ballot,
+        )
 
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
     assert "Add a speaker to Manchester A" in response.text
@@ -286,7 +313,7 @@ def test_draw_with_a_ballot_is_kept() -> None:
     with http_client() as client:
         _draw_debates(client)
         ballot = _fill_in_ballot(client)
-        client.post("/tournaments/iv/debates/1/ballot", data=ballot)
+        client.post("/tournaments/iv/debates/1/preliminary-ballot", data=ballot)
         refused = client.post(
             "/tournaments/iv/rounds/1/draw/delete",
             data={"debate_ids": [1]},
@@ -303,7 +330,7 @@ def test_speaker_on_a_ballot_is_kept() -> None:
         _draw_debates(client)
         ballot = _fill_in_ballot(client)
         before = client.get("/tournaments/iv/teams/1")
-        client.post("/tournaments/iv/debates/1/ballot", data=ballot)
+        client.post("/tournaments/iv/debates/1/preliminary-ballot", data=ballot)
         refused = client.post("/tournaments/iv/teams/1/speakers/1/delete")
         after = client.get("/tournaments/iv/teams/1")
 
@@ -320,6 +347,6 @@ def test_ballot_is_only_found_in_its_own_tournament() -> None:
             "/",
             data={"name": "Zagreb Open", "slug": "zagrebopen", "rounds": 1},
         )
-        response = client.get("/tournaments/zagrebopen/debates/1/ballot")
+        response = client.get("/tournaments/zagrebopen/debates/1/preliminary-ballot")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND

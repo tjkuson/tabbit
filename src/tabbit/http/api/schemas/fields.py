@@ -1,5 +1,3 @@
-"""Types for fields that several resources share."""
-
 from typing import Annotated
 
 from pydantic import BaseModel
@@ -20,19 +18,7 @@ type NonBlankStr = Annotated[
 
 
 class Page(BaseModel):
-    """Which part of a list to return."""
-
     model_config = ConfigDict(extra="forbid")
 
-    offset: int = Field(
-        default=0,
-        ge=0,
-        le=2**63 - 1,
-        description="The number of records by which to offset.",
-    )
-    limit: int = Field(
-        default=100,
-        ge=0,
-        le=2**63 - 1,
-        description="The maximum number of records to return.",
-    )
+    offset: int = Field(default=0, ge=0, le=2**63 - 1)
+    limit: int = Field(default=100, ge=0, le=2**63 - 1)

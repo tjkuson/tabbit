@@ -68,7 +68,6 @@ async def institutions_page(
     institutions: InstitutionsDep,
     session: SessionDep,
 ) -> Response:
-    """Show every institution in a tournament, with forms to add and change them."""
     context = await _institutions_context(session, tournament, institutions)
     return templates.TemplateResponse(
         request=request,
@@ -103,7 +102,6 @@ async def rename_institution(
     form: Annotated[InstitutionForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Rename an institution, unless the new name is taken."""
     try:
         await crud.patch_institution(
             session,
@@ -132,7 +130,6 @@ async def remove_institution(
     institution: InstitutionDep,
     session: SessionDep,
 ) -> Response:
-    """Delete an institution that no speaker or judge has a link to."""
     try:
         await crud.delete_institution(session, institution.id)
     except TabbitInstitutionInUseError as exc:

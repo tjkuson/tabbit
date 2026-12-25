@@ -1,0 +1,20 @@
+<details>
+    <summary>Delete this draw</summary>
+    <p>This cannot be undone.</p>
+    {% if seats %}
+    <p>The draw cannot be deleted while judges are on its debates.</p>
+    <form method="post" action="{{ url_for('take_every_judge_off', slug=tournament.slug, round_id=round.id) }}">
+        {% for seat in seats %}
+        <input type="hidden" name="seats" value="{{ seat.model_dump_json() }}">
+        {% endfor %}
+        <button>Take every judge off</button>
+    </form>
+    {% else %}
+    <form method="post" action="{{ url_for('remove_draw', slug=tournament.slug, round_id=round.id) }}">
+        {% for details in missing %}
+        <input type="hidden" name="debate_ids" value="{{ details.id }}">
+        {% endfor %}
+        <button>Delete this draw</button>
+    </form>
+    {% endif %}
+</details>

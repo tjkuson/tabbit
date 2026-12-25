@@ -72,7 +72,7 @@ async def delete_conflict_kind(
     session: AsyncSession,
     kind_id: int,
 ) -> int | None:
-    """Delete a kind of conflict via its ID.
+    """Delete a kind of conflict.
 
     Raises:
         TabbitConflictKindInUseError: If a recorded conflict is of this kind.

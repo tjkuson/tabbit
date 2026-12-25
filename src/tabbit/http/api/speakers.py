@@ -40,7 +40,6 @@ speakers_router: Final = APIRouter(
     "",
     status_code=http.HTTPStatus.CREATED,
     responses=conflict_response(
-        "The team does not exist, or the institution is not in the team's tournament",
         TeamNotFound,
         InstitutionNotFound,
     ),
@@ -86,14 +85,12 @@ async def get_speaker(
 @speakers_router.delete(
     "/{speaker_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("speaker")
-    | conflict_response("The speaker has given a speech", SpeakerHasSpoken),
+    responses=not_found_response("speaker") | conflict_response(SpeakerHasSpoken),
 )
 async def delete_speaker(
     speaker_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete a speaker who has not given a speech."""
     try:
         deleted_id = await crud.delete_speaker(session, speaker_id)
     except TabbitSpeakerHasSpokenError as exc:
@@ -106,7 +103,6 @@ async def delete_speaker(
     "/{speaker_id}",
     responses=not_found_response("speaker")
     | conflict_response(
-        "The institution is not in the speaker's tournament",
         InstitutionNotFound,
     ),
 )
@@ -134,7 +130,7 @@ async def list_institution_conflicts(
     speaker_id: PositiveInt64,
     session: SessionDep,
 ) -> list[SpeakerInstitutionConflict]:
-    """List the conflicts that were recorded between a speaker and institutions.
+    """List a speaker's recorded conflicts with institutions.
 
     Being from an institution is not a recorded conflict, so it is not here.
     """

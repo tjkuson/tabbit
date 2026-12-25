@@ -73,7 +73,6 @@ async def rooms_page(
     tournament: TournamentDep,
     session: SessionDep,
 ) -> Response:
-    """Show every room in a tournament, and the forms to add and move them."""
     rooms = await crud.list_rooms_in_tournament(session, tournament.id)
     return templates.TemplateResponse(
         request=request,
@@ -94,7 +93,6 @@ async def add_rooms(
     form: Annotated[RoomsForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Add rooms, unless two would have the same name."""
     lines = [line.strip() for line in form.names.splitlines()]
     names = [line for line in lines if line != ""]
     try:
@@ -126,7 +124,6 @@ async def room_page(
     room: RoomDep,
     session: SessionDep,
 ) -> Response:
-    """Show the forms to rename a room and delete it."""
     is_used = await crud.is_room_used(session, room.id)
     return templates.TemplateResponse(
         request=request,
@@ -148,7 +145,6 @@ async def rename_room(
     form: Annotated[RoomForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Rename a room, unless the new name is taken."""
     try:
         await crud.patch_room(session, room.id, RoomPatch(name=form.name))
     except TabbitRoomNameTakenError:
@@ -197,7 +193,6 @@ async def remove_room(
     room: RoomDep,
     session: SessionDep,
 ) -> Response:
-    """Delete a room that no debate is in."""
     try:
         await crud.delete_room(session, room.id)
     except TabbitRoomInDrawError as exc:

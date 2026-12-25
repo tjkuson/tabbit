@@ -2,6 +2,7 @@ from typing import final
 
 from sqlalchemy import delete
 from sqlalchemy import exists
+from sqlalchemy import func
 from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +23,18 @@ from tabbit.sentinel import Unset
 
 @final
 class TabbitTagNameTakenError(TabbitError):
+    pass
+
+
+@final
+class TabbitTagsNotFoundError(TabbitError):
+    def __init__(self, tag_ids: set[int]) -> None:
+        super().__init__(f"Tags {tag_ids} were not found.")
+        self.tag_ids = tag_ids
+
+
+@final
+class TabbitTagInUseError(TabbitError):
     pass
 
 
@@ -65,9 +78,19 @@ async def delete_tag(
     session: AsyncSession,
     tag_id: int,
 ) -> int | None:
+    """Delete a tag, which takes it off every speaker and judge.
+
+    Raises:
+        TabbitTagInUseError: If a break category's rule counts the tag.
+    """
     tag_model = await session.get(models.Tag, tag_id)
     if tag_model is None:
         return None
+    is_in_use = await session.scalars(
+        select(exists().where(models.BreakCategoryTag.tag_id == tag_id)),
+    )
+    if is_in_use.one():
+        raise TabbitTagInUseError
 
     await session.delete(tag_model)
     await session.flush()
@@ -125,6 +148,18 @@ async def list_tags(
     result = await session.execute(query)
     tags = result.scalars().all()
     return [tag.to_schema() for tag in tags]
+
+
+async def list_tags_in_tournament(
+    session: AsyncSession,
+    tournament_id: int,
+) -> list[Tag]:
+    tag_models = await session.scalars(
+        select(models.Tag)
+        .where(models.Tag.tournament_id == tournament_id)
+        .order_by(func.lower(models.Tag.name), models.Tag.id),
+    )
+    return [tag_model.to_schema() for tag_model in tag_models]
 
 
 async def add_speakers_to_tag(

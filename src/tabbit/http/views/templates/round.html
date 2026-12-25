@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import changes_to_announce, count, delete_form, position_name, team_result %}
+{% from "macros.html" import count, delete_form, position_name, team_result %}
 {% block title %}{{ round.name }} - {{ tournament.name }}{% endblock %}
 {% block content %}
 {% set teams_url = url_for("availability_page", slug=tournament.slug, grid="teams") %}
@@ -42,22 +42,7 @@
         if motion_count > 0 else "You can add the round again later."
 ) }}
 {% else %}
-{% if round.progress.is_finished %}
-<p>Every ballot has been entered.</p>
-{% else %}
-<p>{{ round.progress.ballots }} of {{ count(round.progress.debates, "ballot") }} entered.</p>
-{% endif %}
-
-<p><a href="{{ url_for('draw_page', slug=tournament.slug, round_id=round.id) }}">See the draw</a>.{% if not is_announced and not round.progress.is_finished %} It has not been announced.{% endif %}</p>
-<p><a href="{{ url_for('panels_page', slug=tournament.slug, round_id=round.id) }}">Put judges on the debates</a>{% if debates_without_chair > 0 %}: {{ count(debates_without_chair, "debate") }} without a chair{% endif %}.{% if absent_judges > 0 %} {{ count(absent_judges, "judge") }} on a debate {{ "is" if absent_judges == 1 else "are" }} not available.{% endif %}{% if debates_with_unaccepted_conflicts > 0 %} {{ count(debates_with_unaccepted_conflicts, "debate") }} {{ "has" if debates_with_unaccepted_conflicts == 1 else "have" }} a conflict that has not been accepted.{% endif %}</p>
-{% if to_announce.moved_debates or to_announce.moved_judges %}
-<h2>Changes to announce</h2>
-{{ changes_to_announce(to_announce) }}
-<form method="post" action="{{ url_for('announce_changes', slug=tournament.slug, round_id=round.id) }}">
-    <input type="hidden" name="changes" value="{{ changes.model_dump_json() }}">
-    <button>Mark these changes as announced</button>
-</form>
-{% endif %}
+{% include "drawn_round.html" %}
 
 {% macro debate_header() %}
 <tr>
@@ -80,7 +65,7 @@
             {% for position in positions %}
             <td>{{ details.teams[position].name }}</td>
             {% endfor %}
-            <td><a href="{{ url_for('ballot_page', slug=tournament.slug, debate_id=details.id) }}">Enter ballot</a></td>
+            <td><a href="{{ url_for('preliminary_ballot_page', slug=tournament.slug, debate_id=details.id) }}">Enter ballot</a></td>
         </tr>
         {% endfor %}
     </tbody>
@@ -99,32 +84,13 @@
             {% for position in positions %}
             <td>{{ team_result(details.teams[position], results[position]) }}</td>
             {% endfor %}
-            <td><a href="{{ url_for('ballot_page', slug=tournament.slug, debate_id=details.id) }}">Correct ballot</a></td>
+            <td><a href="{{ url_for('preliminary_ballot_page', slug=tournament.slug, debate_id=details.id) }}">Correct ballot</a></td>
         </tr>
         {% endfor %}
     </tbody>
 </table>
 {% else %}
-<details>
-    <summary>Delete this draw</summary>
-    <p>This cannot be undone.</p>
-    {% if seats %}
-    <p>The draw cannot be deleted while judges are on its debates.</p>
-    <form method="post" action="{{ url_for('take_every_judge_off', slug=tournament.slug, round_id=round.id) }}">
-        {% for seat in seats %}
-        <input type="hidden" name="seats" value="{{ seat.model_dump_json() }}">
-        {% endfor %}
-        <button>Take every judge off</button>
-    </form>
-    {% else %}
-    <form method="post" action="{{ url_for('remove_draw', slug=tournament.slug, round_id=round.id) }}">
-        {% for details in missing %}
-        <input type="hidden" name="debate_ids" value="{{ details.id }}">
-        {% endfor %}
-        <button>Delete this draw</button>
-    </form>
-    {% endif %}
-</details>
+{% include "delete_draw.html" %}
 {% endif %}
 {% endif %}
 {% endblock %}

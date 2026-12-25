@@ -6,6 +6,7 @@ from pydantic import ConfigDict
 from pydantic import Field
 from pydantic import field_validator
 
+from tabbit.debating.rounds import RoundKind
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import Page
 from tabbit.http.api.schemas.fields import PositiveInt64
@@ -13,17 +14,13 @@ from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
 class RoundBase(BaseModel):
-    name: NonBlankStr = Field(
-        description="The full name of the round.",
-        examples=["Round 1"],
-    )
-    tournament_id: StrictPositiveInt64 = Field(
-        description="The tournament ID.",
-        examples=[42],
-    )
+    name: NonBlankStr = Field(examples=["Round 1"])
+    tournament_id: StrictPositiveInt64 = Field(examples=[42])
     sequence: StrictPositiveInt64 = Field(
         description=(
-            "The sequence number of the round (determines order, starts from 1)."
+            "The round's number among the tournament's rounds of its kind, from 1. "
+            "Rounds of a kind are held in this order, and every preliminary round "
+            "comes before the first elimination round."
         ),
         examples=[1],
     )
@@ -33,10 +30,10 @@ class RoundBase(BaseModel):
 class RoundCreate(RoundBase):
     model_config = ConfigDict(extra="forbid")
 
-    abbreviation: NonBlankStr | None = Field(
-        default=None,
-        description="The abbreviated name of the round.",
-        examples=["R1"],
+    abbreviation: NonBlankStr | None = Field(default=None, examples=["R1"])
+    kind: RoundKind = Field(
+        default=RoundKind.PRELIMINARY,
+        examples=[RoundKind.PRELIMINARY],
     )
 
 
@@ -44,13 +41,10 @@ class RoundCreate(RoundBase):
 class Round(RoundBase):
     model_config = ConfigDict(from_attributes=True)
 
-    id: int = Field(
-        description="The round ID.",
-        examples=[42],
-    )
-    abbreviation: str | None = Field(
-        description="The abbreviated name of the round.",
-        examples=["R1"],
+    id: int = Field(examples=[42])
+    abbreviation: str | None = Field(examples=["R1"])
+    kind: RoundKind = Field(
+        examples=[RoundKind.PRELIMINARY],
     )
 
 
@@ -58,21 +52,9 @@ class Round(RoundBase):
 class RoundPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    name: NonBlankStr | MISSING = Field(
-        default=MISSING,
-        description="The updated full name of the round; not updated if unset.",
-        examples=["Round 1"],
-    )
-    abbreviation: NonBlankStr | MISSING | None = Field(
-        default=MISSING,
-        description="The abbreviated name of the round; not updated if unset.",
-        examples=["R1"],
-    )
-    sequence: StrictPositiveInt64 | MISSING = Field(
-        default=MISSING,
-        description="The updated sequence number; not updated if unset.",
-        examples=[1],
-    )
+    name: NonBlankStr | MISSING = Field(default=MISSING, examples=["Round 1"])
+    abbreviation: NonBlankStr | MISSING | None = Field(default=MISSING, examples=["R1"])
+    sequence: StrictPositiveInt64 | MISSING = Field(default=MISSING, examples=[1])
 
 
 @final
@@ -81,14 +63,8 @@ class DebateMove(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    debate_id: StrictPositiveInt64 = Field(
-        description="The debate ID.",
-        examples=[42],
-    )
-    room_id: StrictPositiveInt64 = Field(
-        description="The ID of the room that the debate moves to.",
-        examples=[7],
-    )
+    debate_id: StrictPositiveInt64 = Field(examples=[42])
+    room_id: StrictPositiveInt64 = Field(examples=[7])
 
 
 @final
@@ -118,9 +94,6 @@ class DebateMoves(BaseModel):
 class ListRoundsQuery(Page):
     name: str | None = Field(
         default=None,
-        description="Optional name filter to search for round.",
+        description="Only names that contain this text, ignoring case.",
     )
-    tournament_id: PositiveInt64 | None = Field(
-        default=None,
-        description="Optional tournament ID filter to search for a round.",
-    )
+    tournament_id: PositiveInt64 | None = None

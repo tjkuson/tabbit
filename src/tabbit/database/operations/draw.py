@@ -1,5 +1,6 @@
 import asyncio
 import secrets
+from typing import assert_never
 from typing import final
 
 from sqlalchemy import and_
@@ -10,13 +11,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from tabbit.database import models
+from tabbit.database.operations.breaks import TabbitPreliminaryRoundUnfinishedError
+from tabbit.database.operations.breaks import plan_round
 from tabbit.database.operations.room_allocation import list_room_availability
 from tabbit.database.operations.round import TabbitRoundDrawnError
+from tabbit.database.operations.round import is_any_preliminary_round_unfinished
 from tabbit.database.operations.round import is_round_drawn
 from tabbit.database.operations.team_availability import list_team_availability
 from tabbit.database.schemas.debate import Debate
 from tabbit.debating import british_parliamentary
+from tabbit.debating.elimination import list_undrawn_debates
 from tabbit.debating.rooms import give_out_rooms
+from tabbit.debating.rooms import take_first_rooms
+from tabbit.debating.rounds import RoundKind
 from tabbit.exceptions import TabbitError
 
 
@@ -34,34 +41,56 @@ async def create_draw(
     session: AsyncSession,
     round_id: int,
 ) -> list[Debate] | None:
-    """Draw every available team into debates, using earlier results.
-
-    The draw is worked out in another thread, so that the event loop is not held
-    up.
+    """Draw a round's debates.
 
     Raises:
         TabbitRoundDrawnError: If the round already has debates.
-        TabbitRoundUnfinishedError: If an earlier round has not been drawn, or is
-            missing a ballot.
-        TabbitTeamCountError: If no teams are available, or some debates would be
-            short of teams.
+        TabbitRoundUnfinishedError: If the round is preliminary, and an earlier
+            round has not been drawn or is missing a ballot.
+        TabbitPreliminaryRoundUnfinishedError: If the round is an elimination round,
+            and a preliminary round has not been drawn or is missing a ballot.
+        TabbitRoundWithoutCategoryError: If the round is an elimination round that
+            no category has.
+        TabbitBreakRoundNotReadyError: If a category that has the round cannot be
+            drawn yet.
+        TabbitTeamInMultipleDebatesError: If a team would debate for more than one
+            category.
+        TabbitTeamCountError: If the round is preliminary, and it would have no
+            teams or some debates would be short of teams.
         TabbitRoomShortageError: If there are fewer available rooms than debates.
     """
     round_model = await session.get(models.Round, round_id)
     if round_model is None:
         return None
+    if await is_round_drawn(session, round_model.id):
+        raise TabbitRoundDrawnError(f"Round {round_model.id} already has debates.")
 
+    match round_model.kind:
+        case RoundKind.PRELIMINARY:
+            debate_models = await _draw_preliminary_round(session, round_model)
+        case RoundKind.ELIMINATION:
+            debate_models = await _draw_elimination_round(session, round_model)
+        case _:  # pragma: no cover
+            assert_never(round_model.kind)
+    session.add_all(debate_models)
+    await session.flush()
+    return [debate_model.to_schema() for debate_model in debate_models]
+
+
+async def _draw_preliminary_round(
+    session: AsyncSession,
+    round_model: models.Round,
+) -> list[models.Debate]:
     every_history = await _histories(session, round_model)
-    teams = await list_team_availability(session, round_id)
+    teams = await list_team_availability(session, round_model.id)
     histories = {
         entry.team.id: every_history[entry.team.id]
         for entry in teams
         if entry.is_available
     }
-    availability = await list_room_availability(session, round_id)
     room_ids = give_out_rooms(
         british_parliamentary.Turnout(len(histories)).full_debates,
-        [entry.room.id for entry in availability if entry.is_available],
+        await _list_available_rooms(session, round_model.id),
         secrets.SystemRandom(),
     )
     debates = await asyncio.to_thread(
@@ -69,23 +98,49 @@ async def create_draw(
         histories,
         secrets.randbelow,
     )
-    debate_models = [
+    return [
         models.Debate.from_domain(round_model, debate, room_id)
         for debate, room_id in zip(debates, room_ids, strict=True)
     ]
-    session.add_all(debate_models)
-    await session.flush()
-    return [debate_model.to_schema() for debate_model in debate_models]
+
+
+async def _draw_elimination_round(
+    session: AsyncSession,
+    round_model: models.Round,
+) -> list[models.Debate]:
+    if await is_any_preliminary_round_unfinished(session, round_model.tournament_id):
+        raise TabbitPreliminaryRoundUnfinishedError
+
+    planned = await plan_round(session, round_model.id)
+    plans = {entry.category.id: entry.plan for entry in planned}
+    to_draw = list_undrawn_debates(plans)
+    available_rooms = await _list_available_rooms(session, round_model.id)
+    room_ids = take_first_rooms(len(to_draw), available_rooms)
+    rng = secrets.SystemRandom()
+    return [
+        models.Debate.from_break(
+            round_model,
+            debate.category_id,
+            debate.number,
+            british_parliamentary.UndecidedEliminationDebate(
+                seating=british_parliamentary.Seating.by_lot(debate.team_ids, rng),
+                advancing_count=debate.advancing_count,
+            ),
+            room_id,
+        )
+        for debate, room_id in zip(to_draw, room_ids, strict=True)
+    ]
+
+
+async def _list_available_rooms(session: AsyncSession, round_id: int) -> list[int]:
+    availability = await list_room_availability(session, round_id)
+    return [entry.room.id for entry in availability if entry.is_available]
 
 
 async def _histories(
     session: AsyncSession,
     round_model: models.Round,
 ) -> dict[int, british_parliamentary.TeamHistory]:
-    """Work out each team's history before a round that has not been drawn."""
-    if await is_round_drawn(session, round_model.id):
-        raise TabbitRoundDrawnError(f"Round {round_model.id} already has debates.")
-
     team_ids = await session.scalars(
         select(models.Team.id).where(
             models.Team.tournament_id == round_model.tournament_id,
@@ -93,10 +148,11 @@ async def _histories(
     )
     is_earlier = and_(
         models.Round.tournament_id == round_model.tournament_id,
+        models.Round.kind == RoundKind.PRELIMINARY,
         models.Round.sequence < round_model.sequence,
     )
     earlier_round_ids = await session.scalars(select(models.Round.id).where(is_earlier))
-    debates_by_round: dict[int, list[british_parliamentary.Debate]] = {
+    debates_by_round: dict[int, list[british_parliamentary.PreliminaryDebate]] = {
         earlier_round_id: [] for earlier_round_id in earlier_round_ids
     }
     earlier_debates = await session.scalars(
@@ -108,7 +164,8 @@ async def _histories(
         ),
     )
     for debate_model in earlier_debates:
-        debates_by_round[debate_model.round_id].append(debate_model.to_domain())
+        debate = debate_model.to_preliminary()
+        debates_by_round[debate_model.round_id].append(debate)
 
     return british_parliamentary.team_histories(
         team_ids.all(),

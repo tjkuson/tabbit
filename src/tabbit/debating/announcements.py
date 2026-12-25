@@ -1,5 +1,3 @@
-"""The rules for what people have been told about a round's draw."""
-
 from collections.abc import Collection
 from collections.abc import Mapping
 from collections.abc import Sequence
@@ -50,7 +48,7 @@ class Changes:
 @final
 @dataclass(frozen=True, slots=True)
 class Unannounced:
-    """What a draw is until people are told about it."""
+    pass
 
 
 @final

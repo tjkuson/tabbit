@@ -20,6 +20,8 @@
                 <li><a href="{{ url_for('rooms_page', slug=tournament.slug) }}">Rooms</a></li>
                 <li><a href="{{ url_for('availability_page', slug=tournament.slug, grid='teams') }}">Availability</a></li>
                 <li><a href="{{ url_for('standings_page', slug=tournament.slug) }}">Standings</a></li>
+                <li><a href="{{ url_for('tags_page', slug=tournament.slug) }}">Tags</a></li>
+                <li><a href="{{ url_for('breaks_page', slug=tournament.slug) }}">Breaks</a></li>
                 {% endif %}
             </ul>
         </nav>

@@ -37,8 +37,6 @@ conflict_kinds_router: Final = APIRouter(
     "",
     status_code=http.HTTPStatus.CREATED,
     responses=conflict_response(
-        "A kind of conflict with this name already exists in this tournament, "
-        "or the tournament does not exist",
         NameTaken,
         TournamentNotFound,
     ),
@@ -85,13 +83,12 @@ async def get_conflict_kind(
     "/{kind_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("kind of conflict")
-    | conflict_response("A recorded conflict is of this kind", ConflictKindInUse),
+    | conflict_response(ConflictKindInUse),
 )
 async def delete_conflict_kind(
     kind_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete a kind of conflict that is not in use."""
     try:
         deleted_id = await crud.delete_conflict_kind(session, kind_id)
     except TabbitConflictKindInUseError as exc:
@@ -104,7 +101,6 @@ async def delete_conflict_kind(
     "/{kind_id}",
     responses=not_found_response("kind of conflict")
     | conflict_response(
-        "A kind of conflict with this name already exists in this tournament",
         NameTaken,
     ),
 )

@@ -18,8 +18,8 @@ def cheapest_pairs[Left, Right](
 ) -> dict[Left, Right]:
     """Pair as many on the left as possible with one each on the right, at least cost.
 
-    A cost is a list of amounts, as long for every pair. Total costs compare by
-    their first amounts, then by their second, and so on.
+    A cost is a list of amounts, of the same length for every pair. Total costs
+    compare by their first amounts, then by their second, and so on.
     """
     rights = list(dict.fromkeys(right for row in costs.values() for right in row))
     most_pairs = min(len(costs), len(rights))

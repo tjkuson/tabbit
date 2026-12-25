@@ -6,19 +6,20 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from tabbit.debating.british_parliamentary import Ballot
-from tabbit.debating.british_parliamentary import Debate
 from tabbit.debating.british_parliamentary import DebatePosition
-from tabbit.debating.british_parliamentary import DecidedDebate
+from tabbit.debating.british_parliamentary import DecidedPreliminaryDebate
+from tabbit.debating.british_parliamentary import PreliminaryBallot
+from tabbit.debating.british_parliamentary import PreliminaryDebate
 from tabbit.debating.british_parliamentary import Result
 from tabbit.debating.british_parliamentary import Score
+from tabbit.debating.british_parliamentary import Seating
 from tabbit.debating.british_parliamentary import Speech
 from tabbit.debating.british_parliamentary import Standing
 from tabbit.debating.british_parliamentary import TabbitBallotError
 from tabbit.debating.british_parliamentary import TabbitDebateError
 from tabbit.debating.british_parliamentary import TabbitRoundUnfinishedError
 from tabbit.debating.british_parliamentary import TabbitTiedTeamsError
-from tabbit.debating.british_parliamentary import UndecidedDebate
+from tabbit.debating.british_parliamentary import UndecidedPreliminaryDebate
 from tabbit.debating.british_parliamentary import debates_by_importance
 from tabbit.debating.british_parliamentary import draw
 from tabbit.debating.british_parliamentary import rank_teams
@@ -50,15 +51,15 @@ def test_draw_has_every_team_once(
     """Every team is in exactly one debate of a draw, whatever the teams' histories."""
     debates = draw(dict(enumerate(teams)), rng.randrange)
 
-    drawn = [*debate.team_ids.values() for debate in debates]
+    drawn = [*debate.seating.team_ids.values() for debate in debates]
     assert sorted(drawn) == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 
 
 def test_debate_needs_every_position() -> None:
     """A debate without a team in one of the positions is refused."""
     with pytest.raises(TabbitDebateError, match="every position"):
-        UndecidedDebate(
-            team_ids=frozendict(
+        Seating(
+            frozendict(
                 {
                     DebatePosition.OPENING_GOVERNMENT: 1,
                     DebatePosition.OPENING_OPPOSITION: 2,
@@ -71,8 +72,8 @@ def test_debate_needs_every_position() -> None:
 def test_team_cannot_debate_itself() -> None:
     """A debate with the same team in two positions is refused."""
     with pytest.raises(TabbitDebateError, match="two positions"):
-        UndecidedDebate(
-            team_ids=frozendict(
+        Seating(
+            frozendict(
                 {
                     DebatePosition.OPENING_GOVERNMENT: 1,
                     DebatePosition.OPENING_OPPOSITION: 2,
@@ -86,8 +87,8 @@ def test_team_cannot_debate_itself() -> None:
 def test_only_a_team_in_the_debate_can_be_pulled_up() -> None:
     """A debate that says a team outside it was pulled up is refused."""
     with pytest.raises(TabbitDebateError, match="pulled up"):
-        UndecidedDebate(
-            team_ids=frozendict(zip(DebatePosition, [1, 2, 3, 4], strict=True)),
+        UndecidedPreliminaryDebate(
+            seating=Seating(frozendict(zip(DebatePosition, [1, 2, 3, 4], strict=True))),
             pulled_up=frozenset({5}),
         )
 
@@ -116,9 +117,9 @@ def test_teams_pulled_up_least_are_pulled_up_first() -> None:
 
     first, second = draw(histories, random.Random(0).randrange)
 
-    assert sorted(first.team_ids.values()) == [1, 2, 3, 4]
+    assert sorted(first.seating.team_ids.values()) == [1, 2, 3, 4]
     assert first.pulled_up == {2, 3, 4}
-    assert sorted(second.team_ids.values()) == [5, 6, 7, 8]
+    assert sorted(second.seating.team_ids.values()) == [5, 6, 7, 8]
     assert second.pulled_up == set()
 
 
@@ -137,8 +138,8 @@ def test_debates_are_listed_by_their_lowest_team() -> None:
 
     first, second = draw(histories, random.Random(0).randrange)
 
-    assert sorted(first.team_ids.values()) == [1, 2, 3, 4]
-    assert sorted(second.team_ids.values()) == [5, 6, 7, 8]
+    assert sorted(first.seating.team_ids.values()) == [1, 2, 3, 4]
+    assert sorted(second.seating.team_ids.values()) == [5, 6, 7, 8]
 
 
 def test_any_of_the_tied_teams_can_be_pulled_up() -> None:
@@ -169,7 +170,9 @@ def test_new_teams_can_be_in_any_positions() -> None:
     histories = {1: History(), 2: History(), 3: History(), 4: History()}
 
     seated = {
-        tuple(draw(histories, random.Random(seed).randrange)[0].team_ids.values())
+        tuple(
+            draw(histories, random.Random(seed).randrange)[0].seating.team_ids.values()
+        )
         for seed in range(500)
     }
 
@@ -179,7 +182,7 @@ def test_new_teams_can_be_in_any_positions() -> None:
 def test_history_adds_up_earlier_rounds() -> None:
     """Pull-ups are counted as recorded, as a corrected ballot can change the points."""
     og, oo, cg, co = DebatePosition
-    ballot = Ballot(
+    ballot = PreliminaryBallot(
         speeches=frozendict(
             {
                 og: (Speech(1, 80), Speech(2, 80)),
@@ -189,12 +192,12 @@ def test_history_adds_up_earlier_rounds() -> None:
             },
         ),
     )
-    first_round = DecidedDebate(
-        team_ids=frozendict({og: 1, oo: 2, cg: 3, co: 4}),
+    first_round = DecidedPreliminaryDebate(
+        seating=Seating(frozendict({og: 1, oo: 2, cg: 3, co: 4})),
         ballot=ballot,
     )
-    second_round = DecidedDebate(
-        team_ids=frozendict({og: 4, oo: 3, cg: 2, co: 1}),
+    second_round = DecidedPreliminaryDebate(
+        seating=Seating(frozendict({og: 4, oo: 3, cg: 2, co: 1})),
         pulled_up=frozenset({4}),
         ballot=ballot,
     )
@@ -212,34 +215,40 @@ def test_history_adds_up_earlier_rounds() -> None:
 @pytest.mark.parametrize(
     "debates",
     [
-        [],
-        [
-            DecidedDebate(
-                team_ids=frozendict(zip(DebatePosition, [1, 2, 3, 4], strict=True)),
-                ballot=Ballot(
-                    speeches=frozendict(
-                        zip(
-                            DebatePosition,
-                            [
-                                (Speech(1, 80), Speech(2, 80)),
-                                (Speech(3, 75), Speech(4, 75)),
-                                (Speech(5, 70), Speech(6, 70)),
-                                (Speech(7, 65), Speech(8, 65)),
-                            ],
-                            strict=True,
+        pytest.param([], id="not drawn"),
+        pytest.param(
+            [
+                DecidedPreliminaryDebate(
+                    seating=Seating(
+                        frozendict(zip(DebatePosition, [1, 2, 3, 4], strict=True))
+                    ),
+                    ballot=PreliminaryBallot(
+                        speeches=frozendict(
+                            zip(
+                                DebatePosition,
+                                [
+                                    (Speech(1, 80), Speech(2, 80)),
+                                    (Speech(3, 75), Speech(4, 75)),
+                                    (Speech(5, 70), Speech(6, 70)),
+                                    (Speech(7, 65), Speech(8, 65)),
+                                ],
+                                strict=True,
+                            ),
                         ),
                     ),
                 ),
-            ),
-            UndecidedDebate(
-                team_ids=frozendict(zip(DebatePosition, [5, 6, 7, 8], strict=True))
-            ),
-        ],
+                UndecidedPreliminaryDebate(
+                    seating=Seating(
+                        frozendict(zip(DebatePosition, [5, 6, 7, 8], strict=True)),
+                    ),
+                ),
+            ],
+            id="missing one of two ballots",
+        ),
     ],
-    ids=["not drawn", "missing one of two ballots"],
 )
 def test_unfinished_round_has_no_history(
-    debates: list[Debate],
+    debates: list[PreliminaryDebate],
 ) -> None:
     """Histories are only worked out once every debate in each round is decided."""
     with pytest.raises(TabbitRoundUnfinishedError):
@@ -248,7 +257,7 @@ def test_unfinished_round_has_no_history(
 
 @pytest.mark.parametrize("points", [50, 100])
 def test_lowest_and_highest_points_are_allowed(points: int) -> None:
-    """A speech can be given exactly 50 or 100 points."""
+    """A speech can be given 50 or 100 points."""
     assert Speech(speaker_id=1, points=points).points == points
 
 
@@ -262,7 +271,7 @@ def test_points_out_of_range_are_refused(points: int) -> None:
 def test_ballot_needs_every_team() -> None:
     """A ballot without one of the teams is refused."""
     with pytest.raises(TabbitBallotError, match="all four teams"):
-        Ballot(
+        PreliminaryBallot(
             speeches=frozendict(
                 {
                     DebatePosition.OPENING_GOVERNMENT: (Speech(1, 75), Speech(2, 76)),
@@ -276,7 +285,7 @@ def test_ballot_needs_every_team() -> None:
 def test_teams_cannot_tie() -> None:
     """Teams with the same total could not be ranked, so every tie is reported."""
     with pytest.raises(TabbitTiedTeamsError) as raised:
-        Ballot(
+        PreliminaryBallot(
             speeches=frozendict(
                 {
                     DebatePosition.OPENING_GOVERNMENT: (Speech(1, 75), Speech(2, 76)),
@@ -295,7 +304,7 @@ def test_teams_cannot_tie() -> None:
 
 def test_points_for_each_place() -> None:
     """First to fourth place are worth 3, 2, 1, and 0 team points."""
-    ballot = Ballot(
+    ballot = PreliminaryBallot(
         speeches=frozendict(
             {
                 DebatePosition.OPENING_GOVERNMENT: (Speech(1, 75), Speech(2, 76)),
@@ -315,7 +324,7 @@ def test_points_for_each_place() -> None:
 
 
 def test_score_adds_up_results() -> None:
-    """A score counts firsts and seconds as well as adding up points."""
+    """A score counts firsts and seconds, and adds up points."""
     score = Score.from_results(
         [
             Result(team_points=3, speaker_points=160),
@@ -323,32 +332,107 @@ def test_score_adds_up_results() -> None:
             Result(team_points=2, speaker_points=155),
             Result(team_points=0, speaker_points=140),
         ],
+        draw_strength=21,
     )
 
-    assert score == Score(team_points=8, speaker_points=613, firsts=2, seconds=1)
+    assert score == Score(
+        team_points=8,
+        speaker_points=613,
+        firsts=2,
+        seconds=1,
+        draw_strength=21,
+    )
 
 
 @pytest.mark.parametrize(
     ("better", "worse"),
     [
-        (
-            Score(team_points=4, speaker_points=290, firsts=0, seconds=2),
-            Score(team_points=3, speaker_points=310, firsts=1, seconds=0),
+        pytest.param(
+            Score(
+                team_points=4,
+                speaker_points=290,
+                firsts=0,
+                seconds=2,
+                draw_strength=5,
+            ),
+            Score(
+                team_points=3,
+                speaker_points=310,
+                firsts=1,
+                seconds=0,
+                draw_strength=9,
+            ),
+            id="team points",
         ),
-        (
-            Score(team_points=3, speaker_points=310, firsts=0, seconds=1),
-            Score(team_points=3, speaker_points=300, firsts=1, seconds=0),
+        pytest.param(
+            Score(
+                team_points=3,
+                speaker_points=310,
+                firsts=0,
+                seconds=1,
+                draw_strength=5,
+            ),
+            Score(
+                team_points=3,
+                speaker_points=300,
+                firsts=1,
+                seconds=0,
+                draw_strength=9,
+            ),
+            id="speaker points",
         ),
-        (
-            Score(team_points=3, speaker_points=300, firsts=1, seconds=0),
-            Score(team_points=3, speaker_points=300, firsts=0, seconds=1),
+        pytest.param(
+            Score(
+                team_points=3,
+                speaker_points=300,
+                firsts=1,
+                seconds=0,
+                draw_strength=5,
+            ),
+            Score(
+                team_points=3,
+                speaker_points=300,
+                firsts=0,
+                seconds=1,
+                draw_strength=9,
+            ),
+            id="firsts",
         ),
-        (
-            Score(team_points=2, speaker_points=300, firsts=0, seconds=1),
-            Score(team_points=2, speaker_points=300, firsts=0, seconds=0),
+        pytest.param(
+            Score(
+                team_points=2,
+                speaker_points=300,
+                firsts=0,
+                seconds=1,
+                draw_strength=5,
+            ),
+            Score(
+                team_points=2,
+                speaker_points=300,
+                firsts=0,
+                seconds=0,
+                draw_strength=9,
+            ),
+            id="seconds",
+        ),
+        pytest.param(
+            Score(
+                team_points=2,
+                speaker_points=300,
+                firsts=0,
+                seconds=1,
+                draw_strength=9,
+            ),
+            Score(
+                team_points=2,
+                speaker_points=300,
+                firsts=0,
+                seconds=1,
+                draw_strength=5,
+            ),
+            id="draw strength",
         ),
     ],
-    ids=["team points", "speaker points", "firsts", "seconds"],
 )
 def test_ties_are_broken_in_order(better: Score, worse: Score) -> None:
     """Each tie-break only matters when the ones before it are level."""
@@ -357,7 +441,7 @@ def test_ties_are_broken_in_order(better: Score, worse: Score) -> None:
 
 def test_level_teams_share_a_rank() -> None:
     """If two teams share first place, the next team is third."""
-    ballot = Ballot(
+    ballot = PreliminaryBallot(
         speeches=frozendict(
             {
                 DebatePosition.OPENING_GOVERNMENT: (Speech(1, 80), Speech(2, 80)),
@@ -367,25 +451,29 @@ def test_level_teams_share_a_rank() -> None:
             },
         ),
     )
-    first_debate = DecidedDebate(
-        team_ids=frozendict(
-            {
-                DebatePosition.OPENING_GOVERNMENT: 1,
-                DebatePosition.OPENING_OPPOSITION: 2,
-                DebatePosition.CLOSING_GOVERNMENT: 3,
-                DebatePosition.CLOSING_OPPOSITION: 4,
-            },
+    first_debate = DecidedPreliminaryDebate(
+        seating=Seating(
+            frozendict(
+                {
+                    DebatePosition.OPENING_GOVERNMENT: 1,
+                    DebatePosition.OPENING_OPPOSITION: 2,
+                    DebatePosition.CLOSING_GOVERNMENT: 3,
+                    DebatePosition.CLOSING_OPPOSITION: 4,
+                },
+            ),
         ),
         ballot=ballot,
     )
-    second_debate = DecidedDebate(
-        team_ids=frozendict(
-            {
-                DebatePosition.OPENING_GOVERNMENT: 5,
-                DebatePosition.OPENING_OPPOSITION: 6,
-                DebatePosition.CLOSING_GOVERNMENT: 7,
-                DebatePosition.CLOSING_OPPOSITION: 8,
-            },
+    second_debate = DecidedPreliminaryDebate(
+        seating=Seating(
+            frozendict(
+                {
+                    DebatePosition.OPENING_GOVERNMENT: 5,
+                    DebatePosition.OPENING_OPPOSITION: 6,
+                    DebatePosition.CLOSING_GOVERNMENT: 7,
+                    DebatePosition.CLOSING_OPPOSITION: 8,
+                },
+            ),
         ),
         ballot=ballot,
     )
@@ -404,12 +492,95 @@ def test_level_teams_share_a_rank() -> None:
     ]
 
 
+def test_draw_strength_splits_teams_level_on_results() -> None:
+    """Draw strength adds up every team that was met, so one met twice counts twice."""
+    ballot = PreliminaryBallot(
+        speeches=frozendict(
+            {
+                DebatePosition.OPENING_GOVERNMENT: (Speech(1, 80), Speech(2, 80)),
+                DebatePosition.OPENING_OPPOSITION: (Speech(3, 75), Speech(4, 75)),
+                DebatePosition.CLOSING_GOVERNMENT: (Speech(5, 70), Speech(6, 70)),
+                DebatePosition.CLOSING_OPPOSITION: (Speech(7, 65), Speech(8, 65)),
+            },
+        ),
+    )
+    debates = [
+        DecidedPreliminaryDebate(
+            seating=Seating(frozendict(zip(DebatePosition, [1, 2, 3, 4], strict=True))),
+            ballot=ballot,
+        ),
+        DecidedPreliminaryDebate(
+            seating=Seating(frozendict(zip(DebatePosition, [5, 6, 7, 8], strict=True))),
+            ballot=ballot,
+        ),
+        DecidedPreliminaryDebate(
+            seating=Seating(frozendict(zip(DebatePosition, [2, 3, 6, 1], strict=True))),
+            ballot=ballot,
+        ),
+        DecidedPreliminaryDebate(
+            seating=Seating(frozendict(zip(DebatePosition, [7, 8, 4, 5], strict=True))),
+            ballot=ballot,
+        ),
+    ]
+
+    standings = rank_teams([1, 2, 3, 4, 5, 6, 7, 8], debates)
+
+    assert standings[2:4] == [
+        Standing(
+            rank=3,
+            team_id=1,
+            score=Score(
+                team_points=3,
+                speaker_points=290,
+                firsts=1,
+                seconds=0,
+                draw_strength=20,
+            ),
+        ),
+        Standing(
+            rank=4,
+            team_id=5,
+            score=Score(
+                team_points=3,
+                speaker_points=290,
+                firsts=1,
+                seconds=0,
+                draw_strength=16,
+            ),
+        ),
+    ]
+
+
 def test_debates_whose_teams_have_as_many_points_are_as_important() -> None:
     """Speaker points do not decide between them, and they stay in the order given."""
-    winner = Score(team_points=3, speaker_points=150, firsts=1, seconds=0)
-    best_winner = Score(team_points=3, speaker_points=160, firsts=1, seconds=0)
-    second = Score(team_points=2, speaker_points=140, firsts=0, seconds=1)
-    last = Score(team_points=0, speaker_points=140, firsts=0, seconds=0)
+    winner = Score(
+        team_points=3,
+        speaker_points=150,
+        firsts=1,
+        seconds=0,
+        draw_strength=2,
+    )
+    best_winner = Score(
+        team_points=3,
+        speaker_points=160,
+        firsts=1,
+        seconds=0,
+        draw_strength=2,
+    )
+    second = Score(
+        team_points=2,
+        speaker_points=140,
+        firsts=0,
+        seconds=1,
+        draw_strength=3,
+    )
+    last = Score(
+        team_points=0,
+        speaker_points=140,
+        firsts=0,
+        seconds=0,
+        draw_strength=5,
+    )
     standings = [
         Standing(rank=1, team_id=1, score=best_winner),
         Standing(rank=2, team_id=2, score=winner),

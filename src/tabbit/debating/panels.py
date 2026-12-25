@@ -1,5 +1,3 @@
-"""The rules for which judges are on each debate."""
-
 import collections
 from collections.abc import Collection
 from collections.abc import Iterable
@@ -68,7 +66,7 @@ class TabbitConflictsNotAcceptedError(TabbitError):
 @final
 class TabbitConflictsNotFoundError(TabbitError):
     def __init__(self, judge_ids: Sequence[JudgeId]) -> None:
-        super().__init__(f"Judges {judge_ids} do not have a conflict that is accepted.")
+        super().__init__(f"Judges {judge_ids} do not have a conflict to accept.")
         self.judge_ids = judge_ids
 
 

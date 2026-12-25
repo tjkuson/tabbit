@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tabbit.database.operations import breaks as breaks_crud
 from tabbit.database.operations import conflict as conflict_crud
 from tabbit.database.operations import debate as debate_crud
 from tabbit.database.operations import speaker as speaker_crud
@@ -22,6 +23,7 @@ from tabbit.database.operations import team as crud
 from tabbit.database.operations.conflict_kind import TabbitConflictKindNotFoundError
 from tabbit.database.operations.institution import TabbitInstitutionNotFoundError
 from tabbit.database.operations.speaker import TabbitSpeakerHasSpokenError
+from tabbit.database.operations.team import TabbitTeamBreaksError
 from tabbit.database.operations.team import TabbitTeamInDrawError
 from tabbit.database.operations.team import TabbitTeamNameTakenError
 from tabbit.database.schemas.conflict_kind import ConflictKind
@@ -34,8 +36,10 @@ from tabbit.database.schemas.team import TeamDetails
 from tabbit.database.schemas.team import TeamPatch
 from tabbit.database.schemas.tournament import Tournament
 from tabbit.database.session import SessionDep
-from tabbit.debating.british_parliamentary import DecidedDebate
-from tabbit.debating.british_parliamentary import UndecidedDebate
+from tabbit.debating.british_parliamentary import DecidedEliminationDebate
+from tabbit.debating.british_parliamentary import DecidedPreliminaryDebate
+from tabbit.debating.british_parliamentary import UndecidedEliminationDebate
+from tabbit.debating.british_parliamentary import UndecidedPreliminaryDebate
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.views.dependencies import ConflictKindsDep
@@ -114,7 +118,6 @@ async def teams_page(
     institutions: InstitutionsDep,
     session: SessionDep,
 ) -> Response:
-    """Show every team in a tournament, and a form to add one."""
     teams = await crud.list_team_details(session, tournament.id)
     return templates.TemplateResponse(
         request=request,
@@ -136,7 +139,6 @@ async def add_team(
     form: Annotated[TeamForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Add a team with two speakers, unless its name is taken."""
     try:
         team = await crud.create_team(
             session,
@@ -190,7 +192,6 @@ async def team_page(
     kinds: ConflictKindsDep,
     session: SessionDep,
 ) -> Response:
-    """Show a team's speakers, conflicts, and debates, with forms to change them."""
     context = await _team_context(session, tournament, team, institutions, kinds)
     return templates.TemplateResponse(
         request=request,
@@ -209,7 +210,6 @@ async def rename_team(
     form: Annotated[TeamNameForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Rename a team, unless the new name is taken."""
     try:
         await crud.patch_team(session, team.id, TeamPatch(name=form.name))
     except TabbitTeamNameTakenError:
@@ -234,10 +234,9 @@ async def remove_team(
     team: TeamDep,
     session: SessionDep,
 ) -> Response:
-    """Delete a team that has not been drawn."""
     try:
         await crud.delete_team(session, team.id)
-    except TabbitTeamInDrawError as exc:
+    except (TabbitTeamInDrawError, TabbitTeamBreaksError) as exc:
         raise HTTPException(http.HTTPStatus.CONFLICT) from exc
 
     return RedirectResponse(
@@ -297,7 +296,6 @@ async def remove_speaker(
     speaker: SpeakerDep,
     session: SessionDep,
 ) -> Response:
-    """Delete a speaker who has not spoken."""
     try:
         await speaker_crud.delete_speaker(session, speaker.id)
     except TabbitSpeakerHasSpokenError as exc:
@@ -345,7 +343,7 @@ async def remove_speaker_institution_conflict(
     kind_id: PositiveInt64,
     session: SessionDep,
 ) -> Response:
-    """Remove a conflict with an institution. Removing it twice does no harm."""
+    """Removing a conflict twice does no harm."""
     await conflict_crud.remove_speaker_institution_conflict(
         session,
         speaker.id,
@@ -374,19 +372,23 @@ async def _team_context(
         institution_conflicts[speaker.id] = conflicts
 
     debates = await debate_crud.list_debate_details_with_team(session, team.id)
+    breaks_in = await breaks_crud.list_categories_team_breaks_in(session, team.id)
     missing = []
     entered = []
+    eliminations = []
     spoken_ids = set()
     for details in debates:
         debate = details.debate
-        positions = {team_id: position for position, team_id in debate.team_ids.items()}
-        position = positions[team.id]
+        position = debate.seating.position_of(team.id)
         match debate:
-            case DecidedDebate(ballot=ballot):
+            case DecidedPreliminaryDebate(ballot=ballot):
                 entered.append((details.round, position, ballot.results()[position]))
                 first, second = ballot.speeches[position]
                 spoken_ids |= {first.speaker_id, second.speaker_id}
-            case UndecidedDebate():
+            case DecidedEliminationDebate():
+                advancing = debate.ballot.advancing
+                eliminations.append((details.round, position, advancing))
+            case UndecidedPreliminaryDebate() | UndecidedEliminationDebate():
                 missing.append((details.round, position))
             case _:  # pragma: no cover
                 assert_never(debate)
@@ -397,7 +399,9 @@ async def _team_context(
         "institutions": institutions,
         "kinds": kinds,
         "institution_conflicts": institution_conflicts,
+        "breaks_in": breaks_in,
         "missing": missing,
+        "eliminations": eliminations,
         "entered": entered,
         "spoken_ids": spoken_ids,
     }

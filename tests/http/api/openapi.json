@@ -79,7 +79,7 @@
             }
           },
           "409": {
-            "description": "A judge is not in the tournament; the request does not give the draw's debates; or people have to be told how the draw differs from the one that the request gives",
+            "description": "- Some of the judges are not in the tournament.\n- These are not the debates in the round's draw.\n- The draw is not as the request gives it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -208,7 +208,7 @@
             }
           },
           "409": {
-            "description": "The request does not give the changes since the draw was announced",
+            "description": "- These are not the changes since the draw was announced.",
             "content": {
               "application/json": {
                 "schema": {
@@ -327,16 +327,25 @@
             }
           },
           "409": {
-            "description": "The debate's latest ballot has a different revision, or a speaker is not on the team that they spoke for",
+            "description": "- A debate of a preliminary round takes a preliminary ballot, and one of an elimination round takes an elimination ballot.\n- This does not correct the latest revision of the ballot.\n- A speaker is not on the team that they spoke for.\n- A different number of teams advance from the debate.\n- A later round already has debates.",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
+                      "$ref": "#/components/schemas/BallotKindMismatch"
+                    },
+                    {
                       "$ref": "#/components/schemas/BallotChanged"
                     },
                     {
                       "$ref": "#/components/schemas/SpeakerNotOnTeam"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdvancingCountMismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LaterRoundDrawn"
                     }
                   ],
                   "title": "Response 409 Put Ballot Api V1 Debates  Debate Id  Ballot Put"
@@ -400,6 +409,937 @@
         }
       }
     },
+    "/api/v1/break-categories": {
+      "post": {
+        "tags": ["break"],
+        "summary": "Create Break Category",
+        "operationId": "create_break_category_api_v1_break_categories_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BreakCategoryCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BreakCategory"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "409": {
+            "description": "- The name is already taken in this tournament.\n- The sequence is already taken in this tournament.\n- Some of the tags are not in the tournament.\n- The tournament does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NameTaken"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SequenceTaken"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TagsNotFound"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TournamentNotFound"
+                    }
+                  ],
+                  "title": "Response 409 Create Break Category Api V1 Break Categories Post"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": ["break"],
+        "summary": "List Break Categories",
+        "description": "List break categories by tournament, each tournament's in order of sequence.",
+        "operationId": "list_break_categories_api_v1_break_categories_get",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "tournament_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PositiveInt64"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tournament Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BreakCategory"
+                  },
+                  "title": "Response List Break Categories Api V1 Break Categories Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/v1/break-categories/{category_id}": {
+      "get": {
+        "tags": ["break"],
+        "summary": "Get Break Category",
+        "operationId": "get_break_category_api_v1_break_categories__category_id__get",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Category Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BreakCategory"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Break category not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["break"],
+        "summary": "Delete Break Category",
+        "description": "Delete a break category and its break.",
+        "operationId": "delete_break_category_api_v1_break_categories__category_id__delete",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Category Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Break category not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "- A round of the break category has debates.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BreakDrawn"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["break"],
+        "summary": "Patch Break Category",
+        "operationId": "patch_break_category_api_v1_break_categories__category_id__patch",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Category Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BreakCategoryPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BreakCategory"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Break category not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "- The name is already taken in this tournament.\n- The sequence is already taken in this tournament.\n- The break has been made, so its size cannot change.\n- Some of the tags are not in the tournament.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NameTaken"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SequenceTaken"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BreakMade"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TagsNotFound"
+                    }
+                  ],
+                  "title": "Response 409 Patch Break Category Api V1 Break Categories  Category Id  Patch"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/break-categories/{category_id}/excluded-teams": {
+      "get": {
+        "tags": ["break"],
+        "summary": "List Excluded Teams",
+        "description": "List the teams that have been excluded from a break, in order of name.",
+        "operationId": "list_excluded_teams_api_v1_break_categories__category_id__excluded_teams_get",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Category Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Team"
+                  },
+                  "title": "Response List Excluded Teams Api V1 Break Categories  Category Id  Excluded Teams Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Break category not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/break-categories/{category_id}/excluded-teams/{team_id}": {
+      "put": {
+        "tags": ["break"],
+        "summary": "Exclude Team",
+        "description": "Exclude a team from a break. A break that has been made keeps the team.",
+        "operationId": "exclude_team_api_v1_break_categories__category_id__excluded_teams__team_id__put",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Category Id"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Team Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Break category or team not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The team had not been excluded."
+          }
+        }
+      },
+      "delete": {
+        "tags": ["break"],
+        "summary": "Include Team",
+        "operationId": "include_team_api_v1_break_categories__category_id__excluded_teams__team_id__delete",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Category Id"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Team Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Excluded team not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/break-categories/{category_id}/rounds": {
+      "get": {
+        "tags": ["break"],
+        "summary": "Get Break Rounds",
+        "description": "List a category's rounds, in order of sequence.",
+        "operationId": "get_break_rounds_api_v1_break_categories__category_id__rounds_get",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Category Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BreakRounds"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Break category not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["break"],
+        "summary": "Put Break Rounds",
+        "description": "Choose a category's rounds. Several categories can debate in the same round.\n\nOnce the category has debates, its drawn rounds stay first and it keeps its number\nof rounds.",
+        "operationId": "put_break_rounds_api_v1_break_categories__category_id__rounds_put",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Category Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BreakRounds"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Break category not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "- Some of the rounds are not elimination rounds of the tournament.\n- A round of the break category has debates.\n- The round already has debates.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoundsNotFound"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BreakDrawn"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RoundDrawn"
+                    }
+                  ],
+                  "title": "Response 409 Put Break Rounds Api V1 Break Categories  Category Id  Rounds Put"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/break-categories/{category_id}/eligible-teams": {
+      "get": {
+        "tags": ["break"],
+        "summary": "List Eligible Teams",
+        "description": "List the teams that are eligible for a category, from the best.",
+        "operationId": "list_eligible_teams_api_v1_break_categories__category_id__eligible_teams_get",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Category Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EligibleTeam"
+                  },
+                  "title": "Response List Eligible Teams Api V1 Break Categories  Category Id  Eligible Teams Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Break category not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/break-categories/{category_id}/contenders": {
+      "get": {
+        "tags": ["break"],
+        "summary": "List Contenders",
+        "description": "List the teams that can break in a category, from the best.",
+        "operationId": "list_contenders_api_v1_break_categories__category_id__contenders_get",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Category Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Standing"
+                  },
+                  "title": "Response List Contenders Api V1 Break Categories  Category Id  Contenders Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Break category not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/break-categories/{category_id}/break": {
+      "put": {
+        "tags": ["break"],
+        "summary": "Put Break",
+        "operationId": "put_break_api_v1_break_categories__category_id__break_put",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Category Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BreakingTeams"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Break category not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "- A round of the break category has debates.\n- Every preliminary round needs a draw and all of its ballots.\n- The break of every earlier category must be made first.\n- Fewer teams can break than the size of the category.\n- These are not the best teams that can break, from the best.\n- A team is in the break of a later category that is drawn and forbids multiple breaks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/BreakDrawn"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PreliminaryRoundUnfinished"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EarlierBreakNotMade"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TooFewContenders"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BreakNotFromStandings"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TeamInDrawnBreak"
+                    }
+                  ],
+                  "title": "Response 409 Put Break Api V1 Break Categories  Category Id  Break Put"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The break had not been made."
+          }
+        }
+      },
+      "get": {
+        "tags": ["break"],
+        "summary": "Get Break",
+        "operationId": "get_break_api_v1_break_categories__category_id__break_get",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Category Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Break"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Break not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["break"],
+        "summary": "Delete Break",
+        "operationId": "delete_break_api_v1_break_categories__category_id__break_delete",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Category Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Break not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "- A round of the break category has debates.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BreakDrawn"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/conflict-kinds": {
       "post": {
         "tags": ["conflict kind"],
@@ -437,7 +1377,7 @@
             "description": "Unprocessable Content"
           },
           "409": {
-            "description": "A kind of conflict with this name already exists in this tournament, or the tournament does not exist",
+            "description": "- The name is already taken in this tournament.\n- The tournament does not exist.",
             "content": {
               "application/json": {
                 "schema": {
@@ -469,11 +1409,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The number of records by which to offset.",
               "default": 0,
               "title": "Offset"
-            },
-            "description": "The number of records by which to offset."
+            }
           },
           {
             "name": "limit",
@@ -483,11 +1421,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The maximum number of records to return.",
               "default": 100,
               "title": "Limit"
-            },
-            "description": "The maximum number of records to return."
+            }
           },
           {
             "name": "name",
@@ -502,10 +1438,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional name filter to search for kind of conflict.",
+              "description": "Only names that contain this text, ignoring case.",
               "title": "Name"
             },
-            "description": "Optional name filter to search for kind of conflict."
+            "description": "Only names that contain this text, ignoring case."
           },
           {
             "name": "tournament_id",
@@ -520,10 +1456,8 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional tournament ID filter to search for a kind of conflict.",
               "title": "Tournament Id"
-            },
-            "description": "Optional tournament ID filter to search for a kind of conflict."
+            }
           }
         ],
         "responses": {
@@ -608,7 +1542,6 @@
       "delete": {
         "tags": ["conflict kind"],
         "summary": "Delete Conflict Kind",
-        "description": "Delete a kind of conflict that is not in use.",
         "operationId": "delete_conflict_kind_api_v1_conflict_kinds__kind_id__delete",
         "parameters": [
           {
@@ -648,7 +1581,7 @@
             }
           },
           "409": {
-            "description": "A recorded conflict is of this kind",
+            "description": "- A recorded conflict is of this kind.",
             "content": {
               "application/json": {
                 "schema": {
@@ -718,7 +1651,7 @@
             }
           },
           "409": {
-            "description": "A kind of conflict with this name already exists in this tournament",
+            "description": "- The name is already taken in this tournament.",
             "content": {
               "application/json": {
                 "schema": {
@@ -796,11 +1729,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The number of records by which to offset.",
               "default": 0,
               "title": "Offset"
-            },
-            "description": "The number of records by which to offset."
+            }
           },
           {
             "name": "limit",
@@ -810,11 +1741,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The maximum number of records to return.",
               "default": 100,
               "title": "Limit"
-            },
-            "description": "The maximum number of records to return."
+            }
           },
           {
             "name": "round_id",
@@ -829,10 +1758,24 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional round ID filter to search for debates.",
               "title": "Round Id"
-            },
-            "description": "Optional round ID filter to search for debates."
+            }
+          },
+          {
+            "name": "break_category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PositiveInt64"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Break Category Id"
+            }
           }
         ],
         "responses": {
@@ -900,7 +1843,7 @@
             "description": "Unprocessable Content"
           },
           "409": {
-            "description": "An institution with this name already exists in this tournament, or the tournament does not exist",
+            "description": "- The name is already taken in this tournament.\n- The tournament does not exist.",
             "content": {
               "application/json": {
                 "schema": {
@@ -932,11 +1875,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The number of records by which to offset.",
               "default": 0,
               "title": "Offset"
-            },
-            "description": "The number of records by which to offset."
+            }
           },
           {
             "name": "limit",
@@ -946,11 +1887,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The maximum number of records to return.",
               "default": 100,
               "title": "Limit"
-            },
-            "description": "The maximum number of records to return."
+            }
           },
           {
             "name": "name",
@@ -965,10 +1904,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional name filter to search for institution.",
+              "description": "Only names that contain this text, ignoring case.",
               "title": "Name"
             },
-            "description": "Optional name filter to search for institution."
+            "description": "Only names that contain this text, ignoring case."
           },
           {
             "name": "tournament_id",
@@ -983,10 +1922,8 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional tournament ID filter to search for an institution.",
               "title": "Tournament Id"
-            },
-            "description": "Optional tournament ID filter to search for an institution."
+            }
           }
         ],
         "responses": {
@@ -1071,7 +2008,6 @@
       "delete": {
         "tags": ["institution"],
         "summary": "Delete Institution",
-        "description": "Delete an institution that no speaker or judge has a link to.",
         "operationId": "delete_institution_api_v1_institutions__institution_id__delete",
         "parameters": [
           {
@@ -1111,7 +2047,7 @@
             }
           },
           "409": {
-            "description": "A speaker or judge is from the institution, or has a conflict with it",
+            "description": "- A speaker or judge is from the institution, or has a conflict with it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1181,7 +2117,7 @@
             }
           },
           "409": {
-            "description": "An institution with this name already exists in this tournament",
+            "description": "- The name is already taken in this tournament.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1230,7 +2166,7 @@
             "description": "Unprocessable Content"
           },
           "409": {
-            "description": "The tournament does not exist, or the institution is not in it",
+            "description": "- The tournament does not exist.\n- The institution is not in the tournament.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1262,11 +2198,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The number of records by which to offset.",
               "default": 0,
               "title": "Offset"
-            },
-            "description": "The number of records by which to offset."
+            }
           },
           {
             "name": "limit",
@@ -1276,11 +2210,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The maximum number of records to return.",
               "default": 100,
               "title": "Limit"
-            },
-            "description": "The maximum number of records to return."
+            }
           },
           {
             "name": "name",
@@ -1295,10 +2227,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional name filter to search for judge.",
+              "description": "Only names that contain this text, ignoring case.",
               "title": "Name"
             },
-            "description": "Optional name filter to search for judge."
+            "description": "Only names that contain this text, ignoring case."
           },
           {
             "name": "tournament_id",
@@ -1313,10 +2245,8 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional tournament ID filter to search for a judge.",
               "title": "Tournament Id"
-            },
-            "description": "Optional tournament ID filter to search for a judge."
+            }
           }
         ],
         "responses": {
@@ -1401,7 +2331,6 @@
       "delete": {
         "tags": ["judge"],
         "summary": "Delete Judge",
-        "description": "Delete a judge who is not on any debate.",
         "operationId": "delete_judge_api_v1_judges__judge_id__delete",
         "parameters": [
           {
@@ -1441,7 +2370,7 @@
             }
           },
           "409": {
-            "description": "The judge is on a debate",
+            "description": "- The judge is on a debate.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1511,7 +2440,7 @@
             }
           },
           "409": {
-            "description": "The institution is not in the judge's tournament",
+            "description": "- The institution is not in the tournament.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1527,7 +2456,7 @@
       "get": {
         "tags": ["judge"],
         "summary": "List Institution Conflicts",
-        "description": "List the conflicts that were recorded between a judge and institutions.\n\nBeing from an institution is not a recorded conflict, so it is not here.",
+        "description": "List a judge's recorded conflicts with institutions.\n\nBeing from an institution is not a recorded conflict, so it is not here.",
         "operationId": "list_institution_conflicts_api_v1_judges__judge_id__institution_conflicts_get",
         "parameters": [
           {
@@ -1720,7 +2649,7 @@
       "get": {
         "tags": ["judge"],
         "summary": "List Speaker Conflicts",
-        "description": "List the conflicts that were recorded between a judge and single speakers.",
+        "description": "List a judge's recorded conflicts with single speakers.",
         "operationId": "list_speaker_conflicts_api_v1_judges__judge_id__speaker_conflicts_get",
         "parameters": [
           {
@@ -1912,7 +2841,7 @@
       "get": {
         "tags": ["judge"],
         "summary": "List Judge Conflicts",
-        "description": "List the conflicts that were recorded between a judge and other judges.",
+        "description": "List a judge's recorded conflicts with other judges.",
         "operationId": "list_judge_conflicts_api_v1_judges__judge_id__judge_conflicts_get",
         "parameters": [
           {
@@ -2031,7 +2960,7 @@
             }
           },
           "409": {
-            "description": "The two are the same judge",
+            "description": "- A judge cannot have a conflict with themselves.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2149,7 +3078,7 @@
             "description": "Unprocessable Content"
           },
           "409": {
-            "description": "The round does not exist",
+            "description": "- The round does not exist.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2173,11 +3102,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The number of records by which to offset.",
               "default": 0,
               "title": "Offset"
-            },
-            "description": "The number of records by which to offset."
+            }
           },
           {
             "name": "limit",
@@ -2187,11 +3114,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The maximum number of records to return.",
               "default": 100,
               "title": "Limit"
-            },
-            "description": "The maximum number of records to return."
+            }
           },
           {
             "name": "round_id",
@@ -2206,10 +3131,8 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional round ID filter to search for motions.",
               "title": "Round Id"
-            },
-            "description": "Optional round ID filter to search for motions."
+            }
           },
           {
             "name": "text",
@@ -2224,10 +3147,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional text filter to search for motions.",
+              "description": "Only motions that contain this text, ignoring case.",
               "title": "Text"
             },
-            "description": "Optional text filter to search for motions."
+            "description": "Only motions that contain this text, ignoring case."
           }
         ],
         "responses": {
@@ -2533,7 +3456,7 @@
             }
           },
           "409": {
-            "description": "A judge is not in the tournament, is not where their move starts, or is not available; a debate is not in the draw, or would have more than one chair; or the conflicts that the request accepts are not the ones that the judges have with the debates that they would join",
+            "description": "- Some of the judges are not in the tournament.\n- These are not the debates in the round's draw.\n- Some of the judges are not where their moves start.\n- A debate would have more than one chair.\n- Some of the judges are not available for the round.\n- A judge would join a debate without their conflicts accepted.\n- A judge does not have one of the conflicts that the request accepts.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2684,7 +3607,7 @@
             }
           },
           "409": {
-            "description": "The request does not give the moves that are proposed now",
+            "description": "- These are not the moves that are proposed now.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2761,7 +3684,7 @@
             }
           },
           "409": {
-            "description": "The judge does not have one of the conflicts with the debate",
+            "description": "- A judge does not have one of the conflicts that the request accepts.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2811,7 +3734,7 @@
             "description": "Unprocessable Content"
           },
           "409": {
-            "description": "A room with this name already exists in this tournament, or the tournament does not exist",
+            "description": "- The name is already taken in this tournament.\n- The tournament does not exist.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2843,11 +3766,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The number of records by which to offset.",
               "default": 0,
               "title": "Offset"
-            },
-            "description": "The number of records by which to offset."
+            }
           },
           {
             "name": "limit",
@@ -2857,11 +3778,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The maximum number of records to return.",
               "default": 100,
               "title": "Limit"
-            },
-            "description": "The maximum number of records to return."
+            }
           },
           {
             "name": "name",
@@ -2876,10 +3795,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional name filter to search for room.",
+              "description": "Only names that contain this text, ignoring case.",
               "title": "Name"
             },
-            "description": "Optional name filter to search for room."
+            "description": "Only names that contain this text, ignoring case."
           },
           {
             "name": "tournament_id",
@@ -2894,10 +3813,8 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional tournament ID filter to search for a room.",
               "title": "Tournament Id"
-            },
-            "description": "Optional tournament ID filter to search for a room."
+            }
           }
         ],
         "responses": {
@@ -2982,7 +3899,6 @@
       "delete": {
         "tags": ["room"],
         "summary": "Delete Room",
-        "description": "Delete a room that is not in a draw.",
         "operationId": "delete_room_api_v1_rooms__room_id__delete",
         "parameters": [
           {
@@ -3022,7 +3938,7 @@
             }
           },
           "409": {
-            "description": "The room is in a draw",
+            "description": "- The room is in a draw.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3092,7 +4008,7 @@
             }
           },
           "409": {
-            "description": "A room with this name already exists in this tournament",
+            "description": "- The name is already taken in this tournament.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3142,7 +4058,7 @@
             "description": "Unprocessable Content"
           },
           "409": {
-            "description": "A round with this sequence already exists in this tournament, a later round has debates, or the tournament does not exist",
+            "description": "- The sequence is already taken in this tournament.\n- A later round already has debates.\n- The tournament does not exist.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3177,11 +4093,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The number of records by which to offset.",
               "default": 0,
               "title": "Offset"
-            },
-            "description": "The number of records by which to offset."
+            }
           },
           {
             "name": "limit",
@@ -3191,11 +4105,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The maximum number of records to return.",
               "default": 100,
               "title": "Limit"
-            },
-            "description": "The maximum number of records to return."
+            }
           },
           {
             "name": "name",
@@ -3210,10 +4122,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional name filter to search for round.",
+              "description": "Only names that contain this text, ignoring case.",
               "title": "Name"
             },
-            "description": "Optional name filter to search for round."
+            "description": "Only names that contain this text, ignoring case."
           },
           {
             "name": "tournament_id",
@@ -3228,10 +4140,8 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional tournament ID filter to search for a round.",
               "title": "Tournament Id"
-            },
-            "description": "Optional tournament ID filter to search for a round."
+            }
           }
         ],
         "responses": {
@@ -3316,7 +4226,6 @@
       "delete": {
         "tags": ["round"],
         "summary": "Delete Round",
-        "description": "Delete a round that has not been drawn.",
         "operationId": "delete_round_api_v1_rounds__round_id__delete",
         "parameters": [
           {
@@ -3356,11 +4265,19 @@
             }
           },
           "409": {
-            "description": "The round has debates",
+            "description": "- The round already has debates.\n- A break category has the round, and has debates in another round.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RoundDrawn"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoundDrawn"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RoundInDrawnBreak"
+                    }
+                  ],
+                  "title": "Response 409 Delete Round Api V1 Rounds  Round Id  Delete"
                 }
               }
             }
@@ -3370,6 +4287,7 @@
       "patch": {
         "tags": ["round"],
         "summary": "Patch Round",
+        "description": "A round cannot move once it has debates, or to before a round that has them.",
         "operationId": "patch_round_api_v1_rounds__round_id__patch",
         "parameters": [
           {
@@ -3426,7 +4344,7 @@
             }
           },
           "409": {
-            "description": "Round with this sequence already exists, or the round would move and it or a later round has debates",
+            "description": "- The round already has debates.\n- The sequence is already taken in this tournament.\n- A later round already has debates.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3453,7 +4371,7 @@
       "post": {
         "tags": ["round"],
         "summary": "Create Draw",
-        "description": "Draw every available team into debates, using earlier results.",
+        "description": "Draw a round's debates.\n\nA preliminary round has every available team, drawn using earlier results. An\nelimination round has the teams of each of its break categories, seated by lot.",
         "operationId": "create_draw_api_v1_rounds__round_id__draw_post",
         "parameters": [
           {
@@ -3504,7 +4422,7 @@
             }
           },
           "409": {
-            "description": "The round already has debates, an earlier round is unfinished, the available teams do not fill a whole number of debates, or there are fewer available rooms than debates",
+            "description": "- The round already has debates.\n- Every earlier round needs a draw and all of its ballots.\n- Every preliminary round needs a draw and all of its ballots.\n- No break category has the round.\n- Some of the round's break categories cannot be drawn yet.\n- A team would be in the debates of more than one break category.\n- The available teams do not fill a whole number of debates.\n- Each debate needs a room, and too few are available.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3514,6 +4432,18 @@
                     },
                     {
                       "$ref": "#/components/schemas/EarlierRoundUnfinished"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PreliminaryRoundUnfinished"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RoundWithoutBreakCategory"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BreakRoundNotReady"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TeamInMultipleDebates"
                     },
                     {
                       "$ref": "#/components/schemas/TeamsDoNotFillDebates"
@@ -3532,7 +4462,6 @@
       "delete": {
         "tags": ["round"],
         "summary": "Delete Draw",
-        "description": "Delete every debate in a round, so that it can be drawn again.",
         "operationId": "delete_draw_api_v1_rounds__round_id__draw_delete",
         "parameters": [
           {
@@ -3572,7 +4501,7 @@
             }
           },
           "409": {
-            "description": "The round has ballots, or judges on its debates",
+            "description": "- The round has ballots.\n- The round has judges on its debates.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3646,7 +4575,7 @@
             }
           },
           "409": {
-            "description": "One of the debates is not in the draw or has a ballot, the round cannot use one of the rooms, or two debates would be in the same room",
+            "description": "- These are not the debates in the round's draw.\n- One of these debates has a ballot, so it cannot move.\n- The round cannot use one of these rooms.\n- Two debates would be in the same room.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3676,7 +4605,7 @@
       "get": {
         "tags": ["round"],
         "summary": "List Team Availability",
-        "description": "List the tournament's teams, and whether each one can debate in the round.\n\nIf the round has debates, only the teams in them are available.",
+        "description": "List the tournament's teams, and whether each one can debate in the round.\n\nA drawn round has only the teams in its debates, and an undrawn elimination round\nhas none.",
         "operationId": "list_team_availability_api_v1_rounds__round_id__teams_get",
         "parameters": [
           {
@@ -3733,7 +4662,6 @@
       "put": {
         "tags": ["round"],
         "summary": "Put Team Availability",
-        "description": "Make a team available or unavailable for a round, but no other.",
         "operationId": "put_team_availability_api_v1_rounds__round_id__teams__team_id__put",
         "parameters": [
           {
@@ -3794,11 +4722,19 @@
             }
           },
           "409": {
-            "description": "The round has debates",
+            "description": "- The round already has debates.\n- A team is in an elimination round by breaking or advancing.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RoundDrawn"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoundDrawn"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EliminationRound"
+                    }
+                  ],
+                  "title": "Response 409 Put Team Availability Api V1 Rounds  Round Id  Teams  Team Id  Put"
                 }
               }
             }
@@ -3928,7 +4864,7 @@
             }
           },
           "409": {
-            "description": "Every debate in the round has a ballot, or one would be left without a room",
+            "description": "- Every debate in the round already has a ballot.\n- Each debate needs a room, and too few are available.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3941,6 +4877,63 @@
                     }
                   ],
                   "title": "Response 409 Put Room Availability Api V1 Rounds  Round Id  Rooms  Room Id  Put"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rounds/{round_id}/break-categories": {
+      "get": {
+        "tags": ["round"],
+        "summary": "List Categories In Round",
+        "description": "List the break categories that debate in a round, in order of sequence.",
+        "operationId": "list_categories_in_round_api_v1_rounds__round_id__break_categories_get",
+        "parameters": [
+          {
+            "name": "round_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Round Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryInRound"
+                  },
+                  "title": "Response List Categories In Round Api V1 Rounds  Round Id  Break Categories Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Round not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4069,7 +5062,7 @@
             }
           },
           "409": {
-            "description": "Every debate in the round already has a ballot",
+            "description": "- Every debate in the round already has a ballot.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4118,7 +5111,7 @@
             "description": "Unprocessable Content"
           },
           "409": {
-            "description": "The team does not exist, or the institution is not in the team's tournament",
+            "description": "- The team does not exist.\n- The institution is not in the tournament.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4150,11 +5143,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The number of records by which to offset.",
               "default": 0,
               "title": "Offset"
-            },
-            "description": "The number of records by which to offset."
+            }
           },
           {
             "name": "limit",
@@ -4164,11 +5155,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The maximum number of records to return.",
               "default": 100,
               "title": "Limit"
-            },
-            "description": "The maximum number of records to return."
+            }
           },
           {
             "name": "name",
@@ -4183,10 +5172,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional name filter to search for speaker.",
+              "description": "Only names that contain this text, ignoring case.",
               "title": "Name"
             },
-            "description": "Optional name filter to search for speaker."
+            "description": "Only names that contain this text, ignoring case."
           },
           {
             "name": "team_id",
@@ -4201,10 +5190,8 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional team ID filter to search for a speaker.",
               "title": "Team Id"
-            },
-            "description": "Optional team ID filter to search for a speaker."
+            }
           },
           {
             "name": "tournament_id",
@@ -4219,10 +5206,8 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional tournament ID filter to search for a speaker.",
               "title": "Tournament Id"
-            },
-            "description": "Optional tournament ID filter to search for a speaker."
+            }
           }
         ],
         "responses": {
@@ -4307,7 +5292,6 @@
       "delete": {
         "tags": ["speaker"],
         "summary": "Delete Speaker",
-        "description": "Delete a speaker who has not given a speech.",
         "operationId": "delete_speaker_api_v1_speakers__speaker_id__delete",
         "parameters": [
           {
@@ -4347,7 +5331,7 @@
             }
           },
           "409": {
-            "description": "The speaker has given a speech",
+            "description": "- The speaker has given a speech.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4417,7 +5401,7 @@
             }
           },
           "409": {
-            "description": "The institution is not in the speaker's tournament",
+            "description": "- The institution is not in the tournament.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4433,7 +5417,7 @@
       "get": {
         "tags": ["speaker"],
         "summary": "List Institution Conflicts",
-        "description": "List the conflicts that were recorded between a speaker and institutions.\n\nBeing from an institution is not a recorded conflict, so it is not here.",
+        "description": "List a speaker's recorded conflicts with institutions.\n\nBeing from an institution is not a recorded conflict, so it is not here.",
         "operationId": "list_institution_conflicts_api_v1_speakers__speaker_id__institution_conflicts_get",
         "parameters": [
           {
@@ -4659,7 +5643,7 @@
             "description": "Unprocessable Content"
           },
           "409": {
-            "description": "A tag with this name already exists in this tournament, or the tournament does not exist",
+            "description": "- The name is already taken in this tournament.\n- The tournament does not exist.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4691,11 +5675,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The number of records by which to offset.",
               "default": 0,
               "title": "Offset"
-            },
-            "description": "The number of records by which to offset."
+            }
           },
           {
             "name": "limit",
@@ -4705,11 +5687,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The maximum number of records to return.",
               "default": 100,
               "title": "Limit"
-            },
-            "description": "The maximum number of records to return."
+            }
           },
           {
             "name": "name",
@@ -4724,10 +5704,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional name filter to search for tags.",
+              "description": "Only names that contain this text, ignoring case.",
               "title": "Name"
             },
-            "description": "Optional name filter to search for tags."
+            "description": "Only names that contain this text, ignoring case."
           },
           {
             "name": "tournament_id",
@@ -4742,10 +5722,8 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional tournament ID filter to search for tags.",
               "title": "Tournament Id"
-            },
-            "description": "Optional tournament ID filter to search for tags."
+            }
           },
           {
             "name": "speaker_id",
@@ -4760,10 +5738,8 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional speaker ID filter to search for tags.",
               "title": "Speaker Id"
-            },
-            "description": "Optional speaker ID filter to search for tags."
+            }
           },
           {
             "name": "judge_id",
@@ -4778,10 +5754,8 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional judge ID filter to search for tags.",
               "title": "Judge Id"
-            },
-            "description": "Optional judge ID filter to search for tags."
+            }
           }
         ],
         "responses": {
@@ -4866,6 +5840,7 @@
       "delete": {
         "tags": ["tag"],
         "summary": "Delete Tag",
+        "description": "Delete a tag, which takes it off every speaker and judge.",
         "operationId": "delete_tag_api_v1_tags__tag_id__delete",
         "parameters": [
           {
@@ -4900,6 +5875,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "- A break category has a rule about the tag.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagInUse"
                 }
               }
             }
@@ -4965,7 +5950,7 @@
             }
           },
           "409": {
-            "description": "A tag with this name already exists in this tournament",
+            "description": "- The name is already taken in this tournament.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5021,7 +6006,7 @@
             "description": "Unprocessable Content"
           },
           "409": {
-            "description": "A speaker is not in the same tournament",
+            "description": "- Some of the speakers are not in the tournament.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5187,7 +6172,7 @@
             "description": "Unprocessable Content"
           },
           "409": {
-            "description": "A judge is not in the same tournament",
+            "description": "- Some of the judges are not in the tournament.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5346,7 +6331,7 @@
             "description": "Unprocessable Content"
           },
           "409": {
-            "description": "A team with this name already exists in this tournament, or the tournament does not exist",
+            "description": "- The name is already taken in this tournament.\n- The tournament does not exist.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5378,11 +6363,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The number of records by which to offset.",
               "default": 0,
               "title": "Offset"
-            },
-            "description": "The number of records by which to offset."
+            }
           },
           {
             "name": "limit",
@@ -5392,11 +6375,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The maximum number of records to return.",
               "default": 100,
               "title": "Limit"
-            },
-            "description": "The maximum number of records to return."
+            }
           },
           {
             "name": "name",
@@ -5411,10 +6392,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional name filter to search for team.",
+              "description": "Only names that contain this text, ignoring case.",
               "title": "Name"
             },
-            "description": "Optional name filter to search for team."
+            "description": "Only names that contain this text, ignoring case."
           },
           {
             "name": "tournament_id",
@@ -5429,10 +6410,8 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional tournament ID filter to search for a team.",
               "title": "Tournament Id"
-            },
-            "description": "Optional tournament ID filter to search for a team."
+            }
           }
         ],
         "responses": {
@@ -5517,7 +6496,6 @@
       "delete": {
         "tags": ["team"],
         "summary": "Delete Team",
-        "description": "Delete a team that is not in a draw.",
         "operationId": "delete_team_api_v1_teams__team_id__delete",
         "parameters": [
           {
@@ -5557,11 +6535,19 @@
             }
           },
           "409": {
-            "description": "The team is in a draw",
+            "description": "- The team is in a draw.\n- The team is in a break.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TeamInDraw"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TeamInDraw"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TeamBreaks"
+                    }
+                  ],
+                  "title": "Response 409 Delete Team Api V1 Teams  Team Id  Delete"
                 }
               }
             }
@@ -5627,7 +6613,7 @@
             }
           },
           "409": {
-            "description": "A team with this name already exists in this tournament",
+            "description": "- The name is already taken in this tournament.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5676,7 +6662,7 @@
             "description": "Unprocessable Content"
           },
           "409": {
-            "description": "A tournament with this slug already exists",
+            "description": "- A tournament with this slug already exists.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5700,11 +6686,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The number of records by which to offset.",
               "default": 0,
               "title": "Offset"
-            },
-            "description": "The number of records by which to offset."
+            }
           },
           {
             "name": "limit",
@@ -5714,11 +6698,9 @@
               "type": "integer",
               "maximum": 9223372036854775807,
               "minimum": 0,
-              "description": "The maximum number of records to return.",
               "default": 100,
               "title": "Limit"
-            },
-            "description": "The maximum number of records to return."
+            }
           },
           {
             "name": "name",
@@ -5733,10 +6715,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Optional name filter to search for tournaments.",
+              "description": "Only names that contain this text, ignoring case.",
               "title": "Name"
             },
-            "description": "Optional name filter to search for tournaments."
+            "description": "Only names that contain this text, ignoring case."
           }
         ],
         "responses": {
@@ -5971,7 +6953,7 @@
             }
           },
           "409": {
-            "description": "A tournament with this slug already exists",
+            "description": "- A tournament with this slug already exists.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5987,7 +6969,7 @@
       "get": {
         "tags": ["tournament"],
         "summary": "Get Standings",
-        "description": "Rank every team using the ballots saved so far.\n\nTies on team points are broken by speaker points, then firsts, then seconds.",
+        "description": "Rank every team using the preliminary ballots saved so far.\n\nTies on team points are broken by speaker points, then firsts, then seconds,\nthen draw strength.",
         "operationId": "get_standings_api_v1_tournaments__tournament_id__standings_get",
         "parameters": [
           {
@@ -6202,11 +7184,126 @@
             }
           },
           "409": {
-            "description": "The order does not have all of the tournament's rooms",
+            "description": "- The order must have all of the tournament's rooms, and no others.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RoomOrderMismatch"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/judge-break": {
+      "get": {
+        "tags": ["tournament"],
+        "summary": "Get Judge Break",
+        "operationId": "get_judge_break_api_v1_tournaments__tournament_id__judge_break_get",
+        "parameters": [
+          {
+            "name": "tournament_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Tournament Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JudgeBreak"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Tournament not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["tournament"],
+        "summary": "Put Judge Break",
+        "operationId": "put_judge_break_api_v1_tournaments__tournament_id__judge_break_put",
+        "parameters": [
+          {
+            "name": "tournament_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Tournament Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JudgeBreak"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Tournament not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "- Some of the judges are not in the tournament.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JudgesNotFound"
                 }
               }
             }
@@ -6226,8 +7323,6 @@
             "$ref": "#/components/schemas/AcceptedConflictWithJudge"
           }
         ],
-        "title": "AcceptedConflict",
-        "description": "A conflict that a judge is allowed to sit in spite of.",
         "discriminator": {
           "propertyName": "type",
           "mapping": {
@@ -6245,17 +7340,14 @@
           },
           "other_judge_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The ID of the other judge.",
             "examples": [43]
           },
           "level": {
             "$ref": "#/components/schemas/ConflictLevel",
-            "description": "The level of the conflict that is accepted.",
             "examples": ["never"]
           },
           "reason": {
-            "$ref": "#/components/schemas/ConflictWithJudgeReason",
-            "description": "Where the conflict comes from."
+            "$ref": "#/components/schemas/ConflictWithJudgeReason"
           }
         },
         "additionalProperties": false,
@@ -6273,17 +7365,14 @@
           },
           "speaker_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The speaker ID.",
             "examples": [42]
           },
           "level": {
             "$ref": "#/components/schemas/ConflictLevel",
-            "description": "The level of the conflict that is accepted.",
             "examples": ["never"]
           },
           "reason": {
-            "$ref": "#/components/schemas/ConflictWithSpeakerReason",
-            "description": "Where the conflict comes from."
+            "$ref": "#/components/schemas/ConflictWithSpeakerReason"
           }
         },
         "additionalProperties": false,
@@ -6318,7 +7407,6 @@
             "type": "array",
             "uniqueItems": true,
             "title": "Judge Ids",
-            "description": "The IDs of the judges to add to the tag.",
             "examples": [[1, 2, 3]]
           }
         },
@@ -6336,7 +7424,6 @@
             "type": "array",
             "uniqueItems": true,
             "title": "Speaker Ids",
-            "description": "The IDs of the speakers to add to the tag.",
             "examples": [[1, 2, 3]]
           }
         },
@@ -6345,16 +7432,44 @@
         "required": ["speaker_ids"],
         "title": "AddSpeakersToTag"
       },
+      "AdvancingCountMismatch": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/advancing-count-mismatch",
+            "title": "Type",
+            "default": "/problems/advancing-count-mismatch"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A different number of teams advance from the debate."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "advancing_count": {
+            "type": "integer",
+            "title": "Advancing Count",
+            "description": "How many teams advance from the debate.",
+            "examples": [2]
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "advancing_count"],
+        "title": "AdvancingCountMismatch"
+      },
       "AnnouncedDebate": {
         "properties": {
           "debate_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The debate ID.",
             "examples": [42]
           },
           "room_name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The name of the room that the debate is in.",
             "examples": ["Room 3.204"]
           },
           "judges": {
@@ -6362,8 +7477,7 @@
               "$ref": "#/components/schemas/AnnouncedJudge"
             },
             "type": "array",
-            "title": "Judges",
-            "description": "The judges on the debate."
+            "title": "Judges"
           }
         },
         "additionalProperties": false,
@@ -6376,12 +7490,10 @@
         "properties": {
           "judge_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The judge ID.",
             "examples": [42]
           },
           "role": {
             "$ref": "#/components/schemas/JudgeRole",
-            "description": "What the judge does in the debate.",
             "examples": ["chair"]
           }
         },
@@ -6409,39 +7521,28 @@
         "title": "Announcement",
         "description": "Where a draw's debates and judges are, as people are told."
       },
+      "Availability": {
+        "type": "string",
+        "enum": ["available", "unavailable", "not_in_judge_break"],
+        "title": "Availability",
+        "description": "Whether a judge can judge in a round, or why not.\n\nA judge whom both reasons rule out is `NOT_IN_JUDGE_BREAK`."
+      },
       "Ballot": {
-        "properties": {
-          "revision": {
-            "$ref": "#/components/schemas/StrictNonNegativeInt64",
-            "description": "How many times the debate's ballot has changed, counting the first one. To correct a ballot, send the revision that you read. To save the first one, send 0.",
-            "examples": [0]
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/PreliminaryBallot"
           },
-          "speeches": {
-            "additionalProperties": {
-              "prefixItems": [
-                {
-                  "$ref": "#/components/schemas/Speech"
-                },
-                {
-                  "$ref": "#/components/schemas/Speech"
-                }
-              ],
-              "type": "array",
-              "maxItems": 2,
-              "minItems": 2
-            },
-            "propertyNames": {
-              "$ref": "#/components/schemas/DebatePosition"
-            },
-            "type": "object",
-            "title": "Speeches",
-            "description": "Two speeches from each of the four teams, in speaking order. No two teams can have the same total points."
+          {
+            "$ref": "#/components/schemas/EliminationBallot"
           }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": ["revision", "speeches"],
-        "title": "Ballot"
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "elimination": "#/components/schemas/EliminationBallot",
+            "preliminary": "#/components/schemas/PreliminaryBallot"
+          }
+        }
       },
       "BallotChanged": {
         "properties": {
@@ -6466,6 +7567,344 @@
         "type": "object",
         "required": ["type", "title", "status"],
         "title": "BallotChanged"
+      },
+      "BallotKindMismatch": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/ballot-kind-mismatch",
+            "title": "Type",
+            "default": "/problems/ballot-kind-mismatch"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A debate of a preliminary round takes a preliminary ballot, and one of an elimination round takes an elimination ballot."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "BallotKindMismatch"
+      },
+      "Break": {
+        "properties": {
+          "team_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Team Ids",
+            "description": "The IDs of the teams that break, from the first seed.",
+            "examples": [[3, 1, 4, 2]]
+          },
+          "follows_standings": {
+            "type": "boolean",
+            "title": "Follows Standings",
+            "description": "Whether these are still the best contenders, from the best.",
+            "examples": [true]
+          }
+        },
+        "type": "object",
+        "required": ["team_ids", "follows_standings"],
+        "title": "Break"
+      },
+      "BreakCategory": {
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/NonBlankStr",
+            "examples": ["Open", "English as a Second Language"]
+          },
+          "tournament_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "examples": [42]
+          },
+          "sequence": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The category's number in the order in which the breaks are made, from 1.",
+            "examples": [1]
+          },
+          "multiple_breaks": {
+            "$ref": "#/components/schemas/MultipleBreaks",
+            "description": "Whether a team that breaks in an earlier category can break in this one too. If it cannot, the next best team breaks in its place.",
+            "examples": ["forbidden"]
+          },
+          "eligibility": {
+            "$ref": "#/components/schemas/Eligibility"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "examples": [42]
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size",
+            "description": "The number of teams that break.",
+            "examples": [16, 24, 48]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "tournament_id",
+          "sequence",
+          "multiple_breaks",
+          "eligibility",
+          "id",
+          "size"
+        ],
+        "title": "BreakCategory"
+      },
+      "BreakCategoryCreate": {
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/NonBlankStr",
+            "examples": ["Open", "English as a Second Language"]
+          },
+          "tournament_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "examples": [42]
+          },
+          "sequence": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The category's number in the order in which the breaks are made, from 1.",
+            "examples": [1]
+          },
+          "multiple_breaks": {
+            "$ref": "#/components/schemas/MultipleBreaks",
+            "description": "Whether a team that breaks in an earlier category can break in this one too. If it cannot, the next best team breaks in its place.",
+            "examples": ["forbidden"]
+          },
+          "eligibility": {
+            "$ref": "#/components/schemas/Eligibility"
+          },
+          "size": {
+            "$ref": "#/components/schemas/BreakSize",
+            "description": "The number of teams that break, which is 4 or 6 times a power of 2. With 6 times a power of 2, the best third of the teams miss the first elimination round.",
+            "examples": [16, 24, 48]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["name", "tournament_id", "sequence", "multiple_breaks", "eligibility", "size"],
+        "title": "BreakCategoryCreate"
+      },
+      "BreakCategoryPatch": {
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/NonBlankStr",
+            "examples": ["Open"]
+          },
+          "sequence": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "examples": [1]
+          },
+          "size": {
+            "$ref": "#/components/schemas/BreakSize",
+            "examples": [16]
+          },
+          "multiple_breaks": {
+            "$ref": "#/components/schemas/MultipleBreaks",
+            "examples": ["allowed"]
+          },
+          "eligibility": {
+            "$ref": "#/components/schemas/Eligibility"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "BreakCategoryPatch"
+      },
+      "BreakDrawn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/break-drawn",
+            "title": "Type",
+            "default": "/problems/break-drawn"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A round of the break category has debates."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "BreakDrawn"
+      },
+      "BreakMade": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/break-made",
+            "title": "Type",
+            "default": "/problems/break-made"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The break has been made, so its size cannot change."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "BreakMade"
+      },
+      "BreakNotFromStandings": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/break-not-from-standings",
+            "title": "Type",
+            "default": "/problems/break-not-from-standings"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "These are not the best teams that can break, from the best."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "BreakNotFromStandings"
+      },
+      "BreakRoundNotReady": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/break-round-not-ready",
+            "title": "Type",
+            "default": "/problems/break-round-not-ready"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "Some of the round's break categories cannot be drawn yet."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "not_ready": {
+            "items": {
+              "$ref": "#/components/schemas/NotReadyCategory"
+            },
+            "type": "array",
+            "title": "Not Ready",
+            "description": "Each category that cannot be drawn, and why."
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "not_ready"],
+        "title": "BreakRoundNotReady"
+      },
+      "BreakRounds": {
+        "properties": {
+          "round_ids": {
+            "items": {
+              "$ref": "#/components/schemas/StrictPositiveInt64"
+            },
+            "type": "array",
+            "title": "Round Ids",
+            "description": "The IDs of the elimination rounds in which the category's teams debate. The category can be drawn when there is one for each round of its break, and they are held in order of sequence.",
+            "examples": [[6, 7, 8]]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["round_ids"],
+        "title": "BreakRounds"
+      },
+      "BreakSize": {
+        "$ref": "#/components/schemas/StrictPositiveInt64"
+      },
+      "BreakingTeams": {
+        "properties": {
+          "team_ids": {
+            "items": {
+              "$ref": "#/components/schemas/StrictPositiveInt64"
+            },
+            "type": "array",
+            "title": "Team Ids",
+            "description": "The IDs of the teams that break, from the first seed. They are as many of the best contenders as the size of the category, and those that share a rank can be in any order.",
+            "examples": [[3, 1, 4, 2]]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["team_ids"],
+        "title": "BreakingTeams"
+      },
+      "BreaksEarlier": {
+        "properties": {
+          "standing": {
+            "$ref": "#/components/schemas/Standing"
+          },
+          "type": {
+            "type": "string",
+            "const": "breaks_earlier",
+            "title": "Type",
+            "default": "breaks_earlier"
+          },
+          "break_category_id": {
+            "type": "integer",
+            "title": "Break Category Id",
+            "description": "The ID of the earliest such category that the team breaks in.",
+            "examples": [42]
+          }
+        },
+        "type": "object",
+        "required": ["standing", "break_category_id"],
+        "title": "BreaksEarlier",
+        "description": "An eligible team that breaks in an earlier category instead."
+      },
+      "CategoryInRound": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/DrawnCategory"
+          },
+          {
+            "$ref": "#/components/schemas/ReadyCategory"
+          },
+          {
+            "$ref": "#/components/schemas/NotReadyCategory"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "drawn": "#/components/schemas/DrawnCategory",
+            "not_ready": "#/components/schemas/NotReadyCategory",
+            "ready": "#/components/schemas/ReadyCategory"
+          }
+        }
       },
       "ChairTaken": {
         "properties": {
@@ -6562,8 +8001,6 @@
             "$ref": "#/components/schemas/ConflictWithJudge"
           }
         ],
-        "title": "Conflict",
-        "description": "One reason why a judge should not be on a debate with someone who is on it.",
         "discriminator": {
           "propertyName": "type",
           "mapping": {
@@ -6576,12 +8013,10 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The name of the kind of conflict.",
             "examples": ["Former teammate"]
           },
           "tournament_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The tournament ID.",
             "examples": [42]
           },
           "level": {
@@ -6592,7 +8027,6 @@
           "id": {
             "type": "integer",
             "title": "Id",
-            "description": "The conflict kind ID.",
             "examples": [42]
           }
         },
@@ -6604,12 +8038,10 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The name of the kind of conflict.",
             "examples": ["Former teammate"]
           },
           "tournament_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The tournament ID.",
             "examples": [42]
           },
           "level": {
@@ -6651,12 +8083,10 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The updated name of the kind of conflict; not updated if unset.",
             "examples": ["Former teammate"]
           },
           "level": {
             "$ref": "#/components/schemas/ConflictLevel",
-            "description": "The updated level; not updated if unset.",
             "examples": ["avoid"]
           }
         },
@@ -6680,13 +8110,11 @@
           "judge_id": {
             "type": "integer",
             "title": "Judge Id",
-            "description": "The judge ID.",
             "examples": [42]
           },
           "other_judge_id": {
             "type": "integer",
             "title": "Other Judge Id",
-            "description": "The ID of the other judge.",
             "examples": [43]
           },
           "level": {
@@ -6695,8 +8123,7 @@
             "examples": ["never"]
           },
           "reason": {
-            "$ref": "#/components/schemas/ConflictWithJudgeReason",
-            "description": "Where the conflict comes from."
+            "$ref": "#/components/schemas/ConflictWithJudgeReason"
           }
         },
         "type": "object",
@@ -6713,8 +8140,6 @@
             "$ref": "#/components/schemas/JudgeJudgeConflictReason"
           }
         ],
-        "title": "ConflictWithJudgeReason",
-        "description": "Where a conflict between two judges comes from.",
         "discriminator": {
           "propertyName": "type",
           "mapping": {
@@ -6733,19 +8158,16 @@
           "judge_id": {
             "type": "integer",
             "title": "Judge Id",
-            "description": "The judge ID.",
             "examples": [42]
           },
           "speaker_id": {
             "type": "integer",
             "title": "Speaker Id",
-            "description": "The speaker ID.",
             "examples": [42]
           },
           "team_id": {
             "type": "integer",
             "title": "Team Id",
-            "description": "The ID of the speaker's team.",
             "examples": [42]
           },
           "level": {
@@ -6754,8 +8176,7 @@
             "examples": ["never"]
           },
           "reason": {
-            "$ref": "#/components/schemas/ConflictWithSpeakerReason",
-            "description": "Where the conflict comes from."
+            "$ref": "#/components/schemas/ConflictWithSpeakerReason"
           }
         },
         "type": "object",
@@ -6778,8 +8199,6 @@
             "$ref": "#/components/schemas/SpeakerInstitutionConflictReason"
           }
         ],
-        "title": "ConflictWithSpeakerReason",
-        "description": "Where a conflict between a judge and a speaker comes from.",
         "discriminator": {
           "propertyName": "type",
           "mapping": {
@@ -6855,17 +8274,32 @@
         "required": ["type", "title", "status", "judge_ids"],
         "title": "ConflictsNotFound"
       },
+      "Contender": {
+        "properties": {
+          "standing": {
+            "$ref": "#/components/schemas/Standing"
+          },
+          "type": {
+            "type": "string",
+            "const": "contender",
+            "title": "Type",
+            "default": "contender"
+          }
+        },
+        "type": "object",
+        "required": ["standing"],
+        "title": "Contender",
+        "description": "An eligible team that can break in the category."
+      },
       "CurrentPlace": {
         "properties": {
           "judge_id": {
             "type": "integer",
             "title": "Judge Id",
-            "description": "The judge ID.",
             "examples": [42]
           },
           "place": {
-            "$ref": "#/components/schemas/Place",
-            "description": "Where the judge is."
+            "$ref": "#/components/schemas/Place"
           }
         },
         "type": "object",
@@ -6874,47 +8308,21 @@
         "description": "Where a judge is, when that is not where a move said."
       },
       "Debate": {
-        "properties": {
-          "id": {
-            "type": "integer",
-            "title": "Id",
-            "description": "The debate ID.",
-            "examples": [42]
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/PreliminaryDebate"
           },
-          "round_id": {
-            "$ref": "#/components/schemas/PositiveInt64",
-            "description": "The round ID.",
-            "examples": [42]
-          },
-          "room_id": {
-            "type": "integer",
-            "title": "Room Id",
-            "description": "The ID of the room that the debate is in.",
-            "examples": [42]
-          },
-          "team_ids": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "propertyNames": {
-              "$ref": "#/components/schemas/DebatePosition"
-            },
-            "type": "object",
-            "title": "Team Ids",
-            "description": "The ID of the team in each position.",
-            "examples": [
-              {
-                "closing_government": 3,
-                "closing_opposition": 4,
-                "opening_government": 1,
-                "opening_opposition": 2
-              }
-            ]
+          {
+            "$ref": "#/components/schemas/EliminationDebate"
           }
-        },
-        "type": "object",
-        "required": ["id", "round_id", "room_id", "team_ids"],
-        "title": "Debate"
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "elimination": "#/components/schemas/EliminationDebate",
+            "preliminary": "#/components/schemas/PreliminaryDebate"
+          }
+        }
       },
       "DebateHeld": {
         "properties": {
@@ -6944,12 +8352,10 @@
         "properties": {
           "debate_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The debate ID.",
             "examples": [42]
           },
           "room_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The ID of the room that the debate moves to.",
             "examples": [7]
           }
         },
@@ -7038,6 +8444,57 @@
         "required": ["type", "title", "status", "changes"],
         "title": "DrawChanged"
       },
+      "DrawnCategory": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "drawn",
+            "title": "Type",
+            "default": "drawn"
+          },
+          "break_category_id": {
+            "type": "integer",
+            "title": "Break Category Id",
+            "examples": [42]
+          },
+          "debate_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Debate Ids",
+            "description": "The IDs of the category's debates in the round, in order of number.",
+            "examples": [[13, 14]]
+          }
+        },
+        "type": "object",
+        "required": ["break_category_id", "debate_ids"],
+        "title": "DrawnCategory"
+      },
+      "EarlierBreakNotMade": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/earlier-break-not-made",
+            "title": "Type",
+            "default": "/problems/earlier-break-not-made"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The break of every earlier category must be made first."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "EarlierBreakNotMade"
+      },
       "EarlierRoundUnfinished": {
         "properties": {
           "type": {
@@ -7062,22 +8519,210 @@
         "required": ["type", "title", "status"],
         "title": "EarlierRoundUnfinished"
       },
+      "Eligibility": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/EveryTeam"
+          },
+          {
+            "$ref": "#/components/schemas/TagRule"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "every_team": "#/components/schemas/EveryTeam",
+            "tag_rule": "#/components/schemas/TagRule"
+          }
+        }
+      },
+      "EligibleTeam": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Contender"
+          },
+          {
+            "$ref": "#/components/schemas/Excluded"
+          },
+          {
+            "$ref": "#/components/schemas/BreaksEarlier"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "breaks_earlier": "#/components/schemas/BreaksEarlier",
+            "contender": "#/components/schemas/Contender",
+            "excluded": "#/components/schemas/Excluded"
+          }
+        }
+      },
+      "EliminationBallot": {
+        "properties": {
+          "revision": {
+            "$ref": "#/components/schemas/StrictNonNegativeInt64",
+            "description": "How many times the debate's ballot has changed, counting the first one. To correct a ballot, send the revision that you read. To save the first one, send 0.",
+            "examples": [0]
+          },
+          "type": {
+            "type": "string",
+            "const": "elimination",
+            "title": "Type"
+          },
+          "advancing": {
+            "items": {
+              "$ref": "#/components/schemas/DebatePosition"
+            },
+            "type": "array",
+            "title": "Advancing",
+            "description": "The positions of the teams that advance. A final has one, its winner, and any other debate has two.",
+            "examples": [["opening_government", "closing_opposition"]]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["revision", "type", "advancing"],
+        "title": "EliminationBallot"
+      },
+      "EliminationDebate": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "examples": [42]
+          },
+          "round_id": {
+            "type": "integer",
+            "title": "Round Id",
+            "examples": [42]
+          },
+          "room_id": {
+            "type": "integer",
+            "title": "Room Id",
+            "examples": [42]
+          },
+          "team_ids": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/DebatePosition"
+            },
+            "type": "object",
+            "title": "Team Ids",
+            "description": "The ID of the team in each position.",
+            "examples": [
+              {
+                "closing_government": 3,
+                "closing_opposition": 4,
+                "opening_government": 1,
+                "opening_opposition": 2
+              }
+            ]
+          },
+          "type": {
+            "type": "string",
+            "const": "elimination",
+            "title": "Type",
+            "default": "elimination"
+          },
+          "break_category_id": {
+            "type": "integer",
+            "title": "Break Category Id",
+            "examples": [42]
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "Which of the category's debates in the round this is, counting from 1. The best seed in the first round of a break is in the first.",
+            "examples": [1]
+          },
+          "advancing_count": {
+            "type": "integer",
+            "title": "Advancing Count",
+            "description": "How many of the debate's teams advance. A final has one.",
+            "examples": [2]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "round_id",
+          "room_id",
+          "team_ids",
+          "break_category_id",
+          "number",
+          "advancing_count"
+        ],
+        "title": "EliminationDebate"
+      },
+      "EliminationRound": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/elimination-round",
+            "title": "Type",
+            "default": "/problems/elimination-round"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A team is in an elimination round by breaking or advancing."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "EliminationRound"
+      },
+      "EveryTeam": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "every_team",
+            "title": "Type"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["type"],
+        "title": "EveryTeam"
+      },
+      "Excluded": {
+        "properties": {
+          "standing": {
+            "$ref": "#/components/schemas/Standing"
+          },
+          "type": {
+            "type": "string",
+            "const": "excluded",
+            "title": "Type",
+            "default": "excluded"
+          }
+        },
+        "type": "object",
+        "required": ["standing"],
+        "title": "Excluded",
+        "description": "An eligible team that has been excluded from the category's break.\n\nIt may also break in an earlier category."
+      },
       "Institution": {
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The name of the institution.",
             "examples": ["Manchester Debating Union"]
           },
           "tournament_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The tournament ID.",
             "examples": [42]
           },
           "id": {
             "type": "integer",
             "title": "Id",
-            "description": "The institution ID.",
             "examples": [42]
           }
         },
@@ -7089,12 +8734,10 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The name of the institution.",
             "examples": ["Manchester Debating Union"]
           },
           "tournament_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The tournament ID.",
             "examples": [42]
           }
         },
@@ -7155,7 +8798,6 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The updated name of the institution; not updated if unset.",
             "examples": ["Manchester Debating Union"]
           }
         },
@@ -7178,7 +8820,7 @@
             },
             "type": "array",
             "title": "Loc",
-            "description": "Where it is: the part of the request, then the path to the value in it.",
+            "description": "The part of the request, then the path to the value in it.",
             "examples": [["body", "name"]]
           },
           "msg": {
@@ -7190,7 +8832,6 @@
           "type": {
             "type": "string",
             "title": "Type",
-            "description": "The kind of error.",
             "examples": ["missing"]
           }
         },
@@ -7223,8 +8864,7 @@
               "$ref": "#/components/schemas/InvalidInput"
             },
             "type": "array",
-            "title": "Errors",
-            "description": "Everything that is wrong."
+            "title": "Errors"
           }
         },
         "type": "object",
@@ -7235,12 +8875,10 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The full name of the judge.",
             "examples": ["Jane Smith"]
           },
           "tournament_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The tournament ID.",
             "examples": [42]
           },
           "institution_id": {
@@ -7252,7 +8890,7 @@
                 "type": "null"
               }
             ],
-            "description": "The ID of the institution that the judge is from, or null if they are not from one.",
+            "description": "The ID of the institution that the judge is from.",
             "examples": [42]
           },
           "highest_role": {
@@ -7268,7 +8906,6 @@
           "id": {
             "type": "integer",
             "title": "Id",
-            "description": "The judge ID.",
             "examples": [42]
           }
         },
@@ -7281,17 +8918,15 @@
           "judge_id": {
             "type": "integer",
             "title": "Judge Id",
-            "description": "The judge ID.",
             "examples": [42]
           },
-          "is_available": {
-            "type": "boolean",
-            "title": "Is Available",
-            "description": "Whether the judge can judge in the round."
+          "availability": {
+            "$ref": "#/components/schemas/Availability",
+            "examples": ["available"]
           }
         },
         "type": "object",
-        "required": ["judge_id", "is_available"],
+        "required": ["judge_id", "availability"],
         "title": "JudgeAvailability"
       },
       "JudgeAvailabilityChange": {
@@ -7299,7 +8934,7 @@
           "is_available": {
             "type": "boolean",
             "title": "Is Available",
-            "description": "Whether the judge can judge in the round."
+            "description": "Whether the judge is to be available for the round. A judge who is not in the judge break still cannot judge an elimination round."
           }
         },
         "additionalProperties": false,
@@ -7307,16 +8942,31 @@
         "required": ["is_available"],
         "title": "JudgeAvailabilityChange"
       },
+      "JudgeBreak": {
+        "properties": {
+          "judge_ids": {
+            "items": {
+              "$ref": "#/components/schemas/StrictPositiveInt64"
+            },
+            "type": "array",
+            "title": "Judge Ids",
+            "description": "The IDs of the judges in the judge break. Once there are any, only they can judge an elimination round.",
+            "examples": [[1, 2, 3]]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["judge_ids"],
+        "title": "JudgeBreak"
+      },
       "JudgeCreate": {
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The full name of the judge.",
             "examples": ["Jane Smith"]
           },
           "tournament_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The tournament ID.",
             "examples": [42]
           },
           "institution_id": {
@@ -7328,7 +8978,7 @@
                 "type": "null"
               }
             ],
-            "description": "The ID of the institution that the judge is from, or null if they are not from one.",
+            "description": "The ID of the institution that the judge is from.",
             "examples": [42]
           },
           "highest_role": {
@@ -7352,13 +9002,11 @@
           "institution_id": {
             "type": "integer",
             "title": "Institution Id",
-            "description": "The institution ID.",
             "examples": [42]
           },
           "kind_id": {
             "type": "integer",
             "title": "Kind Id",
-            "description": "The ID of the kind of conflict.",
             "examples": [42]
           }
         },
@@ -7375,12 +9023,10 @@
           },
           "institution_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The institution ID.",
             "examples": [42]
           },
           "kind_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The ID of the kind of conflict.",
             "examples": [42]
           }
         },
@@ -7395,13 +9041,11 @@
           "judge_id": {
             "type": "integer",
             "title": "Judge Id",
-            "description": "The ID of the other judge.",
             "examples": [42]
           },
           "kind_id": {
             "type": "integer",
             "title": "Kind Id",
-            "description": "The ID of the kind of conflict.",
             "examples": [42]
           }
         },
@@ -7418,7 +9062,6 @@
           },
           "kind_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The ID of the kind of conflict.",
             "examples": [42]
           }
         },
@@ -7432,7 +9075,6 @@
         "properties": {
           "judge_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The judge ID.",
             "examples": [42]
           },
           "origin": {
@@ -7440,8 +9082,7 @@
             "description": "Where the judge is. If they are somewhere else, nobody is moved."
           },
           "destination": {
-            "$ref": "#/components/schemas/Place",
-            "description": "Where the judge goes."
+            "$ref": "#/components/schemas/Place"
           },
           "accepting": {
             "items": {
@@ -7503,7 +9144,6 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The updated full name of the judge; not updated if unset.",
             "examples": ["Jane Smith"]
           },
           "institution_id": {
@@ -7515,17 +9155,14 @@
                 "type": "null"
               }
             ],
-            "description": "The ID of the institution that the judge is from; not updated if unset.",
             "examples": [42]
           },
           "highest_role": {
             "$ref": "#/components/schemas/JudgeRole",
-            "description": "The highest role that the judge should be given; not updated if unset.",
             "examples": ["chair"]
           },
           "base_score": {
             "$ref": "#/components/schemas/StrictBaseScore",
-            "description": "How good the judge is; not updated if unset.",
             "examples": [8]
           }
         },
@@ -7538,39 +9175,34 @@
           "judge_id": {
             "type": "integer",
             "title": "Judge Id",
-            "description": "The judge ID.",
             "examples": [42]
           },
-          "is_available": {
-            "type": "boolean",
-            "title": "Is Available",
-            "description": "Whether the judge can judge in the round."
+          "availability": {
+            "$ref": "#/components/schemas/Availability",
+            "examples": ["available"]
           },
           "place": {
-            "$ref": "#/components/schemas/Place",
-            "description": "Where the judge is."
+            "$ref": "#/components/schemas/Place"
           },
           "accepted_conflicts": {
             "items": {
               "$ref": "#/components/schemas/Conflict"
             },
             "type": "array",
-            "title": "Accepted Conflicts",
-            "description": "The conflicts that were accepted for the judge's seat."
+            "title": "Accepted Conflicts"
           },
           "unaccepted_conflicts": {
             "items": {
               "$ref": "#/components/schemas/Conflict"
             },
             "type": "array",
-            "title": "Unaccepted Conflicts",
-            "description": "The conflicts that have not been accepted."
+            "title": "Unaccepted Conflicts"
           }
         },
         "type": "object",
         "required": [
           "judge_id",
-          "is_available",
+          "availability",
           "place",
           "accepted_conflicts",
           "unaccepted_conflicts"
@@ -7589,13 +9221,11 @@
           "speaker_id": {
             "type": "integer",
             "title": "Speaker Id",
-            "description": "The speaker ID.",
             "examples": [42]
           },
           "kind_id": {
             "type": "integer",
             "title": "Kind Id",
-            "description": "The ID of the kind of conflict.",
             "examples": [42]
           }
         },
@@ -7612,7 +9242,6 @@
           },
           "kind_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The ID of the kind of conflict.",
             "examples": [42]
           }
         },
@@ -7627,7 +9256,6 @@
           "judge_id": {
             "type": "integer",
             "title": "Judge Id",
-            "description": "The judge ID.",
             "examples": [42]
           },
           "team_id": {
@@ -7705,7 +9333,7 @@
             },
             "type": "array",
             "title": "Judge Ids",
-            "description": "The IDs of the judges that were not found.",
+            "description": "The IDs of those judges.",
             "examples": [[1, 2]]
           }
         },
@@ -7738,7 +9366,7 @@
             },
             "type": "array",
             "title": "Judge Ids",
-            "description": "The IDs of the judges that are not available.",
+            "description": "The IDs of those judges.",
             "examples": [[1, 2]]
           }
         },
@@ -7774,18 +9402,15 @@
         "properties": {
           "round_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The round ID.",
             "examples": [42]
           },
           "text": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The motion text.",
             "examples": ["This House would ban zoos."]
           },
           "id": {
             "type": "integer",
             "title": "Id",
-            "description": "The motion ID.",
             "examples": [42]
           },
           "infoslide": {
@@ -7798,7 +9423,6 @@
               }
             ],
             "title": "Infoslide",
-            "description": "The infoslide providing additional context for the motion.",
             "examples": ["Zoos are facilities where animals are kept in captivity."]
           }
         },
@@ -7810,12 +9434,10 @@
         "properties": {
           "round_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The round ID.",
             "examples": [42]
           },
           "text": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The motion text.",
             "examples": ["This House would ban zoos."]
           },
           "infoslide": {
@@ -7827,7 +9449,6 @@
                 "type": "null"
               }
             ],
-            "description": "The infoslide providing additional context for the motion.",
             "examples": ["Zoos are facilities where animals are kept in captivity."]
           }
         },
@@ -7840,7 +9461,6 @@
         "properties": {
           "text": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The updated motion text; not updated if unset.",
             "examples": ["This House would legalise all drugs."]
           },
           "infoslide": {
@@ -7852,7 +9472,6 @@
                 "type": "null"
               }
             ],
-            "description": "The updated infoslide; not updated if unset.",
             "examples": ["Updated infoslide text."]
           }
         },
@@ -7864,17 +9483,14 @@
         "properties": {
           "debate_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The debate ID.",
             "examples": [42]
           },
           "announced_room_name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The name of the room that was announced.",
             "examples": ["Room 3.204"]
           },
           "room_name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The name of the room that the debate is in.",
             "examples": ["Room 4.209"]
           }
         },
@@ -7888,16 +9504,13 @@
         "properties": {
           "judge_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The judge ID.",
             "examples": [42]
           },
           "announced_place": {
-            "$ref": "#/components/schemas/Place",
-            "description": "Where the judge was announced."
+            "$ref": "#/components/schemas/Place"
           },
           "place": {
-            "$ref": "#/components/schemas/Place",
-            "description": "Where the judge is."
+            "$ref": "#/components/schemas/Place"
           }
         },
         "additionalProperties": false,
@@ -7905,6 +9518,12 @@
         "required": ["judge_id", "announced_place", "place"],
         "title": "MovedJudge",
         "description": "A judge who is not where they were announced."
+      },
+      "MultipleBreaks": {
+        "type": "string",
+        "enum": ["allowed", "forbidden"],
+        "title": "MultipleBreaks",
+        "description": "Whether a team that breaks in an earlier category can break in this one too."
       },
       "NameTaken": {
         "properties": {
@@ -7934,6 +9553,40 @@
         "type": "string",
         "minLength": 1
       },
+      "NotReadyCategory": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "not_ready",
+            "title": "Type",
+            "default": "not_ready"
+          },
+          "break_category_id": {
+            "type": "integer",
+            "title": "Break Category Id",
+            "examples": [42]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/NotReadyToDraw",
+            "examples": ["break_not_made"]
+          }
+        },
+        "type": "object",
+        "required": ["break_category_id", "reason"],
+        "title": "NotReadyCategory"
+      },
+      "NotReadyToDraw": {
+        "type": "string",
+        "enum": [
+          "wrong_round_count",
+          "break_not_made",
+          "earlier_break_not_made",
+          "team_cannot_break",
+          "previous_round_unfinished"
+        ],
+        "title": "NotReadyToDraw",
+        "description": "Why the debates of a category's round cannot be drawn yet."
+      },
       "PanelInstitutionRule": {
         "type": "string",
         "enum": ["never", "avoid", "ignore"],
@@ -7945,13 +9598,11 @@
           "debate_id": {
             "type": "integer",
             "title": "Debate Id",
-            "description": "The debate ID.",
             "examples": [42]
           },
           "judge_id": {
             "type": "integer",
             "title": "Judge Id",
-            "description": "The judge ID.",
             "examples": [42]
           },
           "conflicts": {
@@ -7985,8 +9636,6 @@
             "$ref": "#/components/schemas/Unplaced"
           }
         ],
-        "title": "Place",
-        "description": "Where a judge is in a round.",
         "discriminator": {
           "propertyName": "type",
           "mapping": {
@@ -7999,6 +9648,116 @@
         "type": "integer",
         "maximum": 9.223372036854776e18,
         "minimum": 1.0
+      },
+      "PreliminaryBallot": {
+        "properties": {
+          "revision": {
+            "$ref": "#/components/schemas/StrictNonNegativeInt64",
+            "description": "How many times the debate's ballot has changed, counting the first one. To correct a ballot, send the revision that you read. To save the first one, send 0.",
+            "examples": [0]
+          },
+          "type": {
+            "type": "string",
+            "const": "preliminary",
+            "title": "Type"
+          },
+          "speeches": {
+            "additionalProperties": {
+              "prefixItems": [
+                {
+                  "$ref": "#/components/schemas/Speech"
+                },
+                {
+                  "$ref": "#/components/schemas/Speech"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/DebatePosition"
+            },
+            "type": "object",
+            "title": "Speeches",
+            "description": "Two speeches from each of the four teams, in speaking order. No two teams can have the same total points."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["revision", "type", "speeches"],
+        "title": "PreliminaryBallot"
+      },
+      "PreliminaryDebate": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "examples": [42]
+          },
+          "round_id": {
+            "type": "integer",
+            "title": "Round Id",
+            "examples": [42]
+          },
+          "room_id": {
+            "type": "integer",
+            "title": "Room Id",
+            "examples": [42]
+          },
+          "team_ids": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/DebatePosition"
+            },
+            "type": "object",
+            "title": "Team Ids",
+            "description": "The ID of the team in each position.",
+            "examples": [
+              {
+                "closing_government": 3,
+                "closing_opposition": 4,
+                "opening_government": 1,
+                "opening_opposition": 2
+              }
+            ]
+          },
+          "type": {
+            "type": "string",
+            "const": "preliminary",
+            "title": "Type",
+            "default": "preliminary"
+          }
+        },
+        "type": "object",
+        "required": ["id", "round_id", "room_id", "team_ids"],
+        "title": "PreliminaryDebate"
+      },
+      "PreliminaryRoundUnfinished": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/preliminary-round-unfinished",
+            "title": "Type",
+            "default": "/problems/preliminary-round-unfinished"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "Every preliminary round needs a draw and all of its ballots."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "PreliminaryRoundUnfinished"
       },
       "Problem": {
         "properties": {
@@ -8017,7 +9776,6 @@
           "status": {
             "type": "integer",
             "title": "Status",
-            "description": "The HTTP status code.",
             "examples": [404]
           },
           "detail": {
@@ -8043,7 +9801,7 @@
             },
             "type": "array",
             "title": "Debate Ids By Importance",
-            "description": "The debates that are still to be held, from the most important, which is the one whose teams have the most team points between them. Those that are as important as each other are listed together, in the order of the tournament's list of rooms.",
+            "description": "The debates that are still to be held, from the most important. In a preliminary round, that is the one whose teams have the most team points between them. The debates of an elimination round are as important as each other. Those that are as important as each other are listed together, in the order of the tournament's list of rooms.",
             "examples": [[[42, 43], [44]]]
           },
           "moves": {
@@ -8068,7 +9826,7 @@
             },
             "type": "array",
             "title": "Passed Over",
-            "description": "For each debate still to be held that has no chair, the free judges whose highest role is chair and whose base score is higher than that of the chair proposed for it, or all of them if none is. Those proposed to chair a debate that is at least as important are left out. The debates are from the most important, and the judges of each are in order of ID."
+            "description": "For each debate still to be held that has no chair, the free judges whose highest role is chair. If a chair is proposed for the debate, only those with a higher base score are listed. Those proposed to chair a debate that is at least as important are left out. The debates are from the most important, and the judges of each are in order of ID."
           },
           "left_out_judge_ids": {
             "items": {
@@ -8124,16 +9882,13 @@
           "judge_id": {
             "type": "integer",
             "title": "Judge Id",
-            "description": "The judge ID.",
             "examples": [42]
           },
           "origin": {
-            "$ref": "#/components/schemas/Unplaced",
-            "description": "Where the judge is, which is on no debate."
+            "$ref": "#/components/schemas/Unplaced"
           },
           "destination": {
-            "$ref": "#/components/schemas/Seat",
-            "description": "The seat that is proposed for the judge."
+            "$ref": "#/components/schemas/Seat"
           },
           "accepting": {
             "items": {
@@ -8149,22 +9904,60 @@
         "title": "ProposedMove",
         "description": "A move that puts a free judge on the debate that is proposed for them."
       },
+      "ReadyCategory": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "ready",
+            "title": "Type",
+            "default": "ready"
+          },
+          "break_category_id": {
+            "type": "integer",
+            "title": "Break Category Id",
+            "examples": [42]
+          },
+          "team_ids": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Team Ids",
+            "description": "The IDs of the teams of each of the category's debates in the round, in order of its number.",
+            "examples": [
+              [
+                [1, 4, 5, 8],
+                [2, 3, 6, 7]
+              ]
+            ]
+          },
+          "advancing_per_debate": {
+            "type": "integer",
+            "title": "Advancing Per Debate",
+            "description": "How many teams advance from each debate. A final has one.",
+            "examples": [2]
+          }
+        },
+        "type": "object",
+        "required": ["break_category_id", "team_ids", "advancing_per_debate"],
+        "title": "ReadyCategory"
+      },
       "Room": {
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The name of the room.",
             "examples": ["Room 3.204"]
           },
           "tournament_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The tournament ID.",
             "examples": [42]
           },
           "id": {
             "type": "integer",
             "title": "Id",
-            "description": "The room ID.",
             "examples": [42]
           }
         },
@@ -8177,13 +9970,11 @@
           "room_id": {
             "type": "integer",
             "title": "Room Id",
-            "description": "The room ID.",
             "examples": [42]
           },
           "is_available": {
             "type": "boolean",
-            "title": "Is Available",
-            "description": "Whether the round can use the room."
+            "title": "Is Available"
           }
         },
         "type": "object",
@@ -8194,8 +9985,7 @@
         "properties": {
           "is_available": {
             "type": "boolean",
-            "title": "Is Available",
-            "description": "Whether the round can use the room."
+            "title": "Is Available"
           }
         },
         "additionalProperties": false,
@@ -8207,12 +9997,10 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The name of the room.",
             "examples": ["Room 3.204"]
           },
           "tournament_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The tournament ID.",
             "examples": [42]
           }
         },
@@ -8290,7 +10078,6 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The updated name of the room; not updated if unset.",
             "examples": ["Room 3.204"]
           }
         },
@@ -8380,23 +10167,20 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The full name of the round.",
             "examples": ["Round 1"]
           },
           "tournament_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The tournament ID.",
             "examples": [42]
           },
           "sequence": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The sequence number of the round (determines order, starts from 1).",
+            "description": "The round's number among the tournament's rounds of its kind, from 1. Rounds of a kind are held in this order, and every preliminary round comes before the first elimination round.",
             "examples": [1]
           },
           "id": {
             "type": "integer",
             "title": "Id",
-            "description": "The round ID.",
             "examples": [42]
           },
           "abbreviation": {
@@ -8409,29 +10193,30 @@
               }
             ],
             "title": "Abbreviation",
-            "description": "The abbreviated name of the round.",
             "examples": ["R1"]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RoundKind",
+            "examples": ["preliminary"]
           }
         },
         "type": "object",
-        "required": ["name", "tournament_id", "sequence", "id", "abbreviation"],
+        "required": ["name", "tournament_id", "sequence", "id", "abbreviation", "kind"],
         "title": "Round"
       },
       "RoundCreate": {
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The full name of the round.",
             "examples": ["Round 1"]
           },
           "tournament_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The tournament ID.",
             "examples": [42]
           },
           "sequence": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The sequence number of the round (determines order, starts from 1).",
+            "description": "The round's number among the tournament's rounds of its kind, from 1. Rounds of a kind are held in this order, and every preliminary round comes before the first elimination round.",
             "examples": [1]
           },
           "abbreviation": {
@@ -8443,8 +10228,12 @@
                 "type": "null"
               }
             ],
-            "description": "The abbreviated name of the round.",
             "examples": ["R1"]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RoundKind",
+            "default": "preliminary",
+            "examples": ["preliminary"]
           }
         },
         "additionalProperties": false,
@@ -8548,6 +10337,36 @@
         "required": ["type", "title", "status"],
         "title": "RoundHasJudges"
       },
+      "RoundInDrawnBreak": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/round-in-drawn-break",
+            "title": "Type",
+            "default": "/problems/round-in-drawn-break"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A break category has the round, and has debates in another round."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "RoundInDrawnBreak"
+      },
+      "RoundKind": {
+        "type": "string",
+        "enum": ["preliminary", "elimination"],
+        "title": "RoundKind",
+        "description": "A preliminary round counts towards the standings that decide who breaks."
+      },
       "RoundNotFound": {
         "properties": {
           "type": {
@@ -8576,7 +10395,6 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The updated full name of the round; not updated if unset.",
             "examples": ["Round 1"]
           },
           "abbreviation": {
@@ -8588,18 +10406,73 @@
                 "type": "null"
               }
             ],
-            "description": "The abbreviated name of the round; not updated if unset.",
             "examples": ["R1"]
           },
           "sequence": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The updated sequence number; not updated if unset.",
             "examples": [1]
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "RoundPatch"
+      },
+      "RoundWithoutBreakCategory": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/round-without-break-category",
+            "title": "Type",
+            "default": "/problems/round-without-break-category"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "No break category has the round."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "RoundWithoutBreakCategory"
+      },
+      "RoundsNotFound": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/rounds-not-found",
+            "title": "Type",
+            "default": "/problems/rounds-not-found"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "Some of the rounds are not elimination rounds of the tournament."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "round_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Round Ids",
+            "description": "The IDs of those rounds.",
+            "examples": [[1, 2]]
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "round_ids"],
+        "title": "RoundsNotFound"
       },
       "SameInstitutionReason": {
         "properties": {
@@ -8610,7 +10483,6 @@
           },
           "institution_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The ID of the institution that they are both from.",
             "examples": [42]
           }
         },
@@ -8618,7 +10490,7 @@
         "type": "object",
         "required": ["type", "institution_id"],
         "title": "SameInstitutionReason",
-        "description": "They are from the same institution, so the tournament's rule applies."
+        "description": "The judge is from the speaker's institution, so the tournament's rule applies."
       },
       "SameInstitutionRule": {
         "type": "string",
@@ -8659,12 +10531,10 @@
           },
           "debate_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The debate ID.",
             "examples": [42]
           },
           "role": {
             "$ref": "#/components/schemas/JudgeRole",
-            "description": "What the judge does in the debate.",
             "examples": ["chair"]
           }
         },
@@ -8685,7 +10555,7 @@
           "title": {
             "type": "string",
             "title": "Title",
-            "default": "A round with this sequence already exists in this tournament."
+            "default": "The sequence is already taken in this tournament."
           },
           "status": {
             "type": "integer",
@@ -8707,7 +10577,6 @@
           },
           "institution_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The ID of the institution that they share.",
             "examples": [42]
           }
         },
@@ -8749,12 +10618,10 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The full name of the speaker.",
             "examples": ["Jane Doe"]
           },
           "team_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The team ID.",
             "examples": [42]
           },
           "institution_id": {
@@ -8766,13 +10633,12 @@
                 "type": "null"
               }
             ],
-            "description": "The ID of the institution that the speaker is from, or null if they are not from one.",
+            "description": "The ID of the institution that the speaker is from.",
             "examples": [42]
           },
           "id": {
             "type": "integer",
             "title": "Id",
-            "description": "The speaker ID.",
             "examples": [42]
           }
         },
@@ -8784,12 +10650,10 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The full name of the speaker.",
             "examples": ["Jane Doe"]
           },
           "team_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The team ID.",
             "examples": [42]
           },
           "institution_id": {
@@ -8801,7 +10665,7 @@
                 "type": "null"
               }
             ],
-            "description": "The ID of the institution that the speaker is from, or null if they are not from one.",
+            "description": "The ID of the institution that the speaker is from.",
             "examples": [42]
           }
         },
@@ -8839,13 +10703,11 @@
           "institution_id": {
             "type": "integer",
             "title": "Institution Id",
-            "description": "The institution ID.",
             "examples": [42]
           },
           "kind_id": {
             "type": "integer",
             "title": "Kind Id",
-            "description": "The ID of the kind of conflict.",
             "examples": [42]
           }
         },
@@ -8862,12 +10724,10 @@
           },
           "institution_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The institution ID.",
             "examples": [42]
           },
           "kind_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The ID of the kind of conflict.",
             "examples": [42]
           }
         },
@@ -8905,7 +10765,6 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The updated full name of the speaker; not updated if unset.",
             "examples": ["Jane Doe"]
           },
           "institution_id": {
@@ -8917,13 +10776,18 @@
                 "type": "null"
               }
             ],
-            "description": "The ID of the institution that the speaker is from; not updated if unset.",
             "examples": [42]
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "SpeakerPatch"
+      },
+      "Speakers": {
+        "type": "string",
+        "enum": ["every", "only_some"],
+        "title": "Speakers",
+        "description": "How many of a team's speakers need one of a category's tags."
       },
       "SpeakersNotFound": {
         "properties": {
@@ -8950,7 +10814,7 @@
             },
             "type": "array",
             "title": "Speaker Ids",
-            "description": "The IDs of the speakers that were not found.",
+            "description": "The IDs of those speakers.",
             "examples": [[1, 2]]
           }
         },
@@ -8962,13 +10826,11 @@
         "properties": {
           "speaker_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The ID of the speaker who gave the speech.",
             "examples": [42]
           },
           "points": {
             "type": "integer",
             "title": "Points",
-            "description": "The points given to the speech, from 50 to 100.",
             "examples": [75]
           }
         },
@@ -8988,7 +10850,6 @@
           "team_id": {
             "type": "integer",
             "title": "Team Id",
-            "description": "The team ID.",
             "examples": [42]
           },
           "team_points": {
@@ -9014,10 +10875,24 @@
             "title": "Seconds",
             "description": "The number of debates in which the team came second.",
             "examples": [2]
+          },
+          "draw_strength": {
+            "type": "integer",
+            "title": "Draw Strength",
+            "description": "The total team points of the teams that the team has met, where one that it met twice counts twice.",
+            "examples": [30]
           }
         },
         "type": "object",
-        "required": ["rank", "team_id", "team_points", "speaker_points", "firsts", "seconds"],
+        "required": [
+          "rank",
+          "team_id",
+          "team_points",
+          "speaker_points",
+          "firsts",
+          "seconds",
+          "draw_strength"
+        ],
         "title": "Standing"
       },
       "StrictBaseScore": {
@@ -9039,18 +10914,15 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The name of the tag.",
             "examples": ["Novice", "English as a Second Language"]
           },
           "tournament_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The tournament ID.",
             "examples": [42]
           },
           "id": {
             "type": "integer",
             "title": "Id",
-            "description": "The tag ID.",
             "examples": [42]
           }
         },
@@ -9062,12 +10934,10 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The name of the tag.",
             "examples": ["Novice", "English as a Second Language"]
           },
           "tournament_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The tournament ID.",
             "examples": [42]
           }
         },
@@ -9076,11 +10946,34 @@
         "required": ["name", "tournament_id"],
         "title": "TagCreate"
       },
+      "TagInUse": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/tag-in-use",
+            "title": "Type",
+            "default": "/problems/tag-in-use"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A break category has a rule about the tag."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "TagInUse"
+      },
       "TagPatch": {
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The updated name of the tag; not updated if unset.",
             "examples": ["Expert"]
           }
         },
@@ -9088,22 +10981,78 @@
         "type": "object",
         "title": "TagPatch"
       },
+      "TagRule": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "tag_rule",
+            "title": "Type"
+          },
+          "speakers": {
+            "$ref": "#/components/schemas/Speakers",
+            "examples": ["every"]
+          },
+          "tag_ids": {
+            "items": {
+              "$ref": "#/components/schemas/StrictPositiveInt64"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Tag Ids",
+            "examples": [[1, 2]]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["type", "speakers", "tag_ids"],
+        "title": "TagRule"
+      },
+      "TagsNotFound": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/tags-not-found",
+            "title": "Type",
+            "default": "/problems/tags-not-found"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "Some of the tags are not in the tournament."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "tag_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Tag Ids",
+            "description": "The IDs of those tags.",
+            "examples": [[1, 2]]
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "tag_ids"],
+        "title": "TagsNotFound"
+      },
       "Team": {
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The full name of the team.",
             "examples": ["Edinburgh University Debates Union A"]
           },
           "tournament_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The tournament ID.",
             "examples": [42]
           },
           "id": {
             "type": "integer",
             "title": "Id",
-            "description": "The team ID.",
             "examples": [42]
           },
           "abbreviation": {
@@ -9116,7 +11065,6 @@
               }
             ],
             "title": "Abbreviation",
-            "description": "The abbreviated name of the team.",
             "examples": ["EUDU A"]
           }
         },
@@ -9129,13 +11077,11 @@
           "team_id": {
             "type": "integer",
             "title": "Team Id",
-            "description": "The team ID.",
             "examples": [42]
           },
           "is_available": {
             "type": "boolean",
-            "title": "Is Available",
-            "description": "Whether the team can debate in the round."
+            "title": "Is Available"
           }
         },
         "type": "object",
@@ -9146,8 +11092,7 @@
         "properties": {
           "is_available": {
             "type": "boolean",
-            "title": "Is Available",
-            "description": "Whether the team can debate in the round."
+            "title": "Is Available"
           }
         },
         "additionalProperties": false,
@@ -9155,16 +11100,38 @@
         "required": ["is_available"],
         "title": "TeamAvailabilityChange"
       },
+      "TeamBreaks": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/team-breaks",
+            "title": "Type",
+            "default": "/problems/team-breaks"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The team is in a break."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "TeamBreaks"
+      },
       "TeamCreate": {
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The full name of the team.",
             "examples": ["Edinburgh University Debates Union A"]
           },
           "tournament_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The tournament ID.",
             "examples": [42]
           },
           "abbreviation": {
@@ -9176,7 +11143,6 @@
                 "type": "null"
               }
             ],
-            "description": "The abbreviated name of the team.",
             "examples": ["EUDU A"]
           }
         },
@@ -9209,6 +11175,72 @@
         "required": ["type", "title", "status"],
         "title": "TeamInDraw"
       },
+      "TeamInDrawnBreak": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/team-in-drawn-break",
+            "title": "Type",
+            "default": "/problems/team-in-drawn-break"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A team is in the break of a later category that is drawn and forbids multiple breaks."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "team_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Team Ids",
+            "description": "The IDs of the teams that are in such a break.",
+            "examples": [[5]]
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "team_ids"],
+        "title": "TeamInDrawnBreak"
+      },
+      "TeamInMultipleDebates": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/team-in-multiple-debates",
+            "title": "Type",
+            "default": "/problems/team-in-multiple-debates"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A team would be in the debates of more than one break category."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "team_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Team Ids",
+            "description": "The IDs of the teams that would be in more than one debate.",
+            "examples": [[1, 2]]
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "team_ids"],
+        "title": "TeamInMultipleDebates"
+      },
       "TeamNotFound": {
         "properties": {
           "type": {
@@ -9237,7 +11269,6 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The updated full name of the team; not updated if unset.",
             "examples": ["Edinburgh University Debates Union A"]
           },
           "abbreviation": {
@@ -9249,7 +11280,6 @@
                 "type": "null"
               }
             ],
-            "description": "The abbreviated name of the team; not updated if unset.",
             "examples": ["EUDU A"]
           }
         },
@@ -9293,18 +11323,46 @@
         "required": ["type", "title", "status", "team_count", "teams_per_debate"],
         "title": "TeamsDoNotFillDebates"
       },
+      "TooFewContenders": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/too-few-contenders",
+            "title": "Type",
+            "default": "/problems/too-few-contenders"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "Fewer teams can break than the size of the category."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "contender_count": {
+            "type": "integer",
+            "title": "Contender Count",
+            "description": "How many teams can break.",
+            "examples": [3]
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "contender_count"],
+        "title": "TooFewContenders"
+      },
       "Tournament": {
         "properties": {
           "id": {
             "type": "integer",
             "title": "Id",
-            "description": "The tournament ID.",
             "examples": [42]
           },
           "name": {
             "type": "string",
             "title": "Name",
-            "description": "The name of the tournament.",
             "examples": ["World Universities Debating Championships 2025"]
           },
           "abbreviation": {
@@ -9317,13 +11375,11 @@
               }
             ],
             "title": "Abbreviation",
-            "description": "The abbreviated name of the tournament.",
             "examples": ["WUDC 2025"]
           },
           "slug": {
             "type": "string",
             "title": "Slug",
-            "description": "URL-friendly identifier for the tournament.",
             "examples": ["eudc2025", "oxfordiv2025"]
           },
           "same_institution_rule": {
@@ -9352,7 +11408,6 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The name of the tournament.",
             "examples": ["World Universities Debating Championships 2025"]
           },
           "abbreviation": {
@@ -9364,12 +11419,11 @@
                 "type": "null"
               }
             ],
-            "description": "The abbreviated name of the tournament.",
             "examples": ["WUDC 2025"]
           },
           "slug": {
             "$ref": "#/components/schemas/Slug",
-            "description": "URL-friendly identifier for the tournament, using only the letters a to z and the digits 0 to 9. Must be unique.",
+            "description": "The tournament's name in web addresses, of the letters a to z and the digits 0 to 9. No two tournaments have the same one.",
             "examples": ["eudc2025", "oxfordiv2025"]
           },
           "same_institution_rule": {
@@ -9418,7 +11472,6 @@
         "properties": {
           "name": {
             "$ref": "#/components/schemas/NonBlankStr",
-            "description": "The updated name of the tournament; not updated if unset.",
             "examples": ["World Universities Debating Championships 2025"]
           },
           "abbreviation": {
@@ -9430,22 +11483,18 @@
                 "type": "null"
               }
             ],
-            "description": "The abbreviated name of the tournament; not updated if unset.",
             "examples": ["WUDC 2025"]
           },
           "slug": {
             "$ref": "#/components/schemas/Slug",
-            "description": "URL-friendly identifier for the tournament; not updated if unset.",
             "examples": ["eudc2025", "oxfordiv2025"]
           },
           "same_institution_rule": {
             "$ref": "#/components/schemas/SameInstitutionRule",
-            "description": "The updated rule for judges and speakers from the same institution; not updated if unset.",
             "examples": ["avoid"]
           },
           "panel_institution_rule": {
             "$ref": "#/components/schemas/PanelInstitutionRule",
-            "description": "The updated rule for two judges who share an institution; not updated if unset.",
             "examples": ["ignore"]
           }
         },

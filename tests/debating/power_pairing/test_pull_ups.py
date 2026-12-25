@@ -109,7 +109,7 @@ def test_choice_of_who_is_pulled_up_ignores_how_many_seatings_follow() -> None:
 
 @pytest.mark.parametrize("index", [-1, 1])
 def test_choice_must_be_numbered_below_the_count(index: int) -> None:
-    """A choice has a number from 0 up to the count, and no other number is taken."""
+    """A choice has a number from 0 to one below the count, and no other is taken."""
     choices = PullUpChoices.most_even(
         Side,
         {"Manchester": History(), "Imperial": History()},

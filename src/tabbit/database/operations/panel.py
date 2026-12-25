@@ -14,7 +14,9 @@ from sqlalchemy.orm import selectinload
 from tabbit.database import models
 from tabbit.database.operations.conflict import list_conflicts_between_judges
 from tabbit.database.operations.conflict import list_judges_with_conflicts
-from tabbit.database.operations.judge import list_judges_in_tournament
+from tabbit.database.operations.judge_availability import list_judge_availability
+from tabbit.database.operations.judge_availability import list_judge_ids_missing_round
+from tabbit.database.operations.judge_availability import misses_round
 from tabbit.database.schemas.judge import JudgePlace
 from tabbit.debating.judges import Conflict
 from tabbit.debating.judges import ConflictLevel
@@ -47,14 +49,14 @@ async def list_judge_places(session: AsyncSession, round_id: int) -> list[JudgeP
     """
     round_model = await session.get_one(models.Round, round_id)
     panels = await load_panels(session, round_model)
-    all_judges = await list_judges_in_tournament(session, round_model.tournament_id)
+    availability = await list_judge_availability(session, round_id)
     places = []
-    for judge in all_judges:
-        judge_id = JudgeId(judge.id)
+    for entry in availability:
+        judge_id = JudgeId(entry.judge.id)
         conflicts = panels.conflicts_in(judge_id, panels.seats)
         judge_place = JudgePlace(
-            judge=judge,
-            is_available=judge_id not in panels.unavailable,
+            judge=entry.judge,
+            availability=entry.availability,
             place=panels.place(judge_id),
             accepted_conflicts=[
                 conflict for conflict in conflicts if panels.is_accepted(conflict)
@@ -99,17 +101,15 @@ async def count_debates_without_chair(session: AsyncSession, round_id: int) -> i
 
 async def count_absent_judges(session: AsyncSession, round_id: int) -> int:
     """Count the judges on debates still to be held who are not available for them."""
-    is_unavailable = exists().where(
-        models.UnavailableJudge.round_id == models.DebateJudge.round_id,
-        models.UnavailableJudge.judge_id == models.DebateJudge.judge_id,
-    )
     count = await session.scalars(
         select(func.count(models.DebateJudge.judge_id))
         .join(models.Debate)
+        .join(models.Round, models.Round.id == models.DebateJudge.round_id)
+        .join(models.Judge, models.Judge.id == models.DebateJudge.judge_id)
         .where(
             models.DebateJudge.round_id == round_id,
             models.Debate.ballot_revision == 0,
-            is_unavailable,
+            misses_round(),
         ),
     )
     return count.one()
@@ -242,11 +242,7 @@ async def load_panels(session: AsyncSession, round_model: models.Round) -> Panel
         session,
         round_model.tournament_id,
     )
-    unavailable_ids = await session.scalars(
-        select(models.UnavailableJudge.judge_id).where(
-            models.UnavailableJudge.round_id == round_model.id,
-        ),
-    )
+    unavailable_ids = await list_judge_ids_missing_round(session, round_model.id)
     teams = selectinload(models.Debate.teams).joinedload(models.DebateTeam.team)
     team_speakers = teams.selectinload(models.Team.speakers)
     institution_conflicts = team_speakers.selectinload(

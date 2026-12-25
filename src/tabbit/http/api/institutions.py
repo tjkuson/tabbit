@@ -37,8 +37,6 @@ institutions_router: Final = APIRouter(
     "",
     status_code=http.HTTPStatus.CREATED,
     responses=conflict_response(
-        "An institution with this name already exists in this tournament, "
-        "or the tournament does not exist",
         NameTaken,
         TournamentNotFound,
     ),
@@ -85,7 +83,6 @@ async def get_institution(
     status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("institution")
     | conflict_response(
-        "A speaker or judge is from the institution, or has a conflict with it",
         InstitutionInUse,
     ),
 )
@@ -93,7 +90,6 @@ async def delete_institution(
     institution_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete an institution that no speaker or judge has a link to."""
     try:
         deleted_id = await crud.delete_institution(session, institution_id)
     except TabbitInstitutionInUseError as exc:
@@ -106,7 +102,6 @@ async def delete_institution(
     "/{institution_id}",
     responses=not_found_response("institution")
     | conflict_response(
-        "An institution with this name already exists in this tournament",
         NameTaken,
     ),
 )

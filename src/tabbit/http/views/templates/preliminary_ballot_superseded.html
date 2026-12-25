@@ -1,8 +1,8 @@
-{% extends "ballot.html" %}
+{% extends "preliminary_ballot.html" %}
 {% block refusal %}
 <p role="alert">
     What you typed has not been saved, because another ballot was saved for this debate after you opened the page.
-    <a href="{{ url_for('ballot_page', slug=tournament.slug, debate_id=debate.id) }}" target="_blank">See the saved ballot</a> (opens in a new tab).
+    <a href="{{ url_for('preliminary_ballot_page', slug=tournament.slug, debate_id=debate.id) }}" target="_blank">See the saved ballot</a> (opens in a new tab).
     If yours is the right one, save it again to replace the other.
 </p>
 {% endblock %}

@@ -61,3 +61,29 @@ def test_deleting_a_round_deletes_its_motions() -> None:
 
     assert response.status_code == http.HTTPStatus.NO_CONTENT
     assert motions == []
+
+
+def test_preliminary_rounds_are_listed_before_elimination_rounds() -> None:
+    """Each kind has its own sequence, so a preliminary round can be added later."""
+    with http_client() as client:
+        client.post(
+            "/api/v1/tournaments",
+            json={"name": "Manchester IV", "slug": "manchesteriv"},
+        )
+        client.post(
+            "/api/v1/rounds",
+            json={
+                "name": "Final",
+                "sequence": 1,
+                "tournament_id": 1,
+                "kind": "elimination",
+            },
+        )
+        response = client.post(
+            "/api/v1/rounds",
+            json={"name": "Round 1", "sequence": 1, "tournament_id": 1},
+        )
+        rounds = client.get("/api/v1/rounds", params={"tournament_id": 1}).json()
+
+    assert response.status_code == http.HTTPStatus.CREATED
+    assert [debate_round["name"] for debate_round in rounds] == ["Round 1", "Final"]

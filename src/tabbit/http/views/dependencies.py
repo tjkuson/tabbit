@@ -1,11 +1,11 @@
-"""Dependencies that several pages share."""
-
 import http
 from typing import Annotated
 
 from fastapi import Depends
 from fastapi import HTTPException
 
+from tabbit.database.operations import break_category as break_category_crud
+from tabbit.database.operations import breaks as breaks_crud
 from tabbit.database.operations import conflict_kind as conflict_kind_crud
 from tabbit.database.operations import debate as debate_crud
 from tabbit.database.operations import institution as institution_crud
@@ -78,8 +78,29 @@ async def _get_round(rounds: RoundsDep, round_id: PositiveInt64) -> RoundDetails
 type RoundDep = Annotated[RoundDetails, Depends(_get_round)]
 
 
+async def _name_break_debates(round_: RoundDep, session: SessionDep) -> dict[int, str]:
+    """Name each debate of an elimination round after its category, by debate ID.
+
+    The debates are by category in order of sequence, then by number.
+    """
+    categories = await break_category_crud.list_break_categories_in_tournament(
+        session,
+        round_.tournament_id,
+    )
+    category_names = {category.id: category.name for category in categories}
+    break_debates = await breaks_crud.list_break_debates_in_round(session, round_.id)
+    return {
+        break_debate.debate_id: (
+            f"{category_names[break_debate.break_category_id]} {break_debate.number}"
+        )
+        for break_debate in break_debates
+    }
+
+
+type BreakDebateNamesDep = Annotated[dict[int, str], Depends(_name_break_debates)]
+
+
 async def _get_current_round(rounds: RoundsDep) -> RoundDetails | None:
-    """Find the first round that is not finished. No later round can be drawn yet."""
     for round_ in rounds:
         if not round_.progress.is_finished:
             return round_

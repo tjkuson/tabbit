@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from typing import final
 
 from tabbit.debating.rounds import Progress
+from tabbit.debating.rounds import RoundKind
 from tabbit.sentinel import Unset
 
 
@@ -12,6 +13,7 @@ class RoundCreate:
     sequence: int
     name: str
     abbreviation: str | None
+    kind: RoundKind
 
 
 @final
@@ -22,6 +24,7 @@ class Round:
     sequence: int
     name: str
     abbreviation: str | None
+    kind: RoundKind
 
 
 @final
@@ -32,6 +35,7 @@ class RoundDetails:
     sequence: int
     name: str
     abbreviation: str | None
+    kind: RoundKind
     progress: Progress
 
 

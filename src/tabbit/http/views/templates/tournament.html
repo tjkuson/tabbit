@@ -50,13 +50,31 @@
     </tbody>
 </table>
 {% endif %}
-<form method="post" action="{{ url_for('add_round', slug=tournament.slug) }}">
+{% if not is_elimination_round_drawn %}
+<form method="post" action="{{ url_for('add_preliminary_round', slug=tournament.slug) }}">
     <input type="hidden" name="sequence" value="{{ next_sequence }}">
     <button>Add Round {{ next_sequence }}</button>
+</form>
+{% endif %}
+<form method="post" action="{{ url_for('add_elimination_round', slug=tournament.slug) }}">
+    <input type="hidden" name="sequence" value="{{ next_elimination_sequence }}">
+    <label for="elimination-round">Elimination round name</label>
+    <input id="elimination-round" name="name" list="elimination-round-names" autocomplete="off" required>
+    <datalist id="elimination-round-names">
+        <option value="Partial double octo-finals">
+        <option value="Octo-finals">
+        <option value="Quarter-finals">
+        <option value="Semi-finals">
+        <option value="Finals">
+    </datalist>
+    <button>Add elimination round</button>
 </form>
 {% if rounds %}
 <p><a href="{{ url_for('availability_page', slug=tournament.slug, grid='teams') }}">Plan who is available for each round</a>.</p>
 {% endif %}
+
+<h2>Breaks</h2>
+<p>{{ break_category_count }} break {{ "category" if break_category_count == 1 else "categories" }}. <a href="{{ url_for('breaks_page', slug=tournament.slug) }}">See or add breaks</a>.</p>
 
 <h2>Teams</h2>
 <p>{{ count(team_count, "team") }}. <a href="{{ url_for('teams_page', slug=tournament.slug) }}">See or add teams</a>.</p>

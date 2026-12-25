@@ -94,7 +94,7 @@ async def delete_institution(
     session: AsyncSession,
     institution_id: int,
 ) -> int | None:
-    """Delete an institution via its ID.
+    """Delete an institution.
 
     Raises:
         TabbitInstitutionInUseError: If a speaker or judge is from the institution, or

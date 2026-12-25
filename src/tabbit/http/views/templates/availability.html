@@ -44,15 +44,15 @@
         <input type="hidden" name="shown_round_ids" value="{{ shown_round_ids }}">
         <input type="hidden" name="search" value="{{ search }}">
         <label for="first-round">From</label>
-        <select id="first-round" name="first_sequence">
+        <select id="first-round" name="first_position">
             {% for summary in rounds %}
-            <option value="{{ summary.round.sequence }}">{{ summary.round.name }}</option>
+            <option value="{{ loop.index }}">{{ summary.round.name }}</option>
             {% endfor %}
         </select>
         <label for="last-round">to</label>
-        <select id="last-round" name="last_sequence">
+        <select id="last-round" name="last_position">
             {% for summary in rounds %}
-            <option value="{{ summary.round.sequence }}"{% if loop.last %} selected{% endif %}>{{ summary.round.name }}</option>
+            <option value="{{ loop.index }}"{% if loop.last %} selected{% endif %}>{{ summary.round.name }}</option>
             {% endfor %}
         </select>
         <button name="is_available" value="true">Tick</button>
@@ -73,8 +73,12 @@
         <tr>
             <th scope="row"><a href="{{ rows_page.path }}/{{ row.id }}">{{ row.label }}</a></th>
             {% for summary in rounds %}
+            {% if (summary.round.id, row.id) in not_in_judge_break %}
+            <td><a href="{{ url_for('judge_break_page', slug=tournament.slug) }}">Not in the judge break</a></td>
+            {% else %}
             <td><input type="checkbox" name="is_available" value="true" aria-label="{{ row.label }}, {{ summary.round.name }}" autocomplete="off"
                 {%- if (summary.round.id, row.id) not in absences %} checked{% endif %} hx-post="{{ page.path }}/{{ row.id }}/rounds/{{ summary.round.id }}"></td>
+            {% endif %}
             {% endfor %}
         </tr>
         {% endfor %}

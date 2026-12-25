@@ -76,7 +76,7 @@ async def delete_speaker(
     session: AsyncSession,
     speaker_id: int,
 ) -> int | None:
-    """Delete a speaker via its ID.
+    """Delete a speaker.
 
     Raises:
         TabbitSpeakerHasSpokenError: If the speaker has given a speech.

@@ -80,6 +80,21 @@ def _add_two_of_each(client: TestClient) -> None:
             "/api/v1/tags",
             json={"name": f"{city} novice", "tournament_id": tournament_id},
         )
+        client.post(
+            "/api/v1/break-categories",
+            json={
+                "name": "Novice",
+                "tournament_id": tournament_id,
+                "sequence": 1,
+                "size": 4,
+                "multiple_breaks": "allowed",
+                "eligibility": {
+                    "type": "tag_rule",
+                    "speakers": "every",
+                    "tag_ids": [tournament_id],
+                },
+            },
+        )
 
 
 @pytest.mark.parametrize(
@@ -119,10 +134,11 @@ def _add_two_of_each(client: TestClient) -> None:
         (
             "/api/v1/rounds",
             {
-                "name": "Round 2",
-                "abbreviation": "R2",
-                "sequence": 2,
+                "name": "Semi-finals",
+                "abbreviation": "SF",
+                "sequence": 1,
                 "tournament_id": 1,
+                "kind": "elimination",
             },
         ),
         (
@@ -134,11 +150,22 @@ def _add_two_of_each(client: TestClient) -> None:
             },
         ),
         ("/api/v1/tags", {"name": "ESL", "tournament_id": 1}),
+        (
+            "/api/v1/break-categories",
+            {
+                "name": "Open",
+                "tournament_id": 1,
+                "sequence": 2,
+                "size": 48,
+                "multiple_breaks": "forbidden",
+                "eligibility": {"type": "every_team"},
+            },
+        ),
     ],
 )
 def test_created_resource_can_be_fetched(
     path: str,
-    fields: dict[str, str | int | None],
+    fields: dict[str, object],
 ) -> None:
     """Creating a resource returns it, and says where to find it."""
     with http_client() as client:
@@ -180,11 +207,26 @@ def test_created_resource_can_be_fetched(
         ("/api/v1/motions/1", {"infoslide": None}),
         ("/api/v1/tags/1", {"name": "ESL"}),
         ("/api/v1/tags/1", {}),
+        ("/api/v1/break-categories/1", {"name": "Pro-Am"}),
+        ("/api/v1/break-categories/1", {"sequence": 2}),
+        ("/api/v1/break-categories/1", {"size": 6}),
+        ("/api/v1/break-categories/1", {"multiple_breaks": "forbidden"}),
+        ("/api/v1/break-categories/1", {"eligibility": {"type": "every_team"}}),
+        (
+            "/api/v1/break-categories/1",
+            {
+                "eligibility": {
+                    "type": "tag_rule",
+                    "speakers": "only_some",
+                    "tag_ids": [1],
+                },
+            },
+        ),
     ],
 )
 def test_only_the_fields_sent_are_changed(
     path: str,
-    change: dict[str, str | int | None],
+    change: dict[str, object],
 ) -> None:
     """A field that is left out is kept, and one that is null is cleared."""
     with http_client() as client:
@@ -223,11 +265,22 @@ def test_only_the_fields_sent_are_changed(
         ("/api/v1/rounds", {"name": "Round 2", "sequence": 2, "tournament_id": 1}),
         ("/api/v1/motions", {"text": "This house would", "round_id": 1}),
         ("/api/v1/tags", {"name": "ESL", "tournament_id": 1}),
+        (
+            "/api/v1/break-categories",
+            {
+                "name": "Open",
+                "tournament_id": 1,
+                "sequence": 2,
+                "size": 48,
+                "multiple_breaks": "forbidden",
+                "eligibility": {"type": "every_team"},
+            },
+        ),
     ],
 )
 def test_deleted_resource_stays_deleted(
     path: str,
-    fields: dict[str, str | int],
+    fields: dict[str, object],
 ) -> None:
     """The next resource does not take its ID, which an old page could still use."""
     with http_client() as client:
@@ -258,6 +311,7 @@ def test_deleted_resource_stays_deleted(
         ("/api/v1/rounds/1", "Round not found."),
         ("/api/v1/motions/1", "Motion not found."),
         ("/api/v1/tags/1", "Tag not found."),
+        ("/api/v1/break-categories/1", "Break category not found."),
     ],
 )
 def test_missing_resource_is_not_found(
@@ -286,6 +340,7 @@ def test_missing_resource_is_not_found(
         "/api/v1/rounds",
         "/api/v1/motions",
         "/api/v1/tags",
+        "/api/v1/break-categories",
     ],
 )
 def test_lists_are_paged(path: str) -> None:
@@ -324,10 +379,11 @@ def test_lists_are_paged(path: str) -> None:
         "/api/v1/tags?tournament_id=2",
         "/api/v1/tags?speaker_id=2",
         "/api/v1/tags?judge_id=2",
+        "/api/v1/break-categories?tournament_id=2",
     ],
 )
 def test_lists_are_filtered(path: str) -> None:
-    """Text is found anywhere in a field, whether or not its letters are capitals."""
+    """Text is found anywhere in a field, ignoring case."""
     with http_client() as client:
         _add_two_of_each(client)
         client.post("/api/v1/tags/2/speakers", json={"speaker_ids": [2]})
@@ -392,11 +448,24 @@ def test_search_treats_symbols_as_text() -> None:
             {"name": "ESL"},
             "/problems/name-taken",
         ),
+        (
+            "/api/v1/break-categories",
+            {
+                "name": "Open",
+                "tournament_id": 1,
+                "sequence": 2,
+                "size": 48,
+                "multiple_breaks": "forbidden",
+                "eligibility": {"type": "every_team"},
+            },
+            {"name": "Open"},
+            "/problems/name-taken",
+        ),
     ],
 )
 def test_duplicate_is_refused(
     path: str,
-    fields: dict[str, str | int],
+    fields: dict[str, object],
     change: dict[str, str | int],
     problem: str,
 ) -> None:
@@ -472,6 +541,18 @@ def test_tournaments_can_use_the_same_name(path: str) -> None:
             "/problems/tournament-not-found",
         ),
         (
+            "/api/v1/break-categories",
+            {
+                "name": "Open",
+                "tournament_id": 1,
+                "sequence": 1,
+                "size": 48,
+                "multiple_breaks": "forbidden",
+                "eligibility": {"type": "every_team"},
+            },
+            "/problems/tournament-not-found",
+        ),
+        (
             "/api/v1/motions",
             {"text": "This house would move to Manchester", "round_id": 1},
             "/problems/round-not-found",
@@ -485,7 +566,7 @@ def test_tournaments_can_use_the_same_name(path: str) -> None:
 )
 def test_resource_needs_a_parent_that_exists(
     path: str,
-    fields: dict[str, str | int | None],
+    fields: dict[str, object],
     problem: str,
 ) -> None:
     """Nothing can be added to a tournament, round, or team that does not exist."""

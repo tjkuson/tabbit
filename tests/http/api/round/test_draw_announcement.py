@@ -91,7 +91,7 @@ def _save_ballot(client: TestClient) -> None:
     }
     client.put(
         "/api/v1/debates/1/ballot",
-        json={"revision": 0, "speeches": speeches},
+        json={"type": "preliminary", "revision": 0, "speeches": speeches},
     ).raise_for_status()
 
 
@@ -212,7 +212,7 @@ def test_changes_are_listed_until_they_are_announced() -> None:
 
 
 def test_changes_that_are_out_of_date_are_not_announced() -> None:
-    """Somebody else's announcement since they were listed leaves others to tell."""
+    """Changes listed before somebody else's announcement no longer match the draw."""
     unplaced = {"type": "unplaced"}
     chair = {"type": "seat", "debate_id": 1, "role": "chair"}
     with http_client() as client:
@@ -250,7 +250,7 @@ def test_changes_that_are_out_of_date_are_not_announced() -> None:
 @pytest.mark.parametrize(
     ("room_name", "judges", "changes"),
     [
-        (
+        pytest.param(
             "Room 4.209",
             [{"judge_id": 1, "role": "chair"}],
             {
@@ -263,8 +263,9 @@ def test_changes_that_are_out_of_date_are_not_announced() -> None:
                 ],
                 "moved_judges": [],
             },
+            id="in another room",
         ),
-        (
+        pytest.param(
             "Room 3.204",
             [{"judge_id": 1, "role": "panellist"}],
             {
@@ -281,9 +282,9 @@ def test_changes_that_are_out_of_date_are_not_announced() -> None:
                     },
                 ],
             },
+            id="with its judge in another role",
         ),
     ],
-    ids=["in another room", "with its judge in another role"],
 )
 def test_draw_that_is_not_as_given_is_not_announced(
     room_name: str,
@@ -479,24 +480,29 @@ def test_judge_who_left_an_announced_debate_can_be_deleted() -> None:
 @pytest.mark.parametrize(
     "debates",
     [
-        [
-            {"debate_id": 1, "room_name": "Room 3.204", "judges": []},
-            {"debate_id": 1, "room_name": "Room 4.209", "judges": []},
-        ],
-        [
-            {
-                "debate_id": 1,
-                "room_name": "Room 3.204",
-                "judges": [{"judge_id": 1, "role": "chair"}],
-            },
-            {
-                "debate_id": 2,
-                "room_name": "Room 4.209",
-                "judges": [{"judge_id": 1, "role": "panellist"}],
-            },
-        ],
+        pytest.param(
+            [
+                {"debate_id": 1, "room_name": "Room 3.204", "judges": []},
+                {"debate_id": 1, "room_name": "Room 4.209", "judges": []},
+            ],
+            id="debate in two rooms",
+        ),
+        pytest.param(
+            [
+                {
+                    "debate_id": 1,
+                    "room_name": "Room 3.204",
+                    "judges": [{"judge_id": 1, "role": "chair"}],
+                },
+                {
+                    "debate_id": 2,
+                    "room_name": "Room 4.209",
+                    "judges": [{"judge_id": 1, "role": "panellist"}],
+                },
+            ],
+            id="judge on two debates",
+        ),
     ],
-    ids=["debate in two rooms", "judge on two debates"],
 )
 def test_announcement_cannot_put_anything_in_two_places(
     debates: Sequence[Mapping[str, object]],

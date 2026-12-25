@@ -13,10 +13,7 @@ class Standing(BaseModel):
         description="The team's rank, which is shared by teams that are level.",
         examples=[1],
     )
-    team_id: int = Field(
-        description="The team ID.",
-        examples=[42],
-    )
+    team_id: int = Field(examples=[42])
     team_points: int = Field(
         description=(
             "The team's total points. A team gets one point for each team that it "
@@ -36,6 +33,13 @@ class Standing(BaseModel):
         description="The number of debates in which the team came second.",
         examples=[2],
     )
+    draw_strength: int = Field(
+        description=(
+            "The total team points of the teams that the team has met, where one "
+            "that it met twice counts twice."
+        ),
+        examples=[30],
+    )
 
     @classmethod
     def from_domain(cls, standing: british_parliamentary.Standing) -> Self:
@@ -46,4 +50,5 @@ class Standing(BaseModel):
             speaker_points=standing.score.speaker_points,
             firsts=standing.score.firsts,
             seconds=standing.score.seconds,
+            draw_strength=standing.score.draw_strength,
         )

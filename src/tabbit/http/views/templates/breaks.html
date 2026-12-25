@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "macros.html" import break_category_fields, count %}
+{% block title %}Breaks - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Breaks</h1>
+<p>{{ count(breaking_judge_count, "judge") }} in the <a href="{{ url_for('judge_break_page', slug=tournament.slug) }}">judge break</a>.</p>
+{% if categories %}
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Order</th>
+            <th scope="col">Category</th>
+            <th scope="col">Teams that break</th>
+            <th scope="col">Eligible teams</th>
+            <th scope="col">Multiple breaks</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for category in categories %}
+        <tr>
+            <td>{{ category.sequence }}</td>
+            <th scope="row"><a href="{{ url_for('break_category_page', slug=tournament.slug, category_id=category.id) }}">{{ category.name }}</a></th>
+            <td>{{ category.size.team_count }}</td>
+            <td>{{ eligibility_in_words[category.id] }}</td>
+            <td>{{ category.multiple_breaks.value | capitalize }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+
+<h2>Add a break category</h2>
+{% if refusal is not none %}
+<p role="alert">{{ refusal }}</p>
+{% endif %}
+<form method="post" action="{{ url_for('add_break_category', slug=tournament.slug) }}">
+    {{ break_category_fields(tags, fields, url_for("tags_page", slug=tournament.slug)) }}
+    <button>Add break category</button>
+</form>
+{% endblock %}

@@ -1,4 +1,4 @@
-"""The transportation problem: sending units from sources to sinks at least cost.
+"""Sending units from sources to sinks at the least cost, the transportation problem.
 
 This is the successive shortest path algorithm for minimum-cost flow. Each source
 and sink has a potential, kept so that no arc with capacity has a negative reduced
@@ -27,7 +27,7 @@ def tight_sinks[Source, Sink](
     one unit to each sink that it can reach. The supplies must add up to the
     demands, and there must be a plan.
 
-    By complementary slackness, a plan has the least total cost exactly when it
+    By complementary slackness, a plan has the least total cost if and only if it
     sends every unit to one of these sinks for its source. A source can have a
     sink here that no such plan sends it to.
     """

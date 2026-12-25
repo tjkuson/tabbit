@@ -3,8 +3,8 @@
 {% block title %}Standings - {{ tournament.name }}{% endblock %}
 {% block content %}
 <h1>Standings</h1>
-{% for round in rounds if round.progress.is_drawn and not round.progress.is_finished %}
-<p>These will change: <a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a> is missing {{ count(round.progress.missing_ballots, "ballot") }}.</p>
+{% for round in preliminary_rounds if round.progress.is_drawn and not round.progress.is_finished %}
+<p>These will change. <a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a> is missing {{ count(round.progress.missing_ballots, "ballot") }}.</p>
 {% endfor %}
 {% if standings %}
 <table>
@@ -16,6 +16,7 @@
             <th scope="col">Speaker points</th>
             <th scope="col">Firsts</th>
             <th scope="col">Seconds</th>
+            <th scope="col">Draw strength</th>
         </tr>
     </thead>
     <tbody>
@@ -27,6 +28,7 @@
             <td>{{ entry.standing.score.speaker_points }}</td>
             <td>{{ entry.standing.score.firsts }}</td>
             <td>{{ entry.standing.score.seconds }}</td>
+            <td>{{ entry.standing.score.draw_strength }}</td>
         </tr>
         {% endfor %}
     </tbody>
