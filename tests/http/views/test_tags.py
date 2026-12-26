@@ -79,6 +79,17 @@ def test_tag_cannot_be_given_to_a_speaker_who_is_gone() -> None:
     assert refused.status_code == http.HTTPStatus.CONFLICT
 
 
+def test_speaker_standings_only_take_tags_of_their_own_tournament() -> None:
+    """Zagreb Open has no tag 1, which is Manchester IV's."""
+    with http_client() as client:
+        _add_team(client)
+        client.post("/tournaments/iv/tags", data={"name": "ESL"})
+        client.post("/", data={"name": "Zagreb Open", "slug": "zagreb", "rounds": 1})
+        response = client.get("/tournaments/zagreb/speaker-standings?tag_ids=1")
+
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
+
+
 def test_tag_is_only_found_in_its_own_tournament() -> None:
     """A tag cannot be changed from another tournament's pages."""
     with http_client() as client:

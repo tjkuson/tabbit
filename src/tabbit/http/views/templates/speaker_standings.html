@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "macros.html" import missing_ballots with context %}
+{% set heading %}Speaker standings{% if ticked_tags %}: {{ ticked_tags | map(attribute="name") | join(", ") }}{% endif %}{% endset %}
+{% block title %}{{ heading }} - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>{{ heading }}</h1>
+{{ missing_ballots(tournament, preliminary_rounds) }}
+{% if tags %}
+<form method="get">
+    <fieldset>
+        <legend>Tags</legend>
+        {% for tag in tags %}
+        <p>
+            <input id="tag-{{ tag.id }}" type="checkbox" name="tag_ids" value="{{ tag.id }}"{% if tag in ticked_tags %} checked{% endif %}>
+            <label for="tag-{{ tag.id }}">{{ tag.name }}</label>
+        </p>
+        {% endfor %}
+    </fieldset>
+    <button>Rank only speakers with a ticked tag</button>
+</form>
+{% endif %}
+{% if ticked_tags %}
+<p><a href="{{ url_for('speaker_standings_page', slug=tournament.slug) }}">Every speaker</a></p>
+{% endif %}
+{% if standings %}
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Rank</th>
+            <th scope="col">Speaker</th>
+            <th scope="col">Team</th>
+            {% for round in preliminary_rounds %}
+            <th scope="col">{{ round.name }}</th>
+            {% endfor %}
+            <th scope="col">Total</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for entry in standings %}
+        <tr>
+            <td>{{ entry.standing.rank }}</td>
+            <th scope="row">{{ entry.speaker.name }}</th>
+            <td><a href="{{ url_for('team_page', slug=tournament.slug, team_id=entry.team.id) }}">{{ entry.team.name }}</a></td>
+            {% for round in preliminary_rounds %}
+            <td>{% for debate, points in entry.standing.score.points_by_debate.items() if debate.round_id == round.id %}<a href="{{ url_for('preliminary_ballot_page', slug=tournament.slug, debate_id=debate.debate_id) }}">{{ points }}</a>{% endfor %}</td>
+            {% endfor %}
+            <td>{{ entry.standing.score.total }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>There are no speakers to rank.</p>
+{% endif %}
+{% endblock %}

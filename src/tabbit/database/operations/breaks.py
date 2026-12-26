@@ -16,7 +16,7 @@ from tabbit.database.operations.break_category import is_break_drawn
 from tabbit.database.operations.break_category import list_break_rounds
 from tabbit.database.operations.break_category import select_break_categories
 from tabbit.database.operations.round import is_any_preliminary_round_unfinished
-from tabbit.database.operations.standings import get_standings
+from tabbit.database.operations.standings import list_team_standings
 from tabbit.database.schemas.break_category import BreakCategory
 from tabbit.database.schemas.breaks import BreakDebate
 from tabbit.database.schemas.breaks import EligibleTeam
@@ -59,7 +59,7 @@ async def list_eligible_teams(
     """List the teams that are eligible for a category, from the best."""
     category = await get_one_break_category(session, category_id)
     prospects = await _list_prospects(session, category)
-    standings = await get_standings(session, category.tournament_id)
+    standings = await list_team_standings(session, category.tournament_id)
     return [
         EligibleTeam(
             team=entry.team,

@@ -57,14 +57,14 @@ def test_team_that_has_left_is_not_drawn() -> None:
         _add_teams_and_rounds(client, teams=8)
         client.post("/api/v1/rounds/1/draw")
         _save_ballots(client)
-        before = client.get("/api/v1/tournaments/1/standings").json()
+        before = client.get("/api/v1/tournaments/1/team-standings").json()
         for team_id in (1, 2, 3, 4):
             client.put(
                 f"/api/v1/rounds/2/teams/{team_id}",
                 json={"is_available": False},
             )
         drawn = client.post("/api/v1/rounds/2/draw")
-        after = client.get("/api/v1/tournaments/1/standings").json()
+        after = client.get("/api/v1/tournaments/1/team-standings").json()
 
     [debate] = drawn.json()
     assert drawn.status_code == http.HTTPStatus.CREATED

@@ -74,7 +74,7 @@ def test_standings_add_up_rounds() -> None:
             debate_id=2,
             points={1: (75, 75), 2: (80, 82), 3: (65, 65), 4: (70, 71)},
         )
-        response = client.get("/api/v1/tournaments/1/standings")
+        response = client.get("/api/v1/tournaments/1/team-standings")
 
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == [
@@ -134,7 +134,7 @@ def test_correction_changes_standings() -> None:
             points={1: (60, 60), 2: (75, 75), 3: (70, 70), 4: (65, 65)},
             revision=saved["revision"],
         )
-        standings = client.get("/api/v1/tournaments/1/standings").json()
+        standings = client.get("/api/v1/tournaments/1/team-standings").json()
 
     assert [team["team_id"] for team in standings] == [2, 3, 4, 1]
     assert [team["team_points"] for team in standings] == [3, 2, 1, 0]
@@ -150,7 +150,7 @@ def test_elimination_rounds_do_not_count_towards_the_standings() -> None:
             debate_id=1,
             points={1: (80, 81), 2: (75, 76), 3: (70, 71), 4: (65, 66)},
         )
-        before = client.get("/api/v1/tournaments/1/standings").json()
+        before = client.get("/api/v1/tournaments/1/team-standings").json()
         client.post(
             "/api/v1/break-categories",
             json={
@@ -182,7 +182,7 @@ def test_elimination_rounds_do_not_count_towards_the_standings() -> None:
                 "advancing": ["closing_opposition"],
             },
         ).raise_for_status()
-        after = client.get("/api/v1/tournaments/1/standings").json()
+        after = client.get("/api/v1/tournaments/1/team-standings").json()
 
     assert [standing["team_id"] for standing in before] == [1, 2, 3, 4]
     assert after == before
@@ -193,7 +193,7 @@ def test_teams_are_level_before_any_ballots() -> None:
     with http_client() as client:
         _create_teams(client)
         _draw_round(client, 1)
-        standings = client.get("/api/v1/tournaments/1/standings").json()
+        standings = client.get("/api/v1/tournaments/1/team-standings").json()
 
     assert [(team["rank"], team["team_points"]) for team in standings] == [
         (1, 0),
@@ -218,7 +218,7 @@ def test_standings_leave_out_other_tournaments() -> None:
             json={"name": "Zagreb Open", "slug": "zagrebopen"},
         )
         client.post("/api/v1/teams", json={"name": "Team 5", "tournament_id": 2})
-        standings = client.get("/api/v1/tournaments/2/standings").json()
+        standings = client.get("/api/v1/tournaments/2/team-standings").json()
 
     assert [(team["team_id"], team["team_points"]) for team in standings] == [(5, 0)]
 
@@ -226,7 +226,7 @@ def test_standings_leave_out_other_tournaments() -> None:
 def test_missing_tournament_has_no_standings() -> None:
     """Getting the standings of a missing tournament returns 404."""
     with http_client() as client:
-        response = client.get("/api/v1/tournaments/1/standings")
+        response = client.get("/api/v1/tournaments/1/team-standings")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
     assert response.json()["detail"] == "Tournament not found."

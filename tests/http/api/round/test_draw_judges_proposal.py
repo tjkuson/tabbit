@@ -484,7 +484,7 @@ def test_debates_of_an_elimination_round_are_as_important_as_each_other() -> Non
         _draw_round(client, teams=8)
         _save_ballot(client, debate_id=1)
         _save_ballot(client, debate_id=2)
-        standings = client.get("/api/v1/tournaments/1/standings").json()
+        standings = client.get("/api/v1/tournaments/1/team-standings").json()
         best_first = [standing["team_id"] for standing in standings]
         for name, sequence in [("Open", 1), ("Novice", 2)]:
             client.post(

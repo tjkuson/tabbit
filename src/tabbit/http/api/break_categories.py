@@ -58,7 +58,7 @@ from tabbit.http.api.schemas.breaks import BreakingTeams
 from tabbit.http.api.schemas.breaks import EligibleTeam
 from tabbit.http.api.schemas.breaks import eligible_team_from_schema
 from tabbit.http.api.schemas.fields import PositiveInt64
-from tabbit.http.api.schemas.standings import Standing
+from tabbit.http.api.schemas.standings import TeamStanding
 from tabbit.http.api.schemas.team import Team
 
 break_categories_router: Final = APIRouter(
@@ -311,13 +311,13 @@ async def list_eligible_teams(
 async def list_contenders(
     category_id: PositiveInt64,
     session: SessionDep,
-) -> list[Standing]:
+) -> list[TeamStanding]:
     """List the teams that can break in a category, from the best."""
     if await crud.get_break_category(session, category_id) is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Break category not found.")
 
     contenders = await breaks_crud.list_contenders(session, category_id)
-    return [Standing.from_domain(entry.standing) for entry in contenders]
+    return [TeamStanding.from_domain(entry.standing) for entry in contenders]
 
 
 @break_categories_router.put(

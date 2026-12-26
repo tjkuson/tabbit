@@ -32,7 +32,9 @@ from tabbit.http.api.schemas.conflict import conflict_from_domain
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.judge import LatestScore
 from tabbit.http.api.schemas.room import RoomOrder
-from tabbit.http.api.schemas.standings import Standing
+from tabbit.http.api.schemas.standings import SpeakerStanding
+from tabbit.http.api.schemas.standings import SpeakerStandingsQuery
+from tabbit.http.api.schemas.standings import TeamStanding
 from tabbit.http.api.schemas.tournament import ListTournamentsQuery
 from tabbit.http.api.schemas.tournament import Slug
 from tabbit.http.api.schemas.tournament import Tournament
@@ -142,13 +144,13 @@ async def patch_tournament(
 
 
 @tournaments_router.get(
-    "/{tournament_id}/standings",
+    "/{tournament_id}/team-standings",
     responses=not_found_response("tournament"),
 )
-async def get_standings(
+async def list_team_standings(
     tournament_id: PositiveInt64,
     session: SessionDep,
-) -> list[Standing]:
+) -> list[TeamStanding]:
     """Rank every team using the preliminary ballots saved so far.
 
     Ties on team points are broken by speaker points, then firsts, then seconds,
@@ -157,8 +159,32 @@ async def get_standings(
     if await crud.get_tournament(session, tournament_id) is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
 
-    standings = await standings_crud.get_standings(session, tournament_id)
-    return [Standing.from_domain(entry.standing) for entry in standings]
+    standings = await standings_crud.list_team_standings(session, tournament_id)
+    return [TeamStanding.from_domain(entry.standing) for entry in standings]
+
+
+@tournaments_router.get(
+    "/{tournament_id}/speaker-standings",
+    responses=not_found_response("tournament"),
+)
+async def list_speaker_standings(
+    tournament_id: PositiveInt64,
+    query: Annotated[SpeakerStandingsQuery, Query()],
+    session: SessionDep,
+) -> list[SpeakerStanding]:
+    """Rank speakers by total points, using the preliminary ballots saved so far.
+
+    If a speaker gives both of their team's speeches, only the better one counts.
+    """
+    if await crud.get_tournament(session, tournament_id) is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
+
+    standings = await standings_crud.list_speaker_standings(
+        session,
+        tournament_id,
+        query.tag_ids,
+    )
+    return [SpeakerStanding.from_domain(ranked.standing) for ranked in standings]
 
 
 @tournaments_router.get(

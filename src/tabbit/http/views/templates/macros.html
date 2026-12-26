@@ -1,5 +1,11 @@
 {% macro count(number, noun) %}{{ number }} {{ noun }}{{ "" if number == 1 else "s" }}{% endmacro %}
 
+{% macro missing_ballots(tournament, preliminary_rounds) %}
+{% for round in preliminary_rounds if round.progress.is_drawn and not round.progress.is_finished %}
+<p><a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a> is missing {{ count(round.progress.missing_ballots, "ballot") }}.</p>
+{% endfor %}
+{% endmacro %}
+
 {% macro position_name(position) %}{{ position.value | replace("_", " ") | capitalize }}{% endmacro %}
 
 {% macro rank(result) %}{{ {1: "1st", 2: "2nd", 3: "3rd", 4: "4th"}[result.rank] }}{% endmacro %}
