@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
+from tabbit.database.operations.judge_score import score_in_round
 from tabbit.database.schemas.judge import JudgeAvailability
 from tabbit.debating.judges import Availability
 from tabbit.debating.rounds import Progress
@@ -63,20 +64,29 @@ async def list_judge_availability(
 ) -> list[JudgeAvailability]:
     """List the tournament's judges in order of name, and who can judge in a round."""
     rows = await session.execute(
-        select(models.Judge, _is_not_in_judge_break(), _is_unticked())
+        select(
+            models.Judge,
+            _is_not_in_judge_break(),
+            _is_unticked(),
+            score_in_round(),
+        )
         .join(models.Round, models.Round.tournament_id == models.Judge.tournament_id)
         .where(models.Round.id == round_id)
         .order_by(func.lower(models.Judge.name), models.Judge.id),
     )
     availability = []
-    for judge_model, is_not_in_judge_break, is_unticked in rows:
+    for judge_model, is_not_in_judge_break, is_unticked, score in rows:
         if is_not_in_judge_break:
             of_judge = Availability.NOT_IN_JUDGE_BREAK
         elif is_unticked:
             of_judge = Availability.UNAVAILABLE
         else:
             of_judge = Availability.AVAILABLE
-        entry = JudgeAvailability(judge=judge_model.to_schema(), availability=of_judge)
+        entry = JudgeAvailability(
+            judge=judge_model.to_schema(),
+            availability=of_judge,
+            score_in_round=score,
+        )
         availability.append(entry)
     return availability
 

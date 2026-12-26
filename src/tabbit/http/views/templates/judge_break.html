@@ -10,7 +10,7 @@
     {% for judge in judges %}
     <p>
         <input id="judge-{{ judge.id }}" type="checkbox" name="judge_ids" value="{{ judge.id }}"{% if judge.id in breaking_ids %} checked{% endif %}>
-        <label for="judge-{{ judge.id }}">{{ judge.name }} ({% if judge.institution_id is not none %}{{ institution_names[judge.institution_id] }}, {% endif %}{{ judge.highest_role.value }}, base score {{ judge.base_score }})</label>
+        <label for="judge-{{ judge.id }}">{{ judge.name }} ({% if judge.institution_id is not none %}{{ institution_names[judge.institution_id] }}, {% endif %}{{ judge.highest_role.value }}, score {{ scores[judge.id] }})</label>
     </p>
     {% endfor %}
     <button>Save the judge break</button>

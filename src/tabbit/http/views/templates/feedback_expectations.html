@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Feedback - {{ tournament.name }}{% endblock %}
+{% block content %}
+{% macro expectation_field(name, label, selected) %}
+<p>
+    <label for="{{ name }}">{{ label }}</label>
+    <select id="{{ name }}" name="{{ name }}" required>
+        {% for expectation in expectations %}
+        <option value="{{ expectation.value }}"{% if expectation == selected %} selected{% endif %}>{{ expectation.value | replace("_", " ") | capitalize }}</option>
+        {% endfor %}
+    </select>
+</p>
+{% endmacro %}
+<h1>Feedback</h1>
+<form method="post" action="{{ url_for('change_feedback_expectations', slug=tournament.slug) }}">
+    {{ expectation_field("from_teams", "From a team on a judge who delivered the adjudication", feedback_expectations.from_teams) }}
+    {{ expectation_field("chair_on_panellist", "From the chair on a panellist", feedback_expectations.chair_on_panellist) }}
+    {{ expectation_field("chair_on_trainee", "From the chair on a trainee", feedback_expectations.chair_on_trainee) }}
+    {{ expectation_field("panellist_on_chair", "From a panellist on the chair", feedback_expectations.panellist_on_chair) }}
+    {{ expectation_field("panellist_on_panellist", "From a panellist on another panellist", feedback_expectations.panellist_on_panellist) }}
+    {{ expectation_field("panellist_on_trainee", "From a panellist on a trainee", feedback_expectations.panellist_on_trainee) }}
+    {{ expectation_field("trainee_on_chair", "From a trainee on the chair", feedback_expectations.trainee_on_chair) }}
+    {{ expectation_field("trainee_on_panellist", "From a trainee on a panellist", feedback_expectations.trainee_on_panellist) }}
+    {{ expectation_field("trainee_on_trainee", "From a trainee on another trainee", feedback_expectations.trainee_on_trainee) }}
+    <button>Save</button>
+</form>
+{% endblock %}

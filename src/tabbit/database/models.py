@@ -35,10 +35,15 @@ from tabbit.database.schemas.debate import Debate as DebateSchema
 from tabbit.database.schemas.debate import DebateDetails
 from tabbit.database.schemas.debate import EliminationDebate as EliminationDebateSchema
 from tabbit.database.schemas.debate import PreliminaryDebate as PreliminaryDebateSchema
+from tabbit.database.schemas.feedback import (
+    FeedbackFromJudge as FeedbackFromJudgeSchema,
+)
+from tabbit.database.schemas.feedback import FeedbackFromTeam as FeedbackFromTeamSchema
 from tabbit.database.schemas.institution import Institution as InstitutionSchema
 from tabbit.database.schemas.judge import Judge as JudgeSchema
 from tabbit.database.schemas.judge import JudgeDetails
 from tabbit.database.schemas.judge import JudgeJudgeConflict as JudgeJudgeConflictSchema
+from tabbit.database.schemas.judge import ScoreChange
 from tabbit.database.schemas.motion import Motion as MotionSchema
 from tabbit.database.schemas.room import Room as RoomSchema
 from tabbit.database.schemas.round import Round as RoundSchema
@@ -53,12 +58,15 @@ from tabbit.debating import judges
 from tabbit.debating.breaks import MultipleBreaks
 from tabbit.debating.breaks import Speakers
 from tabbit.debating.british_parliamentary import DebatePosition
-from tabbit.debating.judges import ALLOWED_BASE_SCORES
+from tabbit.debating.feedback import Expectation
+from tabbit.debating.feedback import FeedbackExpectations
+from tabbit.debating.judges import JUDGE_SCORES
 from tabbit.debating.judges import ConflictLevel
 from tabbit.debating.judges import JudgeId
 from tabbit.debating.judges import JudgeRole
 from tabbit.debating.judges import PanelInstitutionRule
 from tabbit.debating.judges import SameInstitutionRule
+from tabbit.debating.rounds import Adjudication
 from tabbit.debating.rounds import RoundKind
 
 
@@ -88,6 +96,69 @@ class Tournament(Base):
     panel_institution_rule: Mapped[PanelInstitutionRule] = mapped_column(
         Enum(PanelInstitutionRule, create_constraint=True),
     )
+    feedback_from_teams: Mapped[Expectation] = mapped_column(
+        Enum(
+            Expectation,
+            create_constraint=True,
+            name="ck_tournament_feedback_from_teams",
+        ),
+    )
+    feedback_from_chair_on_panellist: Mapped[Expectation] = mapped_column(
+        Enum(
+            Expectation,
+            create_constraint=True,
+            name="ck_tournament_feedback_from_chair_on_panellist",
+        ),
+    )
+    feedback_from_chair_on_trainee: Mapped[Expectation] = mapped_column(
+        Enum(
+            Expectation,
+            create_constraint=True,
+            name="ck_tournament_feedback_from_chair_on_trainee",
+        ),
+    )
+    feedback_from_panellist_on_chair: Mapped[Expectation] = mapped_column(
+        Enum(
+            Expectation,
+            create_constraint=True,
+            name="ck_tournament_feedback_from_panellist_on_chair",
+        ),
+    )
+    feedback_from_panellist_on_panellist: Mapped[Expectation] = mapped_column(
+        Enum(
+            Expectation,
+            create_constraint=True,
+            name="ck_tournament_feedback_from_panellist_on_panellist",
+        ),
+    )
+    feedback_from_panellist_on_trainee: Mapped[Expectation] = mapped_column(
+        Enum(
+            Expectation,
+            create_constraint=True,
+            name="ck_tournament_feedback_from_panellist_on_trainee",
+        ),
+    )
+    feedback_from_trainee_on_chair: Mapped[Expectation] = mapped_column(
+        Enum(
+            Expectation,
+            create_constraint=True,
+            name="ck_tournament_feedback_from_trainee_on_chair",
+        ),
+    )
+    feedback_from_trainee_on_panellist: Mapped[Expectation] = mapped_column(
+        Enum(
+            Expectation,
+            create_constraint=True,
+            name="ck_tournament_feedback_from_trainee_on_panellist",
+        ),
+    )
+    feedback_from_trainee_on_trainee: Mapped[Expectation] = mapped_column(
+        Enum(
+            Expectation,
+            create_constraint=True,
+            name="ck_tournament_feedback_from_trainee_on_trainee",
+        ),
+    )
 
     def to_schema(self) -> TournamentSchema:
         return TournamentSchema(
@@ -98,6 +169,30 @@ class Tournament(Base):
             same_institution_rule=self.same_institution_rule,
             panel_institution_rule=self.panel_institution_rule,
         )
+
+    def feedback_expectations(self) -> FeedbackExpectations:
+        return FeedbackExpectations(
+            from_teams=self.feedback_from_teams,
+            chair_on_panellist=self.feedback_from_chair_on_panellist,
+            chair_on_trainee=self.feedback_from_chair_on_trainee,
+            panellist_on_chair=self.feedback_from_panellist_on_chair,
+            panellist_on_panellist=self.feedback_from_panellist_on_panellist,
+            panellist_on_trainee=self.feedback_from_panellist_on_trainee,
+            trainee_on_chair=self.feedback_from_trainee_on_chair,
+            trainee_on_panellist=self.feedback_from_trainee_on_panellist,
+            trainee_on_trainee=self.feedback_from_trainee_on_trainee,
+        )
+
+    def set_feedback_expectations(self, expectations: FeedbackExpectations) -> None:
+        self.feedback_from_teams = expectations.from_teams
+        self.feedback_from_chair_on_panellist = expectations.chair_on_panellist
+        self.feedback_from_chair_on_trainee = expectations.chair_on_trainee
+        self.feedback_from_panellist_on_chair = expectations.panellist_on_chair
+        self.feedback_from_panellist_on_panellist = expectations.panellist_on_panellist
+        self.feedback_from_panellist_on_trainee = expectations.panellist_on_trainee
+        self.feedback_from_trainee_on_chair = expectations.trainee_on_chair
+        self.feedback_from_trainee_on_panellist = expectations.trainee_on_panellist
+        self.feedback_from_trainee_on_trainee = expectations.trainee_on_trainee
 
 
 @final
@@ -238,7 +333,7 @@ class Judge(Base):
         ),
         UniqueConstraint("tournament_id", "id", name="uq_judge_tournament_id"),
         CheckConstraint(
-            f"base_score IN {tuple(ALLOWED_BASE_SCORES)}",
+            f"base_score IN {tuple(JUDGE_SCORES)}",
             name="ck_judge_base_score",
         ),
         {"sqlite_autoincrement": True},
@@ -606,6 +701,9 @@ class Round(Base):
     abbreviation: Mapped[str | None]
     sequence: Mapped[int]
     kind: Mapped[RoundKind] = mapped_column(Enum(RoundKind, create_constraint=True))
+    adjudication: Mapped[Adjudication] = mapped_column(
+        Enum(Adjudication, create_constraint=True),
+    )
 
     def to_schema(self) -> RoundSchema:
         return RoundSchema(
@@ -615,6 +713,7 @@ class Round(Base):
             name=self.name,
             abbreviation=self.abbreviation,
             kind=self.kind,
+            adjudication=self.adjudication,
         )
 
 
@@ -1753,3 +1852,143 @@ class BreakingJudge(Base):
 
     judge_id: Mapped[int] = mapped_column(primary_key=True)
     tournament_id: Mapped[int] = mapped_column(index=True)
+
+
+@final
+class JudgeScoreChange(Base):
+    """The score that a judge has after a round, until a later round changes it."""
+
+    __tablename__ = TableName.JUDGE_SCORE_CHANGE
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "judge_id"],
+            [f"{TableName.JUDGE}.tournament_id", f"{TableName.JUDGE}.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "round_id"],
+            [f"{TableName.ROUND}.tournament_id", f"{TableName.ROUND}.id"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            f"score IN {tuple(JUDGE_SCORES)}",
+            name="ck_judge_score_change_score",
+        ),
+    )
+
+    judge_id: Mapped[int] = mapped_column(primary_key=True)
+    round_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tournament_id: Mapped[int]
+    score: Mapped[int]
+
+    def to_schema(self) -> ScoreChange:
+        return ScoreChange(round_id=self.round_id, score=self.score)
+
+
+@final
+class FeedbackFromTeam(Base):
+    """A team's feedback on a judge who delivered the adjudication in its debate."""
+
+    __tablename__ = TableName.FEEDBACK_FROM_TEAM
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["debate_id", "team_id"],
+            [f"{TableName.DEBATE_TEAM}.debate_id", f"{TableName.DEBATE_TEAM}.team_id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["debate_id", "judge_id"],
+            [
+                f"{TableName.DEBATE_JUDGE}.debate_id",
+                f"{TableName.DEBATE_JUDGE}.judge_id",
+            ],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            f"score IN {tuple(JUDGE_SCORES)}",
+            name="ck_feedback_from_team_score",
+        ),
+    )
+
+    debate_id: Mapped[int] = mapped_column(primary_key=True)
+    team_id: Mapped[int] = mapped_column(primary_key=True)
+    judge_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    score: Mapped[int]
+    comments: Mapped[str]
+
+    seat: Mapped[DebateJudge] = relationship(lazy="raise", viewonly=True)
+
+    def to_schema(self, *, is_taken: bool) -> FeedbackFromTeamSchema:
+        return FeedbackFromTeamSchema(
+            debate_id=self.debate_id,
+            round_id=self.seat.round_id,
+            team_id=self.team_id,
+            judge_id=self.judge_id,
+            judge_role=self.seat.role,
+            is_taken=is_taken,
+            score=self.score,
+            comments=self.comments,
+        )
+
+
+@final
+class FeedbackFromJudge(Base):
+    """A judge's feedback on another judge of their debate."""
+
+    __tablename__ = TableName.FEEDBACK_FROM_JUDGE
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["debate_id", "giver_id"],
+            [
+                f"{TableName.DEBATE_JUDGE}.debate_id",
+                f"{TableName.DEBATE_JUDGE}.judge_id",
+            ],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["debate_id", "judge_id"],
+            [
+                f"{TableName.DEBATE_JUDGE}.debate_id",
+                f"{TableName.DEBATE_JUDGE}.judge_id",
+            ],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            "giver_id <> judge_id",
+            name="ck_feedback_from_judge_other_judge",
+        ),
+        CheckConstraint(
+            f"score IN {tuple(JUDGE_SCORES)}",
+            name="ck_feedback_from_judge_score",
+        ),
+    )
+
+    debate_id: Mapped[int] = mapped_column(primary_key=True)
+    giver_id: Mapped[int] = mapped_column(primary_key=True)
+    judge_id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    score: Mapped[int]
+    comments: Mapped[str]
+
+    seat: Mapped[DebateJudge] = relationship(
+        foreign_keys=[debate_id, judge_id],
+        lazy="raise",
+        viewonly=True,
+    )
+    giver_seat: Mapped[DebateJudge] = relationship(
+        foreign_keys=[debate_id, giver_id],
+        lazy="raise",
+        viewonly=True,
+    )
+
+    def to_schema(self, *, is_taken: bool) -> FeedbackFromJudgeSchema:
+        return FeedbackFromJudgeSchema(
+            debate_id=self.debate_id,
+            round_id=self.seat.round_id,
+            giver_id=self.giver_id,
+            giver_role=self.giver_seat.role,
+            judge_id=self.judge_id,
+            judge_role=self.seat.role,
+            is_taken=is_taken,
+            score=self.score,
+            comments=self.comments,
+        )

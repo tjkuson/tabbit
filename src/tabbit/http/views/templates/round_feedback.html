@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "macros.html" import feedback_from_judges_table, feedback_from_teams_table with context %}
+{% block title %}Feedback for {{ round.name }} - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Feedback for <a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a></h1>
+
+<h2>Debates</h2>
+<ul>
+    {% for details in debates %}
+    <li><a href="{{ url_for('debate_feedback_page', slug=tournament.slug, debate_id=details.id) }}">{{ details.room.name }}</a>: {{ details.teams.values() | map(attribute="name") | join(", ") }}</li>
+    {% endfor %}
+</ul>
+
+{% if to_enter.teams or to_enter.judges %}
+<h2>Feedback to enter</h2>
+<ul>
+    {% for owing in to_enter.teams %}
+    <li><a href="{{ url_for('debate_feedback_page', slug=tournament.slug, debate_id=owing.debate.id) }}">{{ owing.debate.room.name }}</a>: {{ owing.team.name }} on a judge who delivered the adjudication</li>
+    {% endfor %}
+    {% for owing in to_enter.judges %}
+    <li><a href="{{ url_for('debate_feedback_page', slug=tournament.slug, debate_id=owing.debate.id) }}">{{ owing.debate.room.name }}</a>: {{ owing.giver.name }} on {{ owing.judge.name }}</li>
+    {% endfor %}
+</ul>
+{% endif %}
+
+{% if from_teams %}
+<h2>From teams</h2>
+{{ feedback_from_teams_table(tournament, from_teams) }}
+{% endif %}
+
+{% if from_judges %}
+<h2>From judges</h2>
+{{ feedback_from_judges_table(tournament, from_judges) }}
+{% endif %}
+{% endblock %}

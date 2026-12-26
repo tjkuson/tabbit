@@ -269,3 +269,38 @@ def test_judge_is_only_found_in_their_own_tournament() -> None:
         response = client.get("/tournaments/zagrebopen/judges/1")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
+
+
+def test_score_is_changed_after_a_round_from_the_judge_page() -> None:
+    """The list of judges and the judge break show the score after every round."""
+    with http_client() as client:
+        _add_judge(client)
+        changed = client.post(
+            "/tournaments/iv/judges/1/score-changes",
+            data={"round_id": 1, "score": 6},
+        )
+        judges = client.get("/tournaments/iv/judges")
+        judge_break = client.get("/tournaments/iv/judge-break")
+        removed = client.post("/tournaments/iv/judges/1/score-changes/1/delete")
+
+    judges_text = " ".join(judges.text.split())
+    assert "After Round 1: 6" in changed.text
+    assert "<td>8</td> <td>6</td>" in judges_text
+    assert "Emmeline Pankhurst (Manchester, chair, score 6)" in judge_break.text
+    assert "After Round 1: 6" not in removed.text
+
+
+def test_score_cannot_change_after_a_round_of_another_tournament() -> None:
+    """Round 2 is the first round of the Zagreb Open."""
+    with http_client() as client:
+        _add_judge(client)
+        client.post(
+            "/",
+            data={"name": "Zagreb Open", "slug": "zagrebopen", "rounds": 1},
+        )
+        response = client.post(
+            "/tournaments/iv/judges/1/score-changes",
+            data={"round_id": 2, "score": 6},
+        )
+
+    assert response.status_code == http.HTTPStatus.CONFLICT

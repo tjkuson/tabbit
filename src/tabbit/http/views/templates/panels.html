@@ -1,6 +1,13 @@
 {% extends "base.html" %}
 {% from "macros.html" import conflict_in_words, take_off_form %}
 {% block title %}Judges for {{ round.name }} - {{ tournament.name }}{% endblock %}
+{% macro take_off(panel, seated) %}
+{% if seated.judge.id in judges_with_feedback %}
+<a href="{{ url_for('debate_feedback_page', slug=tournament.slug, debate_id=panel.debate.id) }}">Has feedback</a>
+{% else %}
+{{ take_off_form(url_for('take_judge_off', slug=tournament.slug, debate_id=panel.debate.id, judge_id=seated.judge.id), seated.judge) }}
+{% endif %}
+{% endmacro %}
 {% block content %}
 <h1>Judges for <a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a></h1>
 
@@ -47,7 +54,7 @@
     <li>
         {{ seated.judge.name }}, {{ seated.role.value }} in {{ panel.debate.room.name }}
         {%- if seated.availability.value == "not_in_judge_break" %} (not in the <a href="{{ url_for('judge_break_page', slug=tournament.slug) }}">judge break</a>){% endif %}
-        {{ take_off_form(url_for('take_judge_off', slug=tournament.slug, debate_id=panel.debate.id, judge_id=seated.judge.id), seated.judge) }}
+        {{ take_off(panel, seated) }}
     </li>
     {% endfor %}
     {% endfor %}
@@ -70,7 +77,7 @@
             <button name="role" value="{{ role.value }}">Make {{ seated.judge.name }} {{ role.value }}</button>
             {% endfor %}
         </form>
-        {{ take_off_form(url_for('take_judge_off', slug=tournament.slug, debate_id=panel.debate.id, judge_id=seated.judge.id), seated.judge) }}
+        {{ take_off(panel, seated) }}
     </li>
     {% endfor %}
 </ul>
@@ -83,7 +90,7 @@
     <select id="judge-{{ panel.debate.id }}" name="judge_id" required>
         <option value="">Choose a judge</option>
         {% for judge in panel.can_join %}
-        <option value="{{ judge.id }}">{{ judge.name }} ({{ judge.highest_role.value }}, {{ judge.base_score }})</option>
+        <option value="{{ judge.id }}">{{ judge.name }} ({{ judge.highest_role.value }}, {{ scores[judge.id] }})</option>
         {% endfor %}
     </select>
     <label for="role-{{ panel.debate.id }}">Role</label>
@@ -101,7 +108,7 @@
 {% if spare_judges %}
 <ul>
     {% for judge in spare_judges %}
-    <li>{{ judge.name }} ({{ judge.highest_role.value }}, {{ judge.base_score }})</li>
+    <li>{{ judge.name }} ({{ judge.highest_role.value }}, {{ scores[judge.id] }})</li>
     {% endfor %}
 </ul>
 {% else %}

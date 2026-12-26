@@ -14,6 +14,14 @@ class RoundKind(enum.Enum):
 
 
 @final
+class Adjudication(enum.Enum):
+    """Whether teams hear the result and the reasons at the end of their debate."""
+
+    OPEN = "open"
+    CLOSED = "closed"
+
+
+@final
 class TabbitRoundFinishedError(TabbitError):
     pass
 

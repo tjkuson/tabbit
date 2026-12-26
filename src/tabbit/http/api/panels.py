@@ -16,6 +16,7 @@ from tabbit.debating.panels import TabbitChairTakenError
 from tabbit.debating.panels import TabbitConflictsNotAcceptedError
 from tabbit.debating.panels import TabbitConflictsNotFoundError
 from tabbit.debating.panels import TabbitJudgesElsewhereError
+from tabbit.debating.panels import TabbitJudgesHaveFeedbackError
 from tabbit.debating.panels import TabbitJudgesUnavailableError
 from tabbit.debating.rounds import TabbitOtherDrawError
 from tabbit.http.api.enums import Tags
@@ -24,6 +25,7 @@ from tabbit.http.api.problems import ConflictsNotAccepted
 from tabbit.http.api.problems import ConflictsNotFound
 from tabbit.http.api.problems import DebatesNotInDraw
 from tabbit.http.api.problems import JudgesElsewhere
+from tabbit.http.api.problems import JudgesHaveFeedback
 from tabbit.http.api.problems import JudgesNotFound
 from tabbit.http.api.problems import JudgesUnavailable
 from tabbit.http.api.problems import ProposalOutOfDate
@@ -66,6 +68,7 @@ async def list_judge_places(
         JudgesUnavailable,
         ConflictsNotAccepted,
         ConflictsNotFound,
+        JudgesHaveFeedback,
     ),
 )
 async def move_judges(
@@ -77,7 +80,8 @@ async def move_judges(
 
     If any judge cannot move, nobody does. A judge can have a role above their
     highest one, and a debate can be left without a chair. A judge who is not
-    available can join only a debate that has a ballot.
+    available can join only a debate that has a ballot. A judge who has given or
+    received feedback in a debate cannot leave it.
     """
     if not await round_crud.is_round_drawn(session, round_id):
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Draw not found.")
@@ -98,6 +102,8 @@ async def move_judges(
         raise RefusalError(ConflictsNotAccepted.from_domain(exc.conflicts)) from exc
     except TabbitConflictsNotFoundError as exc:
         raise RefusalError(ConflictsNotFound(judge_ids=[*exc.judge_ids])) from exc
+    except TabbitJudgesHaveFeedbackError as exc:
+        raise RefusalError(JudgesHaveFeedback(judge_ids=[*exc.judge_ids])) from exc
 
     places = await crud.list_judge_places(session, round_id)
     return [JudgePlace.from_schema(place) for place in places]

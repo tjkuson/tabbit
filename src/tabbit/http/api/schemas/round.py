@@ -6,6 +6,7 @@ from pydantic import ConfigDict
 from pydantic import Field
 from pydantic import field_validator
 
+from tabbit.debating.rounds import Adjudication
 from tabbit.debating.rounds import RoundKind
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import Page
@@ -35,6 +36,10 @@ class RoundCreate(RoundBase):
         default=RoundKind.PRELIMINARY,
         examples=[RoundKind.PRELIMINARY],
     )
+    adjudication: Adjudication = Field(
+        default=Adjudication.OPEN,
+        examples=[Adjudication.OPEN],
+    )
 
 
 @final
@@ -46,6 +51,7 @@ class Round(RoundBase):
     kind: RoundKind = Field(
         examples=[RoundKind.PRELIMINARY],
     )
+    adjudication: Adjudication = Field(examples=[Adjudication.OPEN])
 
 
 @final
@@ -55,6 +61,10 @@ class RoundPatch(BaseModel):
     name: NonBlankStr | MISSING = Field(default=MISSING, examples=["Round 1"])
     abbreviation: NonBlankStr | MISSING | None = Field(default=MISSING, examples=["R1"])
     sequence: StrictPositiveInt64 | MISSING = Field(default=MISSING, examples=[1])
+    adjudication: Adjudication | MISSING = Field(
+        default=MISSING,
+        examples=[Adjudication.CLOSED],
+    )
 
 
 @final

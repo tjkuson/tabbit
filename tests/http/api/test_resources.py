@@ -139,6 +139,7 @@ def _add_two_of_each(client: TestClient) -> None:
                 "sequence": 1,
                 "tournament_id": 1,
                 "kind": "elimination",
+                "adjudication": "closed",
             },
         ),
         (

@@ -147,8 +147,8 @@ def test_judge_who_does_not_break_cannot_judge_an_elimination_debate() -> None:
         )
 
     assert available == [
-        {"judge_id": 1, "availability": "available"},
-        {"judge_id": 2, "availability": "not_in_judge_break"},
+        {"judge_id": 1, "availability": "available", "score": 8},
+        {"judge_id": 2, "availability": "not_in_judge_break", "score": 8},
     ]
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json()["type"] == "/problems/judges-unavailable"

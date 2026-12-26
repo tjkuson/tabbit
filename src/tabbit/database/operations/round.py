@@ -50,9 +50,11 @@ class TabbitRoundNotFoundError(TabbitError):
     pass
 
 
-def round_order() -> tuple[ColumnElement[bool], InstrumentedAttribute[int]]:
-    is_elimination = models.Round.kind == RoundKind.ELIMINATION
-    return is_elimination, models.Round.sequence
+def round_order(
+    round_model: type[models.Round] = models.Round,
+) -> tuple[ColumnElement[bool], InstrumentedAttribute[int]]:
+    is_elimination = round_model.kind == RoundKind.ELIMINATION
+    return is_elimination, round_model.sequence
 
 
 async def create_round(
@@ -91,6 +93,7 @@ async def create_round(
         tournament_id=round_create.tournament_id,
         sequence=round_create.sequence,
         kind=round_create.kind,
+        adjudication=round_create.adjudication,
     )
     session.add(round_model)
     await session.flush()
@@ -237,6 +240,8 @@ async def patch_round(
         round_model.name = round_patch.name
     if round_patch.abbreviation is not Unset:
         round_model.abbreviation = round_patch.abbreviation
+    if round_patch.adjudication is not Unset:
+        round_model.adjudication = round_patch.adjudication
 
     await session.flush()
     return round_model.to_schema()
@@ -301,6 +306,7 @@ async def list_round_details(
             name=round_model.name,
             abbreviation=round_model.abbreviation,
             kind=round_model.kind,
+            adjudication=round_model.adjudication,
             progress=Progress(debates=debates, ballots=ballots),
         )
         for round_model, debates, ballots in rows

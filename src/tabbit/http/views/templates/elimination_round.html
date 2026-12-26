@@ -1,10 +1,11 @@
 {% extends "base.html" %}
-{% from "macros.html" import count, delete_form, position_name, not_ready_in_words %}
+{% from "macros.html" import count, delete_form, not_ready_in_words, position_name, round_delete_warning %}
 {% block title %}{{ round.name }} - {{ tournament.name }}{% endblock %}
 {% block content %}
 {% set judges_url = url_for("availability_page", slug=tournament.slug, grid="judges") %}
 {% set rooms_url = url_for("availability_page", slug=tournament.slug, grid="rooms") %}
 <h1>{{ round.name }}</h1>
+{% include "adjudication.html" %}
 {% if not round.progress.is_finished %}
 <p>Available: <a href="{{ judges_url }}">{{ count(available.judges, "judge") }}</a> and <a href="{{ rooms_url }}">{{ count(available.rooms, "room") }}</a>.</p>
 {% if breaking_judge_count == 0 %}
@@ -54,8 +55,7 @@
 {{ delete_form(
     url_for("remove_round", slug=tournament.slug, round_id=round.id),
     "Delete " ~ round.name,
-    "This also deletes " ~ count(motion_count, "motion") ~ ", and cannot be undone."
-        if motion_count > 0 else "A break category that has this round will need another."
+    round_delete_warning(motion_count, score_change_count, "A break category that has this round will need another.")
 ) }}
 {% endif %}
 {% else %}

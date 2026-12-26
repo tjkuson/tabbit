@@ -125,10 +125,10 @@ class Proposal(BaseModel):
         description=(
             "For each debate still to be held that has no chair, the free judges "
             "whose highest role is chair. If a chair is proposed for the debate, "
-            "only those with a higher base score are listed. Those proposed to "
-            "chair a debate that is at least as important are left out. The "
-            "debates are from the most important, and the judges of each are in "
-            "order of ID."
+            "only those with a higher score in the round are listed. Those "
+            "proposed to chair a debate that is at least as important are left "
+            "out. The debates are from the most important, and the judges of each "
+            "are in order of ID."
         ),
     )
     left_out_judge_ids: list[int] = Field(

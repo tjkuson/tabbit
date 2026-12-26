@@ -26,6 +26,7 @@ from tabbit.database.schemas.tournament import TournamentCreate
 from tabbit.database.session import SessionDep
 from tabbit.debating.judges import PanelInstitutionRule
 from tabbit.debating.judges import SameInstitutionRule
+from tabbit.debating.rounds import Adjudication
 from tabbit.debating.rounds import RoundKind
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.tournament import Slug
@@ -87,6 +88,7 @@ async def add_tournament(
             name=f"Round {sequence}",
             abbreviation=None,
             kind=RoundKind.PRELIMINARY,
+            adjudication=Adjudication.OPEN,
         )
         await round_crud.create_round(session, round_create)
 

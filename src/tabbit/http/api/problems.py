@@ -314,6 +314,19 @@ class JudgesUnavailable(Refusal):
 
 
 @final
+class JudgesHaveFeedback(Refusal):
+    type: Literal["/problems/judges-have-feedback"] = "/problems/judges-have-feedback"
+    title: str = (
+        "Some of the judges have given or received feedback in the debate that "
+        "they would leave."
+    )
+    judge_ids: list[int] = Field(
+        description="The IDs of those judges.",
+        examples=[[1, 2]],
+    )
+
+
+@final
 class ConflictsNotAccepted(Refusal):
     type: Literal["/problems/conflicts-not-accepted"] = (
         "/problems/conflicts-not-accepted"
@@ -555,6 +568,12 @@ class TeamInMultipleDebates(Refusal):
         description="The IDs of the teams that would be in more than one debate.",
         examples=[[1, 2]],
     )
+
+
+@final
+class FeedbackNotTaken(Refusal):
+    type: Literal["/problems/feedback-not-taken"] = "/problems/feedback-not-taken"
+    title: str = "This debate takes no feedback from this giver on this judge."
 
 
 def not_found_response(name: str) -> APIRouterResponses:

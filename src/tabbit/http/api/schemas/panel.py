@@ -227,6 +227,7 @@ class JudgePlace(BaseModel):
 
     judge_id: int = Field(examples=[42])
     availability: Availability = Field(examples=[Availability.AVAILABLE])
+    score: int = Field(description="The judge's score in the round.", examples=[7])
     place: Place
     accepted_conflicts: list[Conflict]
     unaccepted_conflicts: list[Conflict]
@@ -236,6 +237,7 @@ class JudgePlace(BaseModel):
         return cls(
             judge_id=judge_place.judge.id,
             availability=judge_place.availability,
+            score=judge_place.score_in_round,
             place=place_from_domain(judge_place.place),
             accepted_conflicts=[
                 conflict_from_domain(conflict)

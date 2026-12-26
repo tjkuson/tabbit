@@ -228,6 +228,7 @@ def test_judges_are_listed_with_their_places_and_conflicts() -> None:
             {
                 "judge_id": 1,
                 "availability": "available",
+                "score": 8,
                 "place": {"type": "seat", "debate_id": 1, "role": "chair"},
                 "accepted_conflicts": [
                     {
@@ -276,6 +277,7 @@ def test_judges_are_listed_with_their_places_and_conflicts() -> None:
             {
                 "judge_id": 2,
                 "availability": "unavailable",
+                "score": 8,
                 "place": {"type": "unplaced"},
                 "accepted_conflicts": [],
                 "unaccepted_conflicts": [],

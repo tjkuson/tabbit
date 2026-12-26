@@ -22,6 +22,7 @@ from pydantic import Json
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database.operations import debate as debate_crud
+from tabbit.database.operations import feedback as feedback_crud
 from tabbit.database.operations import panel as crud
 from tabbit.database.operations import proposal as proposal_crud
 from tabbit.database.operations.proposal import TabbitProposalOutOfDateError
@@ -45,6 +46,7 @@ from tabbit.debating.panels import TabbitChairTakenError
 from tabbit.debating.panels import TabbitConflictsNotAcceptedError
 from tabbit.debating.panels import TabbitConflictsNotFoundError
 from tabbit.debating.panels import TabbitJudgesElsewhereError
+from tabbit.debating.panels import TabbitJudgesHaveFeedbackError
 from tabbit.debating.panels import TabbitJudgesUnavailableError
 from tabbit.debating.proposals import Proposal
 from tabbit.debating.rounds import TabbitOtherDrawError
@@ -582,6 +584,7 @@ async def panels_page(
 
     places = await crud.list_judge_places(session, round_.id)
     names = Names.in_round(places, debates, institutions, kinds)
+    with_feedback = await feedback_crud.list_judges_with_feedback(session, round_.id)
     return templates.TemplateResponse(
         request=request,
         name="panels.html",
@@ -589,7 +592,12 @@ async def panels_page(
             "tournament": tournament,
             "round": round_,
             "panels": [Panel.of_debate(debate, places, names) for debate in debates],
+            "judges_with_feedback": with_feedback,
             "debate_names": debate_names,
+            "scores": {
+                judge_place.judge.id: judge_place.score_in_round
+                for judge_place in places
+            },
             "spare_judges": [
                 judge_place.judge
                 for judge_place in places
@@ -672,6 +680,10 @@ async def proposal_page(
                 for judge_id, proposed in proposal.seats.items()
             ],
             "left_out": [names.judges[judge_id] for judge_id in proposal.left_out],
+            "scores": {
+                judge_place.judge.id: judge_place.score_in_round
+                for judge_place in places
+            },
         },
     )
 
@@ -856,5 +868,6 @@ async def _move_judges(
         TabbitChairTakenError,
         TabbitJudgesUnavailableError,
         TabbitConflictsNotFoundError,
+        TabbitJudgesHaveFeedbackError,
     ) as exc:
         raise HTTPException(http.HTTPStatus.CONFLICT) from exc

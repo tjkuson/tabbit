@@ -678,14 +678,34 @@ def test_proposed_judges_are_put_on_their_debate_from_the_page() -> None:
 
     on_debate, left_out = proposed.text.split("left without a debate")
     assert "/tournaments/iv/rounds/1/draw/judges/proposal" in panels.text
-    assert "Ivana Horvat: chair, proposed (base score 8)" in on_debate
-    assert "Marie Stopes: panellist, proposed (base score 8)" in on_debate
+    assert "Ivana Horvat: chair, proposed (score 8)" in on_debate
+    assert "Marie Stopes: panellist, proposed (score 8)" in on_debate
     assert "Emmeline Pankhurst (chair, 8)" in left_out
     assert chair in html.unescape(proposed.text)
     assert panellist in html.unescape(proposed.text)
     assert "No judges yet." in waiting.text
     assert "Ivana Horvat: chair" in moved.text
     assert "Marie Stopes: panellist" in moved.text
+
+
+def test_pages_show_each_judge_with_their_score_in_the_round() -> None:
+    """Ivana Horvat's score changes after round 1, so round 2 shows the new one."""
+    with http_client() as client:
+        _draw_round(client)
+        client.post(
+            "/tournaments/iv/judges/3/score-changes",
+            data={"round_id": 1, "score": 4},
+        )
+        first = client.get("/tournaments/iv/rounds/1/draw/judges")
+        _save_ballot(client, debate_id=1)
+        client.post("/tournaments/iv/rounds", data={"sequence": 2})
+        client.post("/tournaments/iv/rounds/2/draw")
+        second = client.get("/tournaments/iv/rounds/2/draw/judges")
+        proposed = client.get("/tournaments/iv/rounds/2/draw/judges/proposal")
+
+    assert "<li>Ivana Horvat (chair, 8)</li>" in first.text
+    assert "<li>Ivana Horvat (chair, 4)</li>" in second.text
+    assert "Ivana Horvat: chair, proposed (score 4)" in proposed.text
 
 
 def test_conflict_that_a_proposed_judge_would_accept_is_accepted_from_the_page() -> (
@@ -763,13 +783,13 @@ def test_proposal_page_lists_each_debate_with_its_own_judges() -> None:
 
     top, bottom = page.text.split("Room 4.209")
     assert "One of 2 debates that are as important as each other." in top
-    assert "Ivana Horvat: panellist, on the debate already (base score 8)" in top
-    assert "Emmeline Pankhurst: chair, proposed (base score 8)" in top
+    assert "Ivana Horvat: panellist, on the debate already (score 8)" in top
+    assert "Emmeline Pankhurst: chair, proposed (score 8)" in top
     assert "Passed over as chair:" in top
     assert "On this debate: Mary Somerville and Ivana Horvat: Partner (never)" in top
     assert "Mary Somerville: panellist, proposed" not in top
-    assert "Marie Stopes: chair, on the debate already (base score 8)" in bottom
-    assert "Mary Somerville: panellist, proposed (base score 10)" in bottom
+    assert "Marie Stopes: chair, on the debate already (score 8)" in bottom
+    assert "Mary Somerville: panellist, proposed (score 10)" in bottom
     assert "Passed over as chair:" not in bottom
     assert "No chair." not in page.text
 
@@ -824,8 +844,8 @@ def test_proposal_page_names_the_room_that_a_stronger_chair_is_proposed_for() ->
         client.put("/api/v1/rounds/2/judges/3", json={"is_available": False})
         page = client.get("/tournaments/iv/rounds/2/draw/judges/proposal")
 
-    assert "Emmeline Pankhurst: chair, proposed (base score 8)" in page.text
-    assert "Mary Somerville: chair, proposed (base score 10)" in page.text
+    assert "Emmeline Pankhurst: chair, proposed (score 8)" in page.text
+    assert "Mary Somerville: chair, proposed (score 10)" in page.text
     assert (
         "If the two chairs swapped, in Room 4.209: "
         "Emmeline Pankhurst and Rosalind Franklin"
@@ -858,7 +878,7 @@ def test_proposal_page_says_how_often_a_judge_has_judged_each_team() -> None:
         client.post("/tournaments/iv/rounds/3/draw").raise_for_status()
         page = client.get("/tournaments/iv/rounds/3/draw/judges/proposal")
 
-    assert "Ivana Horvat: chair, proposed (base score 8)" in page.text
+    assert "Ivana Horvat: chair, proposed (score 8)" in page.text
     assert (
         "Has judged before: "
         "Manchester A (2), Imperial A (2), Oxford A (2), Zagreb A (2)"
@@ -917,7 +937,7 @@ def test_proposal_page_counts_a_chair_who_is_on_the_debate_already() -> None:
         page = client.get("/tournaments/iv/rounds/1/draw/judges/proposal")
 
     assert "Ivana Horvat: chair, on the debate already" in page.text
-    assert "Marie Stopes: panellist, proposed (base score 8)" in page.text
+    assert "Marie Stopes: panellist, proposed (score 8)" in page.text
     assert "No chair." not in page.text
 
 

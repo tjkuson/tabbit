@@ -48,6 +48,7 @@ def test_strongest_judges_get_the_most_important_debates_in_their_roles() -> Non
         },
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(speakers=[], has_ballot=False),
             DebateId(2): JudgedDebate(speakers=[], has_ballot=False),
@@ -113,6 +114,7 @@ def test_smallest_panels_are_filled_first_and_spare_judges_go_to_the_top() -> No
         },
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(speakers=[], has_ballot=False),
             DebateId(2): JudgedDebate(speakers=[], has_ballot=False),
@@ -160,6 +162,7 @@ def test_panel_that_is_far_larger_gets_nobody_until_the_other_has_caught_up() ->
         },
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(speakers=[], has_ballot=False),
             DebateId(2): JudgedDebate(speakers=[], has_ballot=False),
@@ -204,6 +207,7 @@ def test_panels_are_kept_even_when_that_costs_a_conflict() -> None:
         },
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(speakers=[], has_ballot=False),
             DebateId(2): JudgedDebate(
@@ -258,6 +262,7 @@ def test_judge_who_is_on_a_debate_or_not_available_is_not_proposed() -> None:
         },
         recorded_between_judges={},
         unavailable=[JudgeId(2)],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(speakers=[], has_ballot=False),
             DebateId(2): JudgedDebate(speakers=[], has_ballot=False),
@@ -291,6 +296,7 @@ def test_debate_that_has_been_held_gets_nobody() -> None:
         judges={JudgeId(1): _judge(1, institution_id=None)},
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(speakers=[], has_ballot=True),
             DebateId(2): JudgedDebate(speakers=[], has_ballot=False),
@@ -324,6 +330,7 @@ def test_debate_that_has_been_held_does_not_change_who_chairs_the_others() -> No
         },
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(
                 speakers=[
@@ -384,6 +391,7 @@ def test_debate_keeps_the_chair_that_it_has() -> None:
         },
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={DebateId(1): JudgedDebate(speakers=[], has_ballot=False)},
         seats={JudgeId(1): Seat(debate_id=DebateId(1), role=JudgeRole.CHAIR)},
         accepted_with_speakers={},
@@ -414,6 +422,7 @@ def test_judge_is_not_proposed_where_they_can_never_sit() -> None:
         judges={JudgeId(1): _judge(1, institution_id=10)},
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={DebateId(1): JudgedDebate(speakers=[speaker], has_ballot=False)},
         seats={},
         accepted_with_speakers={},
@@ -458,6 +467,7 @@ def test_weaker_judge_is_proposed_to_spare_a_conflict_that_is_best_avoided() -> 
         },
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(speakers=[speaker], has_ballot=False),
             DebateId(2): JudgedDebate(speakers=[], has_ballot=False),
@@ -518,6 +528,7 @@ def test_stronger_judge_chairs_the_debate_that_the_weaker_one_can_never_chair() 
         },
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(speakers=[], has_ballot=False),
             DebateId(2): JudgedDebate(speakers=[speaker], has_ballot=False),
@@ -571,6 +582,7 @@ def test_judge_who_chairs_a_more_important_debate_is_not_passed_over() -> None:
         },
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(speakers=[], has_ballot=False),
             DebateId(2): JudgedDebate(speakers=[speaker], has_ballot=False),
@@ -602,6 +614,7 @@ def test_conflict_is_accepted_if_the_debate_would_go_without_a_judge() -> None:
         judges={JudgeId(1): _judge(1, institution_id=10)},
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={DebateId(1): JudgedDebate(speakers=[speaker], has_ballot=False)},
         seats={},
         accepted_with_speakers={},
@@ -647,6 +660,7 @@ def test_judge_is_kept_off_a_debate_with_a_judge_they_can_never_sit_with() -> No
             },
         },
         unavailable=[],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(speakers=[], has_ballot=False),
             DebateId(2): JudgedDebate(speakers=[], has_ballot=False),
@@ -697,6 +711,7 @@ def test_trainees_are_spread_apart_from_the_judges_who_have_a_vote() -> None:
         },
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(speakers=[], has_ballot=False),
             DebateId(2): JudgedDebate(speakers=[], has_ballot=False),
@@ -736,6 +751,7 @@ def test_judges_go_on_to_other_debates_when_none_can_join_the_smallest_panel() -
         },
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(speakers=[speaker], has_ballot=False),
             DebateId(2): JudgedDebate(speakers=[], has_ballot=False),
@@ -778,6 +794,7 @@ def test_judge_who_has_not_judged_a_team_is_preferred_to_one_as_strong_who_has()
         },
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(speakers=[first], has_ballot=False),
             DebateId(2): JudgedDebate(speakers=[second], has_ballot=False),
@@ -831,6 +848,7 @@ def test_stronger_judge_joins_the_weaker_panel_of_debates_that_are_level() -> No
         },
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(speakers=[], has_ballot=False),
             DebateId(2): JudgedDebate(speakers=[], has_ballot=False),
@@ -875,6 +893,7 @@ def test_judge_who_chairs_a_debate_that_is_level_is_not_passed_over() -> None:
         },
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(speakers=[speaker], has_ballot=False),
             DebateId(2): JudgedDebate(speakers=[], has_ballot=False),
@@ -915,6 +934,7 @@ def test_judge_is_kept_from_a_team_more_the_more_often_they_have_judged_them() -
         },
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(speakers=[first], has_ballot=False),
             DebateId(2): JudgedDebate(speakers=[second], has_ballot=False),
@@ -958,6 +978,7 @@ def test_judge_is_kept_off_a_debate_with_a_proposed_judge_they_can_never_sit_wit
             },
         },
         unavailable=[],
+        with_feedback=[],
         debates={DebateId(1): JudgedDebate(speakers=[], has_ballot=False)},
         seats={},
         accepted_with_speakers={},
@@ -994,6 +1015,7 @@ def test_judge_is_not_given_a_seat_that_would_leave_another_with_a_conflict() ->
         },
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(speakers=[], has_ballot=False),
             DebateId(2): JudgedDebate(
@@ -1068,6 +1090,7 @@ def test_conflicts_with_two_speakers_of_one_team_count_once() -> None:
         judges={JudgeId(1): _judge(1, institution_id=10)},
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(
                 speakers=[
@@ -1128,6 +1151,7 @@ def test_larger_panel_goes_to_the_more_important_debate() -> None:
         },
         recorded_between_judges={},
         unavailable=[],
+        with_feedback=[],
         debates={
             DebateId(1): JudgedDebate(
                 speakers=[
@@ -1221,6 +1245,7 @@ def allocations(draw: st.DrawFn) -> JudgeAllocation:
             ),
         ),
         unavailable=draw(st.sets(st.sampled_from(judge_ids))),
+        with_feedback=[],
         debates={
             debate_id: JudgedDebate(
                 speakers=[

@@ -24,6 +24,7 @@ from tabbit.database.operations import break_category as crud
 from tabbit.database.operations import breaks as breaks_crud
 from tabbit.database.operations import judge as judge_crud
 from tabbit.database.operations import judge_break as judge_break_crud
+from tabbit.database.operations import judge_score as score_crud
 from tabbit.database.operations import tag as tag_crud
 from tabbit.database.operations import team as team_crud
 from tabbit.database.operations.break_category import TabbitBreakCategoryNameTakenError
@@ -438,12 +439,17 @@ async def judge_break_page(
 ) -> Response:
     judges = await judge_crud.list_judges_in_tournament(session, tournament.id)
     breaking = await judge_break_crud.list_breaking_judges(session, tournament.id)
+    scores = await score_crud.list_scores_after_preliminary_rounds(
+        session,
+        tournament.id,
+    )
     return templates.TemplateResponse(
         request=request,
         name="judge_break.html",
         context={
             "tournament": tournament,
             "judges": judges,
+            "scores": scores,
             "institution_names": {
                 institution.id: institution.name for institution in institutions
             },

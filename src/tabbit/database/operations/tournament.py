@@ -8,6 +8,7 @@ from tabbit.database.schemas.tournament import ListTournamentsQuery
 from tabbit.database.schemas.tournament import Tournament
 from tabbit.database.schemas.tournament import TournamentCreate
 from tabbit.database.schemas.tournament import TournamentPatch
+from tabbit.debating.feedback import FeedbackExpectations
 from tabbit.exceptions import TabbitError
 from tabbit.sentinel import Unset
 
@@ -26,7 +27,7 @@ async def create_tournament(
     session: AsyncSession,
     tournament_create: TournamentCreate,
 ) -> Tournament:
-    """Create a tournament.
+    """Create a tournament, which takes the feedback that the WUDC manual lists.
 
     Raises:
         TabbitSlugTakenError: If another tournament has the slug.
@@ -41,6 +42,7 @@ async def create_tournament(
         same_institution_rule=tournament_create.same_institution_rule,
         panel_institution_rule=tournament_create.panel_institution_rule,
     )
+    tournament_model.set_feedback_expectations(FeedbackExpectations.wudc())
     session.add(tournament_model)
     await session.flush()
     return tournament_model.to_schema()

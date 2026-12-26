@@ -77,9 +77,17 @@ class ListJudgesQuery:
 
 @final
 @dataclass(frozen=True, slots=True)
+class ScoreChange:
+    round_id: int
+    score: int
+
+
+@final
+@dataclass(frozen=True, slots=True)
 class JudgeAvailability:
     judge: Judge
     availability: Availability
+    score_in_round: int
 
 
 @final
@@ -87,6 +95,7 @@ class JudgeAvailability:
 class JudgePlace:
     judge: Judge
     availability: Availability
+    score_in_round: int
     place: Place
     accepted_conflicts: Sequence[Conflict]
     unaccepted_conflicts: Sequence[Conflict]

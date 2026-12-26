@@ -9,6 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from tabbit.database.models import Tournament
+from tabbit.database.operations.tournament import create_tournament
+from tabbit.database.schemas.tournament import TournamentCreate
 from tabbit.database.session import create_schema
 from tabbit.database.session import get_session
 from tabbit.database.session import open_engine
@@ -21,13 +23,14 @@ async def _add_next_tournament(engine: AsyncEngine) -> None:
     request = Request({"type": "http", "method": http.HTTPMethod.POST})
     async with get_session(request, engine) as session:
         count = await session.scalar(select(func.count(Tournament.id)))
-        tournament = Tournament(
+        tournament = TournamentCreate(
             name="Manchester IV",
+            abbreviation=None,
             slug=f"iv{count}",
             same_institution_rule=SameInstitutionRule.NEVER,
             panel_institution_rule=PanelInstitutionRule.AVOID,
         )
-        session.add(tournament)
+        await create_tournament(session, tournament)
 
 
 @pytest.mark.asyncio

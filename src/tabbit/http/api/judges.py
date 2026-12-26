@@ -10,10 +10,12 @@ from fastapi import Response
 
 from tabbit.database.operations import conflict as conflict_crud
 from tabbit.database.operations import judge as crud
+from tabbit.database.operations import judge_score as score_crud
 from tabbit.database.operations.conflict import TabbitSameJudgeError
 from tabbit.database.operations.conflict_kind import TabbitConflictKindNotFoundError
 from tabbit.database.operations.institution import TabbitInstitutionNotFoundError
 from tabbit.database.operations.judge import TabbitJudgeOnDebateError
+from tabbit.database.operations.round import TabbitRoundNotFoundError
 from tabbit.database.operations.speaker import TabbitSpeakersNotFoundError
 from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas import judge as db_schemas
@@ -35,6 +37,8 @@ from tabbit.http.api.schemas.judge import Judge
 from tabbit.http.api.schemas.judge import JudgeCreate
 from tabbit.http.api.schemas.judge import JudgePatch
 from tabbit.http.api.schemas.judge import ListJudgesQuery
+from tabbit.http.api.schemas.judge import ScoreAfterRound
+from tabbit.http.api.schemas.judge import ScoreChange
 
 judges_router: Final = APIRouter(
     prefix="/judges",
@@ -389,3 +393,87 @@ async def list_judges(
     db_query = db_schemas.ListJudgesQuery(**query.model_dump())
     db_judges = await crud.list_judges(session, db_query)
     return [Judge.model_validate(db_judge) for db_judge in db_judges]
+
+
+@judges_router.get(
+    "/{judge_id}/score-changes",
+    responses=not_found_response("judge"),
+)
+async def list_score_changes(
+    judge_id: PositiveInt64,
+    session: SessionDep,
+) -> list[ScoreChange]:
+    """List the rounds after which a judge's score changed, in the order held.
+
+    A judge has their base score until the first of them.
+    """
+    if await crud.get_judge(session, judge_id) is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Judge not found.")
+
+    changes = await score_crud.list_score_changes(session, judge_id)
+    return [ScoreChange.model_validate(change) for change in changes]
+
+
+@judges_router.get(
+    "/{judge_id}/score-changes/{round_id}",
+    responses=not_found_response("score change"),
+)
+async def get_score_change(
+    judge_id: PositiveInt64,
+    round_id: PositiveInt64,
+    session: SessionDep,
+) -> ScoreChange:
+    change = await score_crud.get_score_change(session, judge_id, round_id)
+    if change is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Score change not found.")
+
+    return ScoreChange.model_validate(change)
+
+
+@judges_router.put(
+    "/{judge_id}/score-changes/{round_id}",
+    status_code=http.HTTPStatus.NO_CONTENT,
+    responses=not_found_response("judge or round")
+    | {
+        http.HTTPStatus.CREATED: {
+            "description": "The judge had no score change after the round."
+        }
+    },
+)
+async def put_score_change(
+    judge_id: PositiveInt64,
+    round_id: PositiveInt64,
+    score_after_round: ScoreAfterRound,
+    session: SessionDep,
+) -> Response:
+    """Give a judge a score after a round, which they keep until a later change."""
+    if await crud.get_judge(session, judge_id) is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Judge not found.")
+
+    replaced = await score_crud.get_score_change(session, judge_id, round_id)
+    change = db_schemas.ScoreChange(round_id=round_id, score=score_after_round.score)
+    try:
+        await score_crud.change_score_after_round(session, judge_id, change)
+    except TabbitRoundNotFoundError as exc:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Round not found.") from exc
+
+    return Response(
+        status_code=http.HTTPStatus.CREATED
+        if replaced is None
+        else http.HTTPStatus.NO_CONTENT,
+    )
+
+
+@judges_router.delete(
+    "/{judge_id}/score-changes/{round_id}",
+    status_code=http.HTTPStatus.NO_CONTENT,
+    responses=not_found_response("score change"),
+)
+async def delete_score_change(
+    judge_id: PositiveInt64,
+    round_id: PositiveInt64,
+    session: SessionDep,
+) -> None:
+    deleted_id = await score_crud.delete_score_change(session, judge_id, round_id)
+    if deleted_id is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Score change not found.")

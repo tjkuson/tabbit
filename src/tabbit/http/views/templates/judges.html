@@ -2,11 +2,12 @@
 {% from "macros.html" import count, judge_fields %}
 {% block title %}Judges - {{ tournament.name }}{% endblock %}
 {% block content %}
+{% macro mean_score(scores) %}{% if scores %}{{ "%.1f" | format(scores | sum / scores | length) }} ({{ count(scores | length, "piece") }}){% else %}None{% endif %}{% endmacro %}
 <h1>Judges</h1>
 
 <h2>Add a judge</h2>
 <form method="post" action="{{ url_for('add_judge', slug=tournament.slug) }}">
-    {{ judge_fields(institutions, roles, allowed_base_scores, none, "") }}
+    {{ judge_fields(institutions, roles, judge_scores, none, "") }}
     <button>Add judge</button>
 </form>
 
@@ -19,6 +20,9 @@
             <th scope="col">Institution</th>
             <th scope="col">Highest role</th>
             <th scope="col">Base score</th>
+            <th scope="col">Score</th>
+            <th scope="col">Feedback from teams</th>
+            <th scope="col">Feedback from judges</th>
         </tr>
     </thead>
     <tbody>
@@ -28,6 +32,9 @@
             <td>{{ judge.institution.name if judge.institution is not none else "None" }}</td>
             <td>{{ judge.highest_role.value | capitalize }}</td>
             <td>{{ judge.base_score }}</td>
+            <td>{{ latest_scores[judge.id] }}</td>
+            <td>{{ mean_score(feedback_scores[judge.id].from_teams) }}</td>
+            <td>{{ mean_score(feedback_scores[judge.id].from_judges) }}</td>
         </tr>
         {% endfor %}
     </tbody>

@@ -8,6 +8,7 @@ from tabbit.http.api.ballots import ballots_router
 from tabbit.http.api.break_categories import break_categories_router
 from tabbit.http.api.conflict_kinds import conflict_kinds_router
 from tabbit.http.api.debates import debates_router
+from tabbit.http.api.feedback import feedback_router
 from tabbit.http.api.institutions import institutions_router
 from tabbit.http.api.judges import judges_router
 from tabbit.http.api.motions import motions_router
@@ -29,6 +30,7 @@ api_router.include_router(ballots_router)
 api_router.include_router(break_categories_router)
 api_router.include_router(conflict_kinds_router)
 api_router.include_router(debates_router)
+api_router.include_router(feedback_router)
 api_router.include_router(institutions_router)
 api_router.include_router(judges_router)
 api_router.include_router(motions_router)

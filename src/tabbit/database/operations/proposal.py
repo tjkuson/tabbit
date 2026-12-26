@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
-from tabbit.database.operations.judge import list_judges_in_tournament
+from tabbit.database.operations.judge_availability import list_judge_availability
 from tabbit.database.operations.panel import load_panels
 from tabbit.database.operations.panel import move_judges
 from tabbit.database.operations.standings import get_standings
@@ -34,18 +34,18 @@ async def get_proposal(session: AsyncSession, round_id: int) -> Proposal:
     """Propose a debate and a role for each of a round's free judges."""
     round_model = await session.get_one(models.Round, round_id)
     panels = await load_panels(session, round_model)
-    judges = await list_judges_in_tournament(session, round_model.tournament_id)
+    judges = await list_judge_availability(session, round_id)
     times_judged = await _count_judged_teams(session, round_model.tournament_id)
     by_importance = await _list_debates_by_importance(session, round_model)
     allocation = JudgeAllocation(
         panels=panels,
         records={
-            JudgeId(judge.id): JudgeRecord(
-                score=judge.base_score,
-                highest_role=judge.highest_role,
-                times_judged=times_judged.get(judge.id, {}),
+            JudgeId(entry.judge.id): JudgeRecord(
+                score=entry.score_in_round,
+                highest_role=entry.judge.highest_role,
+                times_judged=times_judged.get(entry.judge.id, {}),
             )
-            for judge in judges
+            for entry in judges
         },
         debates_by_importance=by_importance,
     )
