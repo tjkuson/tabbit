@@ -139,7 +139,7 @@ def setup_logging() -> None:
     logging.config.dictConfig(_logging_config)
 
     queue_handler = logging.getHandlerByName("queue_handler")
-    if (
+    if (  # pragma: no cover
         not isinstance(queue_handler, logging.handlers.QueueHandler)
         or queue_handler.listener is None
     ):
