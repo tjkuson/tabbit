@@ -615,6 +615,30 @@ def test_form_that_names_something_deleted_is_refused(
     assert refused.status_code == http.HTTPStatus.CONFLICT
 
 
+def test_judge_break_shows_scores_as_they_are_after_the_preliminary_rounds() -> None:
+    """A change after the final comes too late to decide who breaks."""
+    with http_client() as client:
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/tournaments/iv/rounds/elimination",
+            data={"sequence": 1, "name": "Final"},
+        )
+        client.post(
+            "/tournaments/iv/judges",
+            data={
+                "name": "Emmeline Pankhurst",
+                "institution_id": "none",
+                "highest_role": "chair",
+                "base_score": 5,
+            },
+        )
+        client.put("/api/v1/judges/1/score-changes/1", json={"score": 8})
+        client.put("/api/v1/judges/1/score-changes/2", json={"score": 2})
+        page = client.get("/tournaments/iv/judge-break")
+
+    assert "Emmeline Pankhurst (chair, score 8)" in page.text
+
+
 def test_judges_with_the_same_name_are_told_apart_by_institution() -> None:
     """The judge break is chosen from boxes that say where each judge is from."""
     with http_client() as client:
@@ -643,8 +667,8 @@ def test_judges_with_the_same_name_are_told_apart_by_institution() -> None:
         )
         page = client.get("/tournaments/iv/judge-break")
 
-    assert "Marie Stopes (Manchester, chair, base score 8)" in page.text
-    assert "Marie Stopes (Zagreb, chair, base score 8)" in page.text
+    assert "Marie Stopes (Manchester, chair, score 8)" in page.text
+    assert "Marie Stopes (Zagreb, chair, score 8)" in page.text
     assert "No judge is in the judge break, so every judge can judge" in page.text
 
 

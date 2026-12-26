@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "macros.html" import feedback_score, score_field %}
+{% block title %}Feedback for {{ details.room.name }} in {{ details.round.name }} - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Feedback for {{ details.room.name }} in <a href="{{ url_for('round_feedback_page', slug=tournament.slug, round_id=details.round.id) }}">{{ details.round.name }}</a></h1>
+{% if from_teams or from_judges %}
+<ul>
+    {% for shown in from_teams %}
+    <li>
+        <form method="post" action="{{ url_for('remove_feedback_from_team', slug=tournament.slug, debate_id=details.id, team_id=shown.team.id, judge_id=shown.judge.id) }}">
+            {{ shown.team.name }} on {{ shown.judge.name }} ({{ shown.piece.judge_role.value }}): {{ feedback_score(shown.piece) }}{% if shown.piece.comments %}. {{ shown.piece.comments }}{% endif %}
+            <button>Delete feedback from {{ shown.team.name }} on {{ shown.judge.name }}</button>
+        </form>
+    </li>
+    {% endfor %}
+    {% for shown in from_judges %}
+    <li>
+        <form method="post" action="{{ url_for('remove_feedback_from_judge', slug=tournament.slug, debate_id=details.id, giver_id=shown.giver.id, judge_id=shown.judge.id) }}">
+            {{ shown.giver.name }} ({{ shown.piece.giver_role.value }}) on {{ shown.judge.name }} ({{ shown.piece.judge_role.value }}): {{ feedback_score(shown.piece) }}{% if shown.piece.comments %}. {{ shown.piece.comments }}{% endif %}
+            <button>Delete feedback from {{ shown.giver.name }} on {{ shown.judge.name }}</button>
+        </form>
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+
+{% if to_enter.teams or to_enter.judges %}
+<h2>Feedback to enter</h2>
+<ul>
+    {% for owing in to_enter.teams %}
+    <li>{{ owing.team.name }} on a judge who delivered the adjudication</li>
+    {% endfor %}
+    {% for owing in to_enter.judges %}
+    <li>{{ owing.giver.name }} on {{ owing.judge.name }}</li>
+    {% endfor %}
+</ul>
+{% endif %}
+
+{% if team_choices or judge_choices %}
+<h2>Enter feedback</h2>
+<form method="post" action="{{ url_for('add_feedback', slug=tournament.slug, debate_id=details.id) }}">
+    <label for="path">Feedback</label>
+    <select id="path" name="path" required>
+        <option value="">Choose who gives it on whom</option>
+        {% if team_choices %}
+        <optgroup label="From teams">
+            {% for choice in team_choices %}
+            <option value="{{ choice.path.model_dump_json() }}">{{ choice.label }}</option>
+            {% endfor %}
+        </optgroup>
+        {% endif %}
+        {% if judge_choices %}
+        <optgroup label="From judges">
+            {% for choice in judge_choices %}
+            <option value="{{ choice.path.model_dump_json() }}">{{ choice.label }}</option>
+            {% endfor %}
+        </optgroup>
+        {% endif %}
+    </select>
+    {{ score_field("score", "score", "Score", judge_scores) }}
+    <label for="comments">Comments</label>
+    <textarea id="comments" name="comments" rows="3" autocomplete="off"></textarea>
+    <button>Save feedback</button>
+</form>
+{% elif not from_teams and not from_judges %}
+<p>No feedback is taken in this debate.</p>
+{% endif %}
+{% endblock %}

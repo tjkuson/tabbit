@@ -7,6 +7,7 @@ from tabbit.http.views.ballots import elimination_ballots_router
 from tabbit.http.views.ballots import preliminary_ballots_router
 from tabbit.http.views.breaks import breaks_router
 from tabbit.http.views.conflicts import conflicts_router
+from tabbit.http.views.feedback import feedback_router
 from tabbit.http.views.institutions import institutions_router
 from tabbit.http.views.judges import judges_router
 from tabbit.http.views.panels import panels_router
@@ -30,6 +31,7 @@ views_router.include_router(rounds_router)
 views_router.include_router(availability_router)
 views_router.include_router(room_allocation_router)
 views_router.include_router(panels_router)
+views_router.include_router(feedback_router)
 views_router.include_router(preliminary_ballots_router)
 views_router.include_router(elimination_ballots_router)
 views_router.include_router(breaks_router)

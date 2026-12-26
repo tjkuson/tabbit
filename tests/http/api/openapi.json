@@ -1806,6 +1806,1138 @@
         }
       }
     },
+    "/api/v1/tournaments/{tournament_id}/feedback-expectations": {
+      "get": {
+        "tags": ["feedback"],
+        "summary": "Get Feedback Expectations",
+        "operationId": "get_feedback_expectations_api_v1_tournaments__tournament_id__feedback_expectations_get",
+        "parameters": [
+          {
+            "name": "tournament_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Tournament Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackExpectations"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Tournament not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["feedback"],
+        "summary": "Put Feedback Expectations",
+        "description": "Choose who gives feedback on whom. Feedback that was saved stays.",
+        "operationId": "put_feedback_expectations_api_v1_tournaments__tournament_id__feedback_expectations_put",
+        "parameters": [
+          {
+            "name": "tournament_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Tournament Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackExpectations"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Tournament not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/feedback-scores": {
+      "get": {
+        "tags": ["feedback"],
+        "summary": "List Feedback Scores",
+        "description": "List the scores that feedback gave each judge, in order of judge ID.\n\nA judge's scores are in the order that the rounds are held.",
+        "operationId": "list_feedback_scores_api_v1_tournaments__tournament_id__feedback_scores_get",
+        "parameters": [
+          {
+            "name": "tournament_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Tournament Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FeedbackScores"
+                  },
+                  "title": "Response List Feedback Scores Api V1 Tournaments  Tournament Id  Feedback Scores Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Tournament not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/debates/{debate_id}/feedback-paths": {
+      "get": {
+        "tags": ["feedback"],
+        "summary": "List Paths In Debate",
+        "description": "List who can give feedback on whom in a debate, teams and then judges.",
+        "operationId": "list_paths_in_debate_api_v1_debates__debate_id__feedback_paths_get",
+        "parameters": [
+          {
+            "name": "debate_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Debate Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PathInDebate"
+                  },
+                  "title": "Response List Paths In Debate Api V1 Debates  Debate Id  Feedback Paths Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Debate not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/debates/{debate_id}/feedback-from-teams/{team_id}/{judge_id}": {
+      "get": {
+        "tags": ["feedback"],
+        "summary": "Get Feedback From Team",
+        "operationId": "get_feedback_from_team_api_v1_debates__debate_id__feedback_from_teams__team_id___judge_id__get",
+        "parameters": [
+          {
+            "name": "debate_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Debate Id"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Team Id"
+            }
+          },
+          {
+            "name": "judge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Judge Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackFromTeam"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Feedback not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["feedback"],
+        "summary": "Put Feedback From Team",
+        "description": "Save a team's feedback on a judge who delivered the adjudication.\n\nIt replaces any feedback that the team gave on the judge in the debate.",
+        "operationId": "put_feedback_from_team_api_v1_debates__debate_id__feedback_from_teams__team_id___judge_id__put",
+        "parameters": [
+          {
+            "name": "debate_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Debate Id"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Team Id"
+            }
+          },
+          {
+            "name": "judge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Judge Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Debate, team, or judge not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "- This debate takes no feedback from this giver on this judge.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackNotTaken"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The team had no feedback on the judge."
+          }
+        }
+      },
+      "delete": {
+        "tags": ["feedback"],
+        "summary": "Delete Feedback From Team",
+        "operationId": "delete_feedback_from_team_api_v1_debates__debate_id__feedback_from_teams__team_id___judge_id__delete",
+        "parameters": [
+          {
+            "name": "debate_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Debate Id"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Team Id"
+            }
+          },
+          {
+            "name": "judge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Judge Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Feedback not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/debates/{debate_id}/feedback-from-judges/{giver_id}/{judge_id}": {
+      "get": {
+        "tags": ["feedback"],
+        "summary": "Get Feedback From Judge",
+        "operationId": "get_feedback_from_judge_api_v1_debates__debate_id__feedback_from_judges__giver_id___judge_id__get",
+        "parameters": [
+          {
+            "name": "debate_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Debate Id"
+            }
+          },
+          {
+            "name": "giver_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Giver Id"
+            }
+          },
+          {
+            "name": "judge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Judge Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackFromJudge"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Feedback not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["feedback"],
+        "summary": "Put Feedback From Judge",
+        "description": "Save a judge's feedback on another judge of their debate.\n\nIt replaces any feedback that the giver gave on the judge in the debate.",
+        "operationId": "put_feedback_from_judge_api_v1_debates__debate_id__feedback_from_judges__giver_id___judge_id__put",
+        "parameters": [
+          {
+            "name": "debate_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Debate Id"
+            }
+          },
+          {
+            "name": "giver_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Giver Id"
+            }
+          },
+          {
+            "name": "judge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Judge Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Debate, giver, or judge not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "- This debate takes no feedback from this giver on this judge.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackNotTaken"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The giver had no feedback on the judge."
+          }
+        }
+      },
+      "delete": {
+        "tags": ["feedback"],
+        "summary": "Delete Feedback From Judge",
+        "operationId": "delete_feedback_from_judge_api_v1_debates__debate_id__feedback_from_judges__giver_id___judge_id__delete",
+        "parameters": [
+          {
+            "name": "debate_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Debate Id"
+            }
+          },
+          {
+            "name": "giver_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Giver Id"
+            }
+          },
+          {
+            "name": "judge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Judge Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Feedback not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/debates/{debate_id}/feedback-from-teams": {
+      "get": {
+        "tags": ["feedback"],
+        "summary": "List Feedback From Teams In Debate",
+        "description": "List the feedback from teams in a debate, in order of team ID.",
+        "operationId": "list_feedback_from_teams_in_debate_api_v1_debates__debate_id__feedback_from_teams_get",
+        "parameters": [
+          {
+            "name": "debate_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Debate Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FeedbackFromTeam"
+                  },
+                  "title": "Response List Feedback From Teams In Debate Api V1 Debates  Debate Id  Feedback From Teams Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Debate not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/debates/{debate_id}/feedback-from-judges": {
+      "get": {
+        "tags": ["feedback"],
+        "summary": "List Feedback From Judges In Debate",
+        "description": "List the feedback from judges in a debate, in order of the giver's ID.",
+        "operationId": "list_feedback_from_judges_in_debate_api_v1_debates__debate_id__feedback_from_judges_get",
+        "parameters": [
+          {
+            "name": "debate_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Debate Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FeedbackFromJudge"
+                  },
+                  "title": "Response List Feedback From Judges In Debate Api V1 Debates  Debate Id  Feedback From Judges Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Debate not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rounds/{round_id}/feedback-from-teams": {
+      "get": {
+        "tags": ["feedback"],
+        "summary": "List Feedback From Teams In Round",
+        "description": "List the feedback from teams in a round, in the order of the list of rooms.",
+        "operationId": "list_feedback_from_teams_in_round_api_v1_rounds__round_id__feedback_from_teams_get",
+        "parameters": [
+          {
+            "name": "round_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Round Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FeedbackFromTeam"
+                  },
+                  "title": "Response List Feedback From Teams In Round Api V1 Rounds  Round Id  Feedback From Teams Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Round not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rounds/{round_id}/feedback-from-judges": {
+      "get": {
+        "tags": ["feedback"],
+        "summary": "List Feedback From Judges In Round",
+        "description": "List the feedback from judges in a round, in the order of the list of rooms.",
+        "operationId": "list_feedback_from_judges_in_round_api_v1_rounds__round_id__feedback_from_judges_get",
+        "parameters": [
+          {
+            "name": "round_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Round Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FeedbackFromJudge"
+                  },
+                  "title": "Response List Feedback From Judges In Round Api V1 Rounds  Round Id  Feedback From Judges Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Round not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rounds/{round_id}/missing-feedback": {
+      "get": {
+        "tags": ["feedback"],
+        "summary": "List Missing Feedback",
+        "description": "List the feedback that is owed in a round and has not been given.\n\nFeedback is owed once a debate in a preliminary round has its ballot. A team\nowes one piece, and none in a round with closed adjudication.",
+        "operationId": "list_missing_feedback_api_v1_rounds__round_id__missing_feedback_get",
+        "parameters": [
+          {
+            "name": "round_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Round Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MissingFeedback"
+                  },
+                  "title": "Response List Missing Feedback Api V1 Rounds  Round Id  Missing Feedback Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Round not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/judges/{judge_id}/feedback-from-teams": {
+      "get": {
+        "tags": ["feedback"],
+        "summary": "List Feedback From Teams On Judge",
+        "description": "List the feedback from teams on a judge, in the order the rounds are held.",
+        "operationId": "list_feedback_from_teams_on_judge_api_v1_judges__judge_id__feedback_from_teams_get",
+        "parameters": [
+          {
+            "name": "judge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Judge Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FeedbackFromTeam"
+                  },
+                  "title": "Response List Feedback From Teams On Judge Api V1 Judges  Judge Id  Feedback From Teams Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Judge not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/judges/{judge_id}/feedback-from-judges": {
+      "get": {
+        "tags": ["feedback"],
+        "summary": "List Feedback From Judges On Judge",
+        "description": "List the feedback from judges on a judge, in the order the rounds are held.",
+        "operationId": "list_feedback_from_judges_on_judge_api_v1_judges__judge_id__feedback_from_judges_get",
+        "parameters": [
+          {
+            "name": "judge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Judge Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FeedbackFromJudge"
+                  },
+                  "title": "Response List Feedback From Judges On Judge Api V1 Judges  Judge Id  Feedback From Judges Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Judge not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/judges/{judge_id}/feedback-given": {
+      "get": {
+        "tags": ["feedback"],
+        "summary": "List Feedback Given By Judge",
+        "description": "List the feedback that a judge gave, in the order the rounds are held.",
+        "operationId": "list_feedback_given_by_judge_api_v1_judges__judge_id__feedback_given_get",
+        "parameters": [
+          {
+            "name": "judge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Judge Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FeedbackFromJudge"
+                  },
+                  "title": "Response List Feedback Given By Judge Api V1 Judges  Judge Id  Feedback Given Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Judge not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/institutions": {
       "post": {
         "tags": ["institution"],
@@ -3041,6 +4173,248 @@
         }
       }
     },
+    "/api/v1/judges/{judge_id}/score-changes": {
+      "get": {
+        "tags": ["judge"],
+        "summary": "List Score Changes",
+        "description": "List the rounds after which a judge's score changed, in the order held.\n\nA judge has their base score until the first of them.",
+        "operationId": "list_score_changes_api_v1_judges__judge_id__score_changes_get",
+        "parameters": [
+          {
+            "name": "judge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Judge Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ScoreChange"
+                  },
+                  "title": "Response List Score Changes Api V1 Judges  Judge Id  Score Changes Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Judge not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/judges/{judge_id}/score-changes/{round_id}": {
+      "get": {
+        "tags": ["judge"],
+        "summary": "Get Score Change",
+        "operationId": "get_score_change_api_v1_judges__judge_id__score_changes__round_id__get",
+        "parameters": [
+          {
+            "name": "judge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Judge Id"
+            }
+          },
+          {
+            "name": "round_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Round Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoreChange"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Score change not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["judge"],
+        "summary": "Put Score Change",
+        "description": "Give a judge a score after a round, which they keep until a later change.",
+        "operationId": "put_score_change_api_v1_judges__judge_id__score_changes__round_id__put",
+        "parameters": [
+          {
+            "name": "judge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Judge Id"
+            }
+          },
+          {
+            "name": "round_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Round Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScoreAfterRound"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Judge or round not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The judge had no score change after the round."
+          }
+        }
+      },
+      "delete": {
+        "tags": ["judge"],
+        "summary": "Delete Score Change",
+        "operationId": "delete_score_change_api_v1_judges__judge_id__score_changes__round_id__delete",
+        "parameters": [
+          {
+            "name": "judge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Judge Id"
+            }
+          },
+          {
+            "name": "round_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Round Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Score change not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/motions": {
       "post": {
         "tags": ["motion"],
@@ -3395,7 +4769,7 @@
       "patch": {
         "tags": ["panel"],
         "summary": "Move Judges",
-        "description": "Move judges on to, off, and between debates, all at the same time.\n\nIf any judge cannot move, nobody does. A judge can have a role above their\nhighest one, and a debate can be left without a chair. A judge who is not\navailable can join only a debate that has a ballot.",
+        "description": "Move judges on to, off, and between debates, all at the same time.\n\nIf any judge cannot move, nobody does. A judge can have a role above their\nhighest one, and a debate can be left without a chair. A judge who is not\navailable can join only a debate that has a ballot. A judge who has given or\nreceived feedback in a debate cannot leave it.",
         "operationId": "move_judges_api_v1_rounds__round_id__draw_judges_patch",
         "parameters": [
           {
@@ -3456,7 +4830,7 @@
             }
           },
           "409": {
-            "description": "- Some of the judges are not in the tournament.\n- These are not the debates in the round's draw.\n- Some of the judges are not where their moves start.\n- A debate would have more than one chair.\n- Some of the judges are not available for the round.\n- A judge would join a debate without their conflicts accepted.\n- A judge does not have one of the conflicts that the request accepts.",
+            "description": "- Some of the judges are not in the tournament.\n- These are not the debates in the round's draw.\n- Some of the judges are not where their moves start.\n- A debate would have more than one chair.\n- Some of the judges are not available for the round.\n- A judge would join a debate without their conflicts accepted.\n- A judge does not have one of the conflicts that the request accepts.\n- Some of the judges have given or received feedback in the debate that they would leave.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3481,6 +4855,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/ConflictsNotFound"
+                    },
+                    {
+                      "$ref": "#/components/schemas/JudgesHaveFeedback"
                     }
                   ],
                   "title": "Response 409 Move Judges Api V1 Rounds  Round Id  Draw Judges Patch"
@@ -7196,6 +8573,63 @@
         }
       }
     },
+    "/api/v1/tournaments/{tournament_id}/judge-scores": {
+      "get": {
+        "tags": ["tournament"],
+        "summary": "List Judge Scores",
+        "description": "List the latest score of each judge, in order of judge ID.",
+        "operationId": "list_judge_scores_api_v1_tournaments__tournament_id__judge_scores_get",
+        "parameters": [
+          {
+            "name": "tournament_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Tournament Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LatestScore"
+                  },
+                  "title": "Response List Judge Scores Api V1 Tournaments  Tournament Id  Judge Scores Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Tournament not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tournaments/{tournament_id}/judge-break": {
       "get": {
         "tags": ["tournament"],
@@ -7431,6 +8865,12 @@
         "type": "object",
         "required": ["speaker_ids"],
         "title": "AddSpeakersToTag"
+      },
+      "Adjudication": {
+        "type": "string",
+        "enum": ["open", "closed"],
+        "title": "Adjudication",
+        "description": "Whether teams hear the result and the reasons at the end of their debate."
       },
       "AdvancingCountMismatch": {
         "properties": {
@@ -7991,6 +9431,9 @@
         "type": "object",
         "required": ["type", "title", "status", "changes"],
         "title": "ChangesOutOfDate"
+      },
+      "Comments": {
+        "type": "string"
       },
       "Conflict": {
         "oneOf": [
@@ -8710,6 +10153,256 @@
         "title": "Excluded",
         "description": "An eligible team that has been excluded from the category's break.\n\nIt may also break in an earlier category."
       },
+      "Expectation": {
+        "type": "string",
+        "enum": ["expected", "accepted", "not_taken"],
+        "title": "Expectation",
+        "description": "Whether a kind of feedback is owed, taken if it is given, or not taken at all."
+      },
+      "FeedbackContent": {
+        "properties": {
+          "score": {
+            "$ref": "#/components/schemas/StrictJudgeScore",
+            "examples": [7]
+          },
+          "comments": {
+            "$ref": "#/components/schemas/Comments",
+            "default": "",
+            "examples": ["Weighed the closing half well."]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["score"],
+        "title": "FeedbackContent"
+      },
+      "FeedbackExpectations": {
+        "properties": {
+          "from_teams": {
+            "$ref": "#/components/schemas/Expectation",
+            "description": "Feedback from a team on a judge who delivered the adjudication, who is the chair or a panellist.",
+            "examples": ["expected"]
+          },
+          "chair_on_panellist": {
+            "$ref": "#/components/schemas/Expectation",
+            "examples": ["expected"]
+          },
+          "chair_on_trainee": {
+            "$ref": "#/components/schemas/Expectation",
+            "examples": ["expected"]
+          },
+          "panellist_on_chair": {
+            "$ref": "#/components/schemas/Expectation",
+            "examples": ["expected"]
+          },
+          "panellist_on_panellist": {
+            "$ref": "#/components/schemas/Expectation",
+            "examples": ["not_taken"]
+          },
+          "panellist_on_trainee": {
+            "$ref": "#/components/schemas/Expectation",
+            "examples": ["not_taken"]
+          },
+          "trainee_on_chair": {
+            "$ref": "#/components/schemas/Expectation",
+            "examples": ["expected"]
+          },
+          "trainee_on_panellist": {
+            "$ref": "#/components/schemas/Expectation",
+            "examples": ["not_taken"]
+          },
+          "trainee_on_trainee": {
+            "$ref": "#/components/schemas/Expectation",
+            "examples": ["not_taken"]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "from_teams",
+          "chair_on_panellist",
+          "chair_on_trainee",
+          "panellist_on_chair",
+          "panellist_on_panellist",
+          "panellist_on_trainee",
+          "trainee_on_chair",
+          "trainee_on_panellist",
+          "trainee_on_trainee"
+        ],
+        "title": "FeedbackExpectations",
+        "description": "Who gives feedback on whom. Judges give it by their role and the other's."
+      },
+      "FeedbackFromJudge": {
+        "properties": {
+          "debate_id": {
+            "type": "integer",
+            "title": "Debate Id",
+            "examples": [42]
+          },
+          "round_id": {
+            "type": "integer",
+            "title": "Round Id",
+            "examples": [3]
+          },
+          "giver_id": {
+            "type": "integer",
+            "title": "Giver Id",
+            "description": "The ID of the judge who gave the feedback.",
+            "examples": [9]
+          },
+          "giver_role": {
+            "$ref": "#/components/schemas/JudgeRole",
+            "examples": ["panellist"]
+          },
+          "judge_id": {
+            "type": "integer",
+            "title": "Judge Id",
+            "description": "The ID of the judge whom the feedback is on.",
+            "examples": [8]
+          },
+          "judge_role": {
+            "$ref": "#/components/schemas/JudgeRole",
+            "examples": ["chair"]
+          },
+          "is_taken": {
+            "type": "boolean",
+            "title": "Is Taken",
+            "description": "Whether the tournament takes this feedback as the debate is now. Feedback that is not taken is left out of the judge's feedback scores."
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score",
+            "examples": [7]
+          },
+          "comments": {
+            "type": "string",
+            "title": "Comments",
+            "examples": ["Gave every judge time to speak."]
+          }
+        },
+        "type": "object",
+        "required": [
+          "debate_id",
+          "round_id",
+          "giver_id",
+          "giver_role",
+          "judge_id",
+          "judge_role",
+          "is_taken",
+          "score",
+          "comments"
+        ],
+        "title": "FeedbackFromJudge"
+      },
+      "FeedbackFromTeam": {
+        "properties": {
+          "debate_id": {
+            "type": "integer",
+            "title": "Debate Id",
+            "examples": [42]
+          },
+          "round_id": {
+            "type": "integer",
+            "title": "Round Id",
+            "examples": [3]
+          },
+          "team_id": {
+            "type": "integer",
+            "title": "Team Id",
+            "examples": [17]
+          },
+          "judge_id": {
+            "type": "integer",
+            "title": "Judge Id",
+            "description": "The ID of the judge whom the feedback is on.",
+            "examples": [8]
+          },
+          "judge_role": {
+            "$ref": "#/components/schemas/JudgeRole",
+            "examples": ["chair"]
+          },
+          "is_taken": {
+            "type": "boolean",
+            "title": "Is Taken",
+            "description": "Whether the tournament takes this feedback as the debate is now. Feedback that is not taken is left out of the judge's feedback scores."
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score",
+            "examples": [7]
+          },
+          "comments": {
+            "type": "string",
+            "title": "Comments",
+            "examples": ["Weighed the closing half well."]
+          }
+        },
+        "type": "object",
+        "required": [
+          "debate_id",
+          "round_id",
+          "team_id",
+          "judge_id",
+          "judge_role",
+          "is_taken",
+          "score",
+          "comments"
+        ],
+        "title": "FeedbackFromTeam"
+      },
+      "FeedbackNotTaken": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/feedback-not-taken",
+            "title": "Type",
+            "default": "/problems/feedback-not-taken"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "This debate takes no feedback from this giver on this judge."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "FeedbackNotTaken"
+      },
+      "FeedbackScores": {
+        "properties": {
+          "judge_id": {
+            "type": "integer",
+            "title": "Judge Id",
+            "examples": [8]
+          },
+          "from_teams": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "From Teams",
+            "examples": [[7, 8]]
+          },
+          "from_judges": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "From Judges",
+            "examples": [[6]]
+          }
+        },
+        "type": "object",
+        "required": ["judge_id", "from_teams", "from_judges"],
+        "title": "FeedbackScores",
+        "description": "The scores of the feedback on a judge that the tournament takes."
+      },
       "Institution": {
         "properties": {
           "name": {
@@ -8899,8 +10592,8 @@
             "examples": ["chair"]
           },
           "base_score": {
-            "$ref": "#/components/schemas/StrictBaseScore",
-            "description": "How good the judge is. Higher is better.",
+            "$ref": "#/components/schemas/StrictJudgeScore",
+            "description": "The score that the judge starts with. Higher is better.",
             "examples": [8]
           },
           "id": {
@@ -8923,10 +10616,16 @@
           "availability": {
             "$ref": "#/components/schemas/Availability",
             "examples": ["available"]
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score",
+            "description": "The judge's score in the round. It is their score after the latest earlier round that changed it, or else their base score.",
+            "examples": [7]
           }
         },
         "type": "object",
-        "required": ["judge_id", "availability"],
+        "required": ["judge_id", "availability", "score"],
         "title": "JudgeAvailability"
       },
       "JudgeAvailabilityChange": {
@@ -8987,8 +10686,8 @@
             "examples": ["chair"]
           },
           "base_score": {
-            "$ref": "#/components/schemas/StrictBaseScore",
-            "description": "How good the judge is. Higher is better.",
+            "$ref": "#/components/schemas/StrictJudgeScore",
+            "description": "The score that the judge starts with. Higher is better.",
             "examples": [8]
           }
         },
@@ -9162,7 +10861,7 @@
             "examples": ["chair"]
           },
           "base_score": {
-            "$ref": "#/components/schemas/StrictBaseScore",
+            "$ref": "#/components/schemas/StrictJudgeScore",
             "examples": [8]
           }
         },
@@ -9180,6 +10879,12 @@
           "availability": {
             "$ref": "#/components/schemas/Availability",
             "examples": ["available"]
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score",
+            "description": "The judge's score in the round.",
+            "examples": [7]
           },
           "place": {
             "$ref": "#/components/schemas/Place"
@@ -9203,6 +10908,7 @@
         "required": [
           "judge_id",
           "availability",
+          "score",
           "place",
           "accepted_conflicts",
           "unaccepted_conflicts"
@@ -9308,6 +11014,39 @@
         "required": ["type", "title", "status", "places"],
         "title": "JudgesElsewhere"
       },
+      "JudgesHaveFeedback": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/judges-have-feedback",
+            "title": "Type",
+            "default": "/problems/judges-have-feedback"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "Some of the judges have given or received feedback in the debate that they would leave."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "judge_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Judge Ids",
+            "description": "The IDs of those judges.",
+            "examples": [[1, 2]]
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "judge_ids"],
+        "title": "JudgesHaveFeedback"
+      },
       "JudgesNotFound": {
         "properties": {
           "type": {
@@ -9397,6 +11136,93 @@
         "type": "object",
         "required": ["type", "title", "status"],
         "title": "LaterRoundDrawn"
+      },
+      "LatestScore": {
+        "properties": {
+          "judge_id": {
+            "type": "integer",
+            "title": "Judge Id",
+            "examples": [42]
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score",
+            "description": "The judge's score after the last round that changed it, or else their base score.",
+            "examples": [7]
+          }
+        },
+        "type": "object",
+        "required": ["judge_id", "score"],
+        "title": "LatestScore"
+      },
+      "MissingFeedback": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/MissingFromTeam"
+          },
+          {
+            "$ref": "#/components/schemas/MissingFromJudge"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "judge": "#/components/schemas/MissingFromJudge",
+            "team": "#/components/schemas/MissingFromTeam"
+          }
+        }
+      },
+      "MissingFromJudge": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "judge",
+            "title": "Type"
+          },
+          "debate_id": {
+            "type": "integer",
+            "title": "Debate Id",
+            "examples": [42]
+          },
+          "giver_id": {
+            "type": "integer",
+            "title": "Giver Id",
+            "description": "The ID of the judge who owes the feedback.",
+            "examples": [9]
+          },
+          "judge_id": {
+            "type": "integer",
+            "title": "Judge Id",
+            "description": "The ID of the judge whom the feedback is on.",
+            "examples": [8]
+          }
+        },
+        "type": "object",
+        "required": ["type", "debate_id", "giver_id", "judge_id"],
+        "title": "MissingFromJudge"
+      },
+      "MissingFromTeam": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "team",
+            "title": "Type"
+          },
+          "debate_id": {
+            "type": "integer",
+            "title": "Debate Id",
+            "examples": [42]
+          },
+          "team_id": {
+            "type": "integer",
+            "title": "Team Id",
+            "examples": [17]
+          }
+        },
+        "type": "object",
+        "required": ["type", "debate_id", "team_id"],
+        "title": "MissingFromTeam",
+        "description": "Feedback that a team owes on a judge who delivered the adjudication."
       },
       "Motion": {
         "properties": {
@@ -9627,6 +11453,67 @@
         "title": "PassedOver",
         "description": "A free judge who is not proposed as the chair of a debate, and why.\n\nAt least one of the two lists has a conflict."
       },
+      "PathFromJudge": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "judge",
+            "title": "Type"
+          },
+          "giver_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The ID of the judge who can give the feedback.",
+            "examples": [9]
+          },
+          "judge_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "The ID of the judge whom the feedback is on.",
+            "examples": [8]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["type", "giver_id", "judge_id"],
+        "title": "PathFromJudge"
+      },
+      "PathFromTeam": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "team",
+            "title": "Type"
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "examples": [17]
+          },
+          "judge_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "examples": [8]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["type", "team_id", "judge_id"],
+        "title": "PathFromTeam"
+      },
+      "PathInDebate": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/PathFromTeam"
+          },
+          {
+            "$ref": "#/components/schemas/PathFromJudge"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "judge": "#/components/schemas/PathFromJudge",
+            "team": "#/components/schemas/PathFromTeam"
+          }
+        }
+      },
       "Place": {
         "oneOf": [
           {
@@ -9826,7 +11713,7 @@
             },
             "type": "array",
             "title": "Passed Over",
-            "description": "For each debate still to be held that has no chair, the free judges whose highest role is chair. If a chair is proposed for the debate, only those with a higher base score are listed. Those proposed to chair a debate that is at least as important are left out. The debates are from the most important, and the judges of each are in order of ID."
+            "description": "For each debate still to be held that has no chair, the free judges whose highest role is chair. If a chair is proposed for the debate, only those with a higher score in the round are listed. Those proposed to chair a debate that is at least as important are left out. The debates are from the most important, and the judges of each are in order of ID."
           },
           "left_out_judge_ids": {
             "items": {
@@ -10198,10 +12085,22 @@
           "kind": {
             "$ref": "#/components/schemas/RoundKind",
             "examples": ["preliminary"]
+          },
+          "adjudication": {
+            "$ref": "#/components/schemas/Adjudication",
+            "examples": ["open"]
           }
         },
         "type": "object",
-        "required": ["name", "tournament_id", "sequence", "id", "abbreviation", "kind"],
+        "required": [
+          "name",
+          "tournament_id",
+          "sequence",
+          "id",
+          "abbreviation",
+          "kind",
+          "adjudication"
+        ],
         "title": "Round"
       },
       "RoundCreate": {
@@ -10234,6 +12133,11 @@
             "$ref": "#/components/schemas/RoundKind",
             "default": "preliminary",
             "examples": ["preliminary"]
+          },
+          "adjudication": {
+            "$ref": "#/components/schemas/Adjudication",
+            "default": "open",
+            "examples": ["open"]
           }
         },
         "additionalProperties": false,
@@ -10411,6 +12315,10 @@
           "sequence": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
             "examples": [1]
+          },
+          "adjudication": {
+            "$ref": "#/components/schemas/Adjudication",
+            "examples": ["closed"]
           }
         },
         "additionalProperties": false,
@@ -10521,6 +12429,36 @@
         "type": "object",
         "required": ["type", "title", "status"],
         "title": "SameJudge"
+      },
+      "ScoreAfterRound": {
+        "properties": {
+          "score": {
+            "$ref": "#/components/schemas/StrictJudgeScore",
+            "examples": [7]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["score"],
+        "title": "ScoreAfterRound"
+      },
+      "ScoreChange": {
+        "properties": {
+          "round_id": {
+            "type": "integer",
+            "title": "Round Id",
+            "description": "The ID of the round after which the judge has the score.",
+            "examples": [3]
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score",
+            "examples": [7]
+          }
+        },
+        "type": "object",
+        "required": ["round_id", "score"],
+        "title": "ScoreChange"
       },
       "Seat": {
         "properties": {
@@ -10895,7 +12833,7 @@
         ],
         "title": "Standing"
       },
-      "StrictBaseScore": {
+      "StrictJudgeScore": {
         "type": "integer",
         "maximum": 10.0,
         "minimum": 1.0

@@ -92,6 +92,20 @@ async def list_debate_details_with_team(
     return [debate_model.to_details() for debate_model in debate_models]
 
 
+async def list_debate_details_with_judge(
+    session: AsyncSession,
+    judge_id: int,
+) -> list[DebateDetails]:
+    """List the debates that a judge is on, in order of round."""
+    debate_models = await session.scalars(
+        _select_debate_details()
+        .join(models.DebateJudge, models.DebateJudge.debate_id == models.Debate.id)
+        .where(models.DebateJudge.judge_id == judge_id)
+        .order_by(*round_order()),
+    )
+    return [debate_model.to_details() for debate_model in debate_models]
+
+
 def _select_debates() -> Select[models.Debate]:
     return select(models.Debate).options(
         joinedload(models.Debate.debate_room),

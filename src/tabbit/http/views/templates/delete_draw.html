@@ -1,7 +1,9 @@
 <details>
     <summary>Delete this draw</summary>
     <p>This cannot be undone.</p>
-    {% if seats %}
+    {% if judges_with_feedback %}
+    <p>The draw cannot be deleted while it has <a href="{{ url_for('round_feedback_page', slug=tournament.slug, round_id=round.id) }}">feedback</a>.</p>
+    {% elif seats %}
     <p>The draw cannot be deleted while judges are on its debates.</p>
     <form method="post" action="{{ url_for('take_every_judge_off', slug=tournament.slug, round_id=round.id) }}">
         {% for seat in seats %}

@@ -8,7 +8,7 @@ from pydantic import Field
 from pydantic import Strict
 from pydantic import StrictBool
 
-from tabbit.debating.judges import ALLOWED_BASE_SCORES
+from tabbit.debating.judges import JUDGE_SCORES
 from tabbit.debating.judges import Availability
 from tabbit.debating.judges import JudgeRole
 from tabbit.http.api.schemas.fields import NonBlankStr
@@ -16,11 +16,11 @@ from tabbit.http.api.schemas.fields import Page
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
-type BaseScore = Annotated[
+type JudgeScore = Annotated[
     int,
-    Field(ge=min(ALLOWED_BASE_SCORES), le=max(ALLOWED_BASE_SCORES)),
+    Field(ge=min(JUDGE_SCORES), le=max(JUDGE_SCORES)),
 ]
-type StrictBaseScore = Annotated[BaseScore, Strict()]
+type StrictJudgeScore = Annotated[JudgeScore, Strict()]
 
 
 class JudgeBase(BaseModel):
@@ -37,8 +37,8 @@ class JudgeBase(BaseModel):
         ),
         examples=[JudgeRole.CHAIR],
     )
-    base_score: StrictBaseScore = Field(
-        description="How good the judge is. Higher is better.",
+    base_score: StrictJudgeScore = Field(
+        description="The score that the judge starts with. Higher is better.",
         examples=[8],
     )
 
@@ -68,7 +68,7 @@ class JudgePatch(BaseModel):
         default=MISSING,
         examples=[JudgeRole.CHAIR],
     )
-    base_score: StrictBaseScore | MISSING = Field(default=MISSING, examples=[8])
+    base_score: StrictJudgeScore | MISSING = Field(default=MISSING, examples=[8])
 
 
 @final
@@ -84,6 +84,43 @@ class ListJudgesQuery(Page):
 class JudgeAvailability(BaseModel):
     judge_id: int = Field(examples=[42])
     availability: Availability = Field(examples=[Availability.AVAILABLE])
+    score: int = Field(
+        description=(
+            "The judge's score in the round. It is their score after the latest "
+            "earlier round that changed it, or else their base score."
+        ),
+        examples=[7],
+    )
+
+
+@final
+class LatestScore(BaseModel):
+    judge_id: int = Field(examples=[42])
+    score: int = Field(
+        description=(
+            "The judge's score after the last round that changed it, or else their "
+            "base score."
+        ),
+        examples=[7],
+    )
+
+
+@final
+class ScoreAfterRound(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    score: StrictJudgeScore = Field(examples=[7])
+
+
+@final
+class ScoreChange(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    round_id: int = Field(
+        description="The ID of the round after which the judge has the score.",
+        examples=[3],
+    )
+    score: int = Field(examples=[7])
 
 
 @final

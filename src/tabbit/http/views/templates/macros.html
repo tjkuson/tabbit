@@ -8,6 +8,16 @@
 
 {% macro team_result(team, result) %}{{ team.name }}: {{ rank(result) }}, {{ result.speaker_points }} points{% endmacro %}
 
+{% macro round_delete_warning(motion_count, score_change_count, otherwise) -%}
+{% if motion_count > 0 or score_change_count > 0 -%}
+This also deletes
+{%- if motion_count > 0 %} {{ count(motion_count, "motion") }}{% endif %}
+{%- if motion_count > 0 and score_change_count > 0 %} and{% endif %}
+{%- if score_change_count > 0 %} {{ count(score_change_count, "score change") }}{% endif -%}
+, and cannot be undone.
+{%- else %}{{ otherwise }}{% endif %}
+{%- endmacro %}
+
 {% macro delete_form(action, label, warning) %}
 <details>
     <summary>{{ label }}</summary>
@@ -111,7 +121,7 @@
 </select>
 {% endmacro %}
 
-{% macro judge_fields(institutions, roles, allowed_base_scores, judge, institution_id) %}
+{% macro judge_fields(institutions, roles, judge_scores, judge, institution_id) %}
 <p>
     <label for="name">Judge name</label>
     <input id="name" name="name" value="{{ judge.name if judge is not none else '' }}" autocomplete="off" required>
@@ -126,10 +136,7 @@
         {% endfor %}
     </select>
 </p>
-<p>
-    <label for="base-score">Base score, from {{ allowed_base_scores | min }} to {{ allowed_base_scores | max }} (best)</label>
-    <input id="base-score" name="base_score" type="number" min="{{ allowed_base_scores | min }}" max="{{ allowed_base_scores | max }}" value="{{ judge.base_score if judge is not none else '' }}" required>
-</p>
+<p>{{ score_field("base-score", "base_score", "Base score", judge_scores, judge.base_score if judge is not none else "") }}</p>
 {% endmacro %}
 
 {% macro conflict_in_words(conflict) %}{{ conflict.between }}: {{ conflict.reason }} ({{ conflict.level.value }}){% endmacro %}
@@ -197,3 +204,66 @@
     "team_cannot_break": "a team of its break can no longer break in it",
     "previous_round_unfinished": "its previous round is not finished",
 }[reason.value] }}{% endmacro %}
+
+{% macro score_field(id, name, label, judge_scores, value="") %}
+<label for="{{ id }}">{{ label }}, from {{ judge_scores | min }} to {{ judge_scores | max }} (best)</label>
+<input id="{{ id }}" name="{{ name }}" type="number" min="{{ judge_scores | min }}" max="{{ judge_scores | max }}" value="{{ value }}" required>
+{% endmacro %}
+
+{% macro feedback_score(piece) %}{{ piece.score }}{% if not piece.is_taken %} (not taken){% endif %}{% endmacro %}
+
+{% macro feedback_from_teams_table(tournament, from_teams) %}
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Round</th>
+            <th scope="col">Room</th>
+            <th scope="col">From</th>
+            <th scope="col">Rank</th>
+            <th scope="col">On</th>
+            <th scope="col">Score</th>
+            <th scope="col">Comments</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for shown in from_teams %}
+        <tr>
+            <td>{{ shown.debate.round.name }}</td>
+            <td><a href="{{ url_for('debate_feedback_page', slug=tournament.slug, debate_id=shown.debate.id) }}">{{ shown.debate.room.name }}</a></td>
+            <td>{{ shown.team.name }}</td>
+            <td>{% if shown.team.id in shown.results %}{{ rank(shown.results[shown.team.id]) }}{% endif %}</td>
+            <td><a href="{{ url_for('judge_page', slug=tournament.slug, judge_id=shown.judge.id) }}">{{ shown.judge.name }}</a> ({{ shown.piece.judge_role.value }})</td>
+            <td>{{ feedback_score(shown.piece) }}</td>
+            <td>{{ shown.piece.comments }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endmacro %}
+
+{% macro feedback_from_judges_table(tournament, from_judges) %}
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Round</th>
+            <th scope="col">Room</th>
+            <th scope="col">From</th>
+            <th scope="col">On</th>
+            <th scope="col">Score</th>
+            <th scope="col">Comments</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for shown in from_judges %}
+        <tr>
+            <td>{{ shown.debate.round.name }}</td>
+            <td><a href="{{ url_for('debate_feedback_page', slug=tournament.slug, debate_id=shown.debate.id) }}">{{ shown.debate.room.name }}</a></td>
+            <td><a href="{{ url_for('judge_page', slug=tournament.slug, judge_id=shown.giver.id) }}">{{ shown.giver.name }}</a> ({{ shown.piece.giver_role.value }})</td>
+            <td><a href="{{ url_for('judge_page', slug=tournament.slug, judge_id=shown.judge.id) }}">{{ shown.judge.name }}</a> ({{ shown.piece.judge_role.value }})</td>
+            <td>{{ feedback_score(shown.piece) }}</td>
+            <td>{{ shown.piece.comments }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endmacro %}

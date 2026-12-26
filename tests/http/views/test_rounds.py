@@ -106,19 +106,32 @@ def test_old_page_cannot_delete_a_drawn_round() -> None:
     assert "/tournaments/iv/debates/1/preliminary-ballot" in response.text
 
 
-def test_deleting_a_round_warns_about_its_motions() -> None:
-    """The page says how many motions would go with the round, if it has any."""
+def test_deleting_a_round_warns_about_its_motions_and_score_changes() -> None:
+    """The page says how many of each would go with the round, if it has any."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 2})
+        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 3})
         client.post(
             "/api/v1/motions",
             json={"round_id": 1, "text": "This house would abolish the monarchy"},
         )
-        with_motion = client.get("/tournaments/iv/rounds/1")
-        without_motion = client.get("/tournaments/iv/rounds/2")
+        client.post(
+            "/tournaments/iv/judges",
+            data={
+                "name": "Emmeline Pankhurst",
+                "institution_id": "none",
+                "highest_role": "chair",
+                "base_score": 5,
+            },
+        )
+        client.put("/api/v1/judges/1/score-changes/1", json={"score": 7})
+        client.put("/api/v1/judges/1/score-changes/2", json={"score": 8})
+        with_both = client.get("/tournaments/iv/rounds/1")
+        with_score_change = client.get("/tournaments/iv/rounds/2")
+        with_neither = client.get("/tournaments/iv/rounds/3")
 
-    assert "This also deletes 1 motion" in with_motion.text
-    assert "You can add the round again later" in without_motion.text
+    assert "This also deletes 1 motion and 1 score change, and" in with_both.text
+    assert "This also deletes 1 score change, and" in with_score_change.text
+    assert "You can add the round again later" in with_neither.text
 
 
 def test_sending_the_round_form_twice_adds_one_round() -> None:

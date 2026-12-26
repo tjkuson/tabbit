@@ -14,26 +14,34 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 
 from tabbit.database.operations import conflict as conflict_crud
+from tabbit.database.operations import debate as debate_crud
+from tabbit.database.operations import feedback as feedback_crud
 from tabbit.database.operations import judge as crud
+from tabbit.database.operations import judge_score as score_crud
 from tabbit.database.operations import team as team_crud
 from tabbit.database.operations.conflict import TabbitSameJudgeError
 from tabbit.database.operations.conflict_kind import TabbitConflictKindNotFoundError
 from tabbit.database.operations.institution import TabbitInstitutionNotFoundError
 from tabbit.database.operations.judge import TabbitJudgeOnDebateError
+from tabbit.database.operations.round import TabbitRoundNotFoundError
 from tabbit.database.operations.speaker import TabbitSpeakersNotFoundError
 from tabbit.database.schemas.judge import JudgeCreate
 from tabbit.database.schemas.judge import JudgeDetails
 from tabbit.database.schemas.judge import JudgePatch
+from tabbit.database.schemas.judge import ScoreChange
 from tabbit.database.session import SessionDep
-from tabbit.debating.judges import ALLOWED_BASE_SCORES
+from tabbit.debating.judges import JUDGE_SCORES
 from tabbit.debating.judges import JudgeRole
 from tabbit.debating.judges import TabbitJudgesNotFoundError
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import PositiveInt64
-from tabbit.http.api.schemas.judge import BaseScore
+from tabbit.http.api.schemas.judge import JudgeScore
 from tabbit.http.views.dependencies import ConflictKindsDep
 from tabbit.http.views.dependencies import InstitutionsDep
+from tabbit.http.views.dependencies import RoundsDep
 from tabbit.http.views.dependencies import TournamentDep
+from tabbit.http.views.feedback import show_feedback_from_judges
+from tabbit.http.views.feedback import show_feedback_from_teams
 from tabbit.http.views.forms import InstitutionChoice
 from tabbit.http.views.templating import templates
 
@@ -62,7 +70,15 @@ class JudgeForm(BaseModel):
     name: NonBlankStr
     institution_id: InstitutionChoice
     highest_role: JudgeRole
-    base_score: BaseScore
+    base_score: JudgeScore
+
+
+@final
+class ScoreChangeForm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    round_id: PositiveInt64
+    score: JudgeScore
 
 
 @final
@@ -97,15 +113,19 @@ async def judges_page(
     session: SessionDep,
 ) -> Response:
     judges = await crud.list_judge_details(session, tournament.id)
+    latest_scores = await score_crud.list_latest_scores(session, tournament.id)
+    feedback_scores = await feedback_crud.list_feedback_scores(session, tournament.id)
     return templates.TemplateResponse(
         request=request,
         name="judges.html",
         context={
             "tournament": tournament,
             "judges": judges,
+            "latest_scores": latest_scores,
+            "feedback_scores": feedback_scores,
             "institutions": institutions,
             "roles": list(JudgeRole),
-            "allowed_base_scores": ALLOWED_BASE_SCORES,
+            "judge_scores": JUDGE_SCORES,
         },
     )
 
@@ -142,25 +162,43 @@ async def judge_page(
     judge: JudgeDep,
     institutions: InstitutionsDep,
     kinds: ConflictKindsDep,
+    rounds: RoundsDep,
     session: SessionDep,
 ) -> Response:
     teams = await team_crud.list_team_details(session, tournament.id)
     judges = await crud.list_judges_in_tournament(session, tournament.id)
     other_judges = [other for other in judges if other.id != judge.id]
-    rounds_judged = await crud.list_rounds_judged(session, judge.id)
+    latest_scores = await score_crud.list_latest_scores(session, tournament.id)
+    score_changes = await score_crud.list_score_changes(session, judge.id)
+    debates = await debate_crud.list_debate_details_with_judge(session, judge.id)
+    from_teams = await feedback_crud.list_feedback_from_teams_on_judge(
+        session,
+        judge.id,
+    )
+    from_judges = await feedback_crud.list_feedback_from_judges_on_judge(
+        session,
+        judge.id,
+    )
+    given = await feedback_crud.list_feedback_given_by_judge(session, judge.id)
     return templates.TemplateResponse(
         request=request,
         name="judge.html",
         context={
             "tournament": tournament,
             "judge": judge,
-            "rounds_judged": rounds_judged,
+            "score": latest_scores[judge.id],
+            "rounds": {round_.id: round_ for round_ in rounds},
+            "score_changes": score_changes,
+            "from_teams": show_feedback_from_teams(from_teams, debates, judges),
+            "from_judges": show_feedback_from_judges(from_judges, debates, judges),
+            "given": show_feedback_from_judges(given, debates, judges),
+            "rounds_judged": [details.round for details in debates],
             "teams": teams,
             "other_judges": other_judges,
             "institutions": institutions,
             "kinds": kinds,
             "roles": list(JudgeRole),
-            "allowed_base_scores": ALLOWED_BASE_SCORES,
+            "judge_scores": JUDGE_SCORES,
         },
     )
 
@@ -184,6 +222,41 @@ async def change_judge(
     except TabbitInstitutionNotFoundError as exc:
         raise HTTPException(http.HTTPStatus.CONFLICT) from exc
 
+    return RedirectResponse(
+        request.url_for("judge_page", slug=tournament.slug, judge_id=judge.id),
+        status_code=http.HTTPStatus.SEE_OTHER,
+    )
+
+
+@judges_router.post("/{judge_id:int}/score-changes")
+async def change_score(
+    request: Request,
+    tournament: TournamentDep,
+    judge: JudgeDep,
+    form: Annotated[ScoreChangeForm, Form()],
+    session: SessionDep,
+) -> Response:
+    change = ScoreChange(round_id=form.round_id, score=form.score)
+    try:
+        await score_crud.change_score_after_round(session, judge.id, change)
+    except TabbitRoundNotFoundError as exc:
+        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
+
+    return RedirectResponse(
+        request.url_for("judge_page", slug=tournament.slug, judge_id=judge.id),
+        status_code=http.HTTPStatus.SEE_OTHER,
+    )
+
+
+@judges_router.post("/{judge_id:int}/score-changes/{round_id:int}/delete")
+async def remove_score_change(
+    request: Request,
+    tournament: TournamentDep,
+    judge: JudgeDep,
+    round_id: PositiveInt64,
+    session: SessionDep,
+) -> Response:
+    await score_crud.delete_score_change(session, judge.id, round_id)
     return RedirectResponse(
         request.url_for("judge_page", slug=tournament.slug, judge_id=judge.id),
         status_code=http.HTTPStatus.SEE_OTHER,

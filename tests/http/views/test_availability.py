@@ -63,7 +63,7 @@ def _save_first_ballot(client: TestClient) -> None:
     ("grid", "unticked"),
     [
         ("teams", {"team_id": 1, "is_available": False}),
-        ("judges", {"judge_id": 1, "availability": "unavailable"}),
+        ("judges", {"judge_id": 1, "availability": "unavailable", "score": 8}),
         ("rooms", {"room_id": 1, "is_available": False}),
     ],
 )
@@ -233,7 +233,7 @@ def test_drawn_round_keeps_its_teams() -> None:
 @pytest.mark.parametrize(
     ("grid", "kept"),
     [
-        ("judges", {"judge_id": 1, "availability": "available"}),
+        ("judges", {"judge_id": 1, "availability": "available", "score": 8}),
         ("rooms", {"room_id": 1, "is_available": True}),
     ],
 )

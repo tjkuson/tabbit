@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from typing import final
 
+from tabbit.debating.rounds import Adjudication
 from tabbit.debating.rounds import Progress
 from tabbit.debating.rounds import RoundKind
 from tabbit.sentinel import Unset
@@ -14,6 +15,7 @@ class RoundCreate:
     name: str
     abbreviation: str | None
     kind: RoundKind
+    adjudication: Adjudication
 
 
 @final
@@ -25,6 +27,7 @@ class Round:
     name: str
     abbreviation: str | None
     kind: RoundKind
+    adjudication: Adjudication
 
 
 @final
@@ -36,6 +39,7 @@ class RoundDetails:
     name: str
     abbreviation: str | None
     kind: RoundKind
+    adjudication: Adjudication
     progress: Progress
 
 
@@ -56,6 +60,7 @@ class RoundPatch:
     name: str | Unset = Unset
     abbreviation: str | Unset | None = Unset
     sequence: int | Unset = Unset
+    adjudication: Adjudication | Unset = Unset
 
 
 @final

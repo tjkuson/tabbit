@@ -10,7 +10,7 @@ from typing import final
 
 from tabbit.exceptions import TabbitError
 
-ALLOWED_BASE_SCORES: Final = range(1, 11)
+JUDGE_SCORES: Final = range(1, 11)
 
 JudgeId = NewType("JudgeId", int)
 

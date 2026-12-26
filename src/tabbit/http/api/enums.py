@@ -8,6 +8,7 @@ class Tags(enum.Enum):
     BREAK = "break"
     CONFLICT_KIND = "conflict kind"
     DEBATE = "debate"
+    FEEDBACK = "feedback"
     INSTITUTION = "institution"
     JUDGE = "judge"
     MOTION = "motion"

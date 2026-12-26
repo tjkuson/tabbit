@@ -55,6 +55,13 @@ class TabbitJudgesUnavailableError(TabbitError):
 
 
 @final
+class TabbitJudgesHaveFeedbackError(TabbitError):
+    def __init__(self, judge_ids: Sequence[JudgeId]) -> None:
+        super().__init__(f"Judges {judge_ids} have feedback in their debates.")
+        self.judge_ids = judge_ids
+
+
+@final
 class TabbitConflictsNotAcceptedError(TabbitError):
     """The conflicts are all of the ones that the moves have to accept."""
 
@@ -169,6 +176,17 @@ class Move:
             case _:  # pragma: no cover
                 assert_never(self.destination)
 
+    @property
+    def leaves_debate(self) -> bool:
+        """Say whether the judge comes off the debate that they are on."""
+        match self.origin:
+            case Seat() as seat:
+                return not seat.is_on_debate_of(self.destination)
+            case Unplaced():
+                return False
+            case _:  # pragma: no cover
+                assert_never(self.origin)
+
 
 @final
 @dataclass(frozen=True, slots=True)
@@ -192,6 +210,7 @@ class Panels:
     judges: Mapping[JudgeId, Judge]
     recorded_between_judges: ConflictsBetweenJudges
     unavailable: Collection[JudgeId]
+    with_feedback: Collection[JudgeId]
     debates: Mapping[DebateId, JudgedDebate]
     seats: Mapping[JudgeId, Seat]
     accepted_with_speakers: Mapping[
@@ -301,6 +320,8 @@ class Panels:
             TabbitOtherDrawError: If a judge would go to a debate that is not in the
                 round.
             TabbitJudgesElsewhereError: If a judge is not where their move starts.
+            TabbitJudgesHaveFeedbackError: If a judge would leave a debate in which
+                they have given or received feedback.
             TabbitChairTakenError: If a debate would have more than one chair.
             TabbitJudgesUnavailableError: If a judge who is not available would join
                 a debate that has not been held.
@@ -329,6 +350,14 @@ class Panels:
         }
         if len(elsewhere) > 0:
             raise TabbitJudgesElsewhereError(elsewhere)
+
+        held_by_feedback = [
+            judge_id
+            for judge_id, move in moves.items()
+            if move.leaves_debate and judge_id in self.with_feedback
+        ]
+        if len(held_by_feedback) > 0:
+            raise TabbitJudgesHaveFeedbackError(sorted(held_by_feedback))
 
         chairs = collections.Counter(
             seat.debate_id

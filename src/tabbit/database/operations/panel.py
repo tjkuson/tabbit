@@ -14,6 +14,7 @@ from sqlalchemy.orm import selectinload
 from tabbit.database import models
 from tabbit.database.operations.conflict import list_conflicts_between_judges
 from tabbit.database.operations.conflict import list_judges_with_conflicts
+from tabbit.database.operations.feedback import list_judges_with_feedback
 from tabbit.database.operations.judge_availability import list_judge_availability
 from tabbit.database.operations.judge_availability import list_judge_ids_missing_round
 from tabbit.database.operations.judge_availability import misses_round
@@ -57,6 +58,7 @@ async def list_judge_places(session: AsyncSession, round_id: int) -> list[JudgeP
         judge_place = JudgePlace(
             judge=entry.judge,
             availability=entry.availability,
+            score_in_round=entry.score_in_round,
             place=panels.place(judge_id),
             accepted_conflicts=[
                 conflict for conflict in conflicts if panels.is_accepted(conflict)
@@ -140,6 +142,8 @@ async def move_judges(
         TabbitOtherDrawError: If a judge would go to a debate that is not in the
             round.
         TabbitJudgesElsewhereError: If a judge is not where their move starts.
+        TabbitJudgesHaveFeedbackError: If a judge would leave a debate in which
+            they have given or received feedback.
         TabbitChairTakenError: If a debate would have more than one chair.
         TabbitJudgesUnavailableError: If a judge who is not available would join a
             debate that has not been held.
@@ -268,6 +272,7 @@ async def load_panels(session: AsyncSession, round_model: models.Round) -> Panel
             has_ballot=debate_model.ballot_revision > 0,
         )
     seats = await list_seats(session, round_model.id)
+    with_feedback = await list_judges_with_feedback(session, round_model.id)
     accepted_with_speakers = await _list_accepted_with_speakers(
         session,
         round_model.id,
@@ -280,6 +285,7 @@ async def load_panels(session: AsyncSession, round_model: models.Round) -> Panel
         judges={judge.id: judge for judge in judges},
         recorded_between_judges=recorded_between_judges,
         unavailable={JudgeId(judge_id) for judge_id in unavailable_ids},
+        with_feedback=with_feedback,
         debates=debates,
         seats=seats,
         accepted_with_speakers=accepted_with_speakers,

@@ -409,6 +409,60 @@ def test_debate_whose_teams_have_done_best_gets_the_strongest_chair() -> None:
     assert destinations[2] == {"type": "seat", "debate_id": top, "role": "chair"}
 
 
+def test_judges_are_proposed_by_their_score_in_the_round() -> None:
+    """Judge 1 starts below judge 2, and is above them after round 1."""
+    with http_client() as client:
+        _draw_round(client, teams=4)
+        _add_judge(
+            client,
+            "Emmeline Pankhurst",
+            highest_role="chair",
+            base_score=6,
+            institution_id=None,
+        )
+        _add_judge(
+            client,
+            "Ivana Horvat",
+            highest_role="chair",
+            base_score=7,
+            institution_id=None,
+        )
+        client.put("/api/v1/judges/1/score-changes/1", json={"score": 9})
+        first_round = client.get("/api/v1/rounds/1/draw/judges/proposal").json()
+        _save_ballot(client, debate_id=1)
+        _draw_later_round(client, sequence=2)
+        second_round = client.get("/api/v1/rounds/2/draw/judges/proposal").json()
+
+    assert first_round["moves"] == [
+        {
+            "judge_id": 1,
+            "origin": {"type": "unplaced"},
+            "destination": {"type": "seat", "debate_id": 1, "role": "panellist"},
+            "accepting": [],
+        },
+        {
+            "judge_id": 2,
+            "origin": {"type": "unplaced"},
+            "destination": {"type": "seat", "debate_id": 1, "role": "chair"},
+            "accepting": [],
+        },
+    ]
+    assert second_round["moves"] == [
+        {
+            "judge_id": 1,
+            "origin": {"type": "unplaced"},
+            "destination": {"type": "seat", "debate_id": 2, "role": "chair"},
+            "accepting": [],
+        },
+        {
+            "judge_id": 2,
+            "origin": {"type": "unplaced"},
+            "destination": {"type": "seat", "debate_id": 2, "role": "panellist"},
+            "accepting": [],
+        },
+    ]
+
+
 def test_debates_that_are_level_are_listed_together_in_the_order_of_their_rooms() -> (
     None
 ):

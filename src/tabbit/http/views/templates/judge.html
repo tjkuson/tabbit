@@ -1,12 +1,55 @@
 {% extends "base.html" %}
-{% from "macros.html" import conflict_institution_field, delete_form, judge_fields, kind_field %}
+{% from "macros.html" import conflict_institution_field, delete_form, feedback_from_judges_table, judge_fields, kind_field, score_field, feedback_from_teams_table with context %}
 {% block title %}{{ judge.name }} - {{ tournament.name }}{% endblock %}
 {% block content %}
 <h1>{{ judge.name }}</h1>
+<p>Score: {{ score }}</p>
 <form method="post" action="{{ url_for('change_judge', slug=tournament.slug, judge_id=judge.id) }}">
-    {{ judge_fields(institutions, roles, allowed_base_scores, judge, judge.institution.id if judge.institution is not none else none) }}
+    {{ judge_fields(institutions, roles, judge_scores, judge, judge.institution.id if judge.institution is not none else none) }}
     <button>Save judge</button>
 </form>
+
+{% if rounds %}
+<h2>Score changes</h2>
+{% if score_changes %}
+<ul>
+    {% for change in score_changes %}
+    <li>
+        <form method="post" action="{{ url_for('remove_score_change', slug=tournament.slug, judge_id=judge.id, round_id=change.round_id) }}">
+            After {{ rounds[change.round_id].name }}: {{ change.score }}
+            <button>Remove the change after {{ rounds[change.round_id].name }}</button>
+        </form>
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+<form method="post" action="{{ url_for('change_score', slug=tournament.slug, judge_id=judge.id) }}">
+    <label for="score-after">After</label>
+    <select id="score-after" name="round_id" required>
+        <option value="">Choose a round</option>
+        {% for round in rounds.values() %}
+        <option value="{{ round.id }}">{{ round.name }}</option>
+        {% endfor %}
+    </select>
+    {{ score_field("score", "score", "Score", judge_scores) }}
+    <button>Change score</button>
+</form>
+{% endif %}
+
+{% if from_teams %}
+<h2>Feedback from teams</h2>
+{{ feedback_from_teams_table(tournament, from_teams) }}
+{% endif %}
+
+{% if from_judges %}
+<h2>Feedback from judges</h2>
+{{ feedback_from_judges_table(tournament, from_judges) }}
+{% endif %}
+
+{% if given %}
+<h2>Feedback given</h2>
+{{ feedback_from_judges_table(tournament, given) }}
+{% endif %}
 
 <h2>Conflicts</h2>
 <ul>
@@ -107,7 +150,7 @@
 {{ delete_form(
     url_for("remove_judge", slug=tournament.slug, judge_id=judge.id),
     "Delete " ~ judge.name,
-    "This also deletes the judge's conflicts, and cannot be undone."
+    "This also deletes the judge's conflicts and score changes, and cannot be undone."
 ) }}
 {% endif %}
 {% endblock %}

@@ -17,11 +17,11 @@
 {% if panel.seated or panel.proposed %}
 <ul>
     {% for seated in panel.seated %}
-    <li>{{ seated.judge.name }}: {{ seated.role.value }}, on the debate already{% if seated.availability.value != "available" %}, not available{% endif %} (base score {{ seated.judge.base_score }})</li>
+    <li>{{ seated.judge.name }}: {{ seated.role.value }}, on the debate already{% if seated.availability.value != "available" %}, not available{% endif %} (score {{ scores[seated.judge.id] }})</li>
     {% endfor %}
     {% for proposed in panel.proposed %}
     <li>
-        {{ proposed.judge.name }}: {{ proposed.role.value }}, proposed (base score {{ proposed.judge.base_score }})
+        {{ proposed.judge.name }}: {{ proposed.role.value }}, proposed (score {{ scores[proposed.judge.id] }})
         {% for conflict in proposed.conflicts %}
         <br>Would accept: {{ conflict_in_words(conflict) }}
         {% endfor %}
@@ -42,7 +42,7 @@
 <ul>
     {% for passed_over in panel.passed_over %}
     <li>
-        {{ passed_over.judge.name }} (base score {{ passed_over.judge.base_score }})
+        {{ passed_over.judge.name }} (score {{ scores[passed_over.judge.id] }})
         {% for conflict in passed_over.conflicts %}
         <br>On this debate: {{ conflict_in_words(conflict) }}
         {% endfor %}
@@ -60,7 +60,7 @@
 <h2>Judges left without a debate</h2>
 <ul>
     {% for judge in left_out %}
-    <li>{{ judge.name }} ({{ judge.highest_role.value }}, {{ judge.base_score }})</li>
+    <li>{{ judge.name }} ({{ judge.highest_role.value }}, {{ scores[judge.id] }})</li>
     {% endfor %}
 </ul>
 {% endif %}

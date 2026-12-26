@@ -10,6 +10,7 @@ from fastapi import Response
 
 from tabbit.database.operations import conflict as conflict_crud
 from tabbit.database.operations import judge_break as judge_break_crud
+from tabbit.database.operations import judge_score as judge_score_crud
 from tabbit.database.operations import room as room_crud
 from tabbit.database.operations import standings as standings_crud
 from tabbit.database.operations import tournament as crud
@@ -29,6 +30,7 @@ from tabbit.http.api.schemas.breaks import JudgeBreak
 from tabbit.http.api.schemas.conflict import Conflict
 from tabbit.http.api.schemas.conflict import conflict_from_domain
 from tabbit.http.api.schemas.fields import PositiveInt64
+from tabbit.http.api.schemas.judge import LatestScore
 from tabbit.http.api.schemas.room import RoomOrder
 from tabbit.http.api.schemas.standings import Standing
 from tabbit.http.api.schemas.tournament import ListTournamentsQuery
@@ -227,6 +229,25 @@ async def list_tournaments(
     db_tournaments = await crud.list_tournaments(session, db_query)
     return [
         Tournament.model_validate(db_tournament) for db_tournament in db_tournaments
+    ]
+
+
+@tournaments_router.get(
+    "/{tournament_id}/judge-scores",
+    responses=not_found_response("tournament"),
+)
+async def list_judge_scores(
+    tournament_id: PositiveInt64,
+    session: SessionDep,
+) -> list[LatestScore]:
+    """List the latest score of each judge, in order of judge ID."""
+    if await crud.get_tournament(session, tournament_id) is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
+
+    scores = await judge_score_crud.list_latest_scores(session, tournament_id)
+    return [
+        LatestScore(judge_id=judge_id, score=score)
+        for judge_id, score in sorted(scores.items())
     ]
 
 

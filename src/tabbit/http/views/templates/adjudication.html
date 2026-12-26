@@ -1,0 +1,9 @@
+<form method="post" action="{{ url_for('change_adjudication', slug=tournament.slug, round_id=round.id) }}">
+    <label for="adjudication">Adjudication</label>
+    <select id="adjudication" name="adjudication" required>
+        {% for adjudication in adjudications %}
+        <option value="{{ adjudication.value }}"{% if adjudication == round.adjudication %} selected{% endif %}>{{ adjudication.value | capitalize }}</option>
+        {% endfor %}
+    </select>
+    <button>Save adjudication</button>
+</form>

@@ -23,8 +23,10 @@ from tabbit.database.operations import announcement as announcement_crud
 from tabbit.database.operations import breaks as breaks_crud
 from tabbit.database.operations import debate as debate_crud
 from tabbit.database.operations import draw
+from tabbit.database.operations import feedback as feedback_crud
 from tabbit.database.operations import judge as judge_crud
 from tabbit.database.operations import judge_break as judge_break_crud
+from tabbit.database.operations import judge_score as score_crud
 from tabbit.database.operations import motion as motion_crud
 from tabbit.database.operations import panel as panel_crud
 from tabbit.database.operations import round as crud
@@ -46,6 +48,7 @@ from tabbit.database.schemas.judge import JudgePlace
 from tabbit.database.schemas.room import Room
 from tabbit.database.schemas.round import RoundCreate
 from tabbit.database.schemas.round import RoundDetails
+from tabbit.database.schemas.round import RoundPatch
 from tabbit.database.schemas.tournament import Tournament
 from tabbit.database.session import SessionDep
 from tabbit.debating import panels
@@ -67,6 +70,7 @@ from tabbit.debating.judges import TabbitJudgesNotFoundError
 from tabbit.debating.panels import DebateId
 from tabbit.debating.power_pairing.seatings import TabbitTeamCountError
 from tabbit.debating.rooms import TabbitRoomShortageError
+from tabbit.debating.rounds import Adjudication
 from tabbit.debating.rounds import RoundKind
 from tabbit.debating.rounds import TabbitOtherDrawError
 from tabbit.http.api.schemas import announcement as schemas
@@ -147,6 +151,13 @@ class EliminationRoundForm(BaseModel):
 
 
 @final
+class AdjudicationForm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    adjudication: Adjudication
+
+
+@final
 class AnnouncementForm(BaseModel):
     """The draw as the page showed it, which the form sends back unchanged."""
 
@@ -187,6 +198,7 @@ async def add_preliminary_round(
         name=f"Round {form.sequence}",
         abbreviation=None,
         kind=RoundKind.PRELIMINARY,
+        adjudication=Adjudication.OPEN,
     )
     return await _add_round(request, session, tournament, rounds, round_create)
 
@@ -205,6 +217,7 @@ async def add_elimination_round(
         name=form.name,
         abbreviation=None,
         kind=RoundKind.ELIMINATION,
+        adjudication=Adjudication.OPEN,
     )
     return await _add_round(request, session, tournament, rounds, round_create)
 
@@ -222,14 +235,23 @@ async def round_page(
     counts = await count_available(session, tournament.id)
     available = counts[round_.id]
     motion_count = await motion_crud.count_motions(session, round_.id)
+    score_change_count = await score_crud.count_score_changes_after_round(
+        session,
+        round_.id,
+    )
     debates = await debate_crud.list_debate_details_in_round(session, round_.id)
     seats = await panel_crud.list_seats(session, round_.id)
+    judges_with_feedback = await feedback_crud.list_judges_with_feedback(
+        session,
+        round_.id,
+    )
     without_chair = await panel_crud.count_debates_without_chair(session, round_.id)
     absent_judges = await panel_crud.count_absent_judges(session, round_.id)
     with_unaccepted = await panel_crud.count_debates_with_unaccepted_conflicts(
         session,
         round_.id,
     )
+    missing_feedback = await feedback_crud.list_missing_feedback(session, round_.id)
     announcement = await announcement_crud.get_announcement(session, round_.id)
     match announcement:
         case Unannounced():
@@ -257,7 +279,9 @@ async def round_page(
         "tournament": tournament,
         "round": round_,
         "current": current,
+        "adjudications": list(Adjudication),
         "motion_count": motion_count,
+        "score_change_count": score_change_count,
         "available": available,
         "positions": list(DebatePosition),
         "missing": [details for details in debates if not details.has_ballot],
@@ -268,6 +292,8 @@ async def round_page(
         "debates_without_chair": without_chair,
         "absent_judges": absent_judges,
         "debates_with_unaccepted_conflicts": with_unaccepted,
+        "missing_feedback": len(missing_feedback),
+        "judges_with_feedback": judges_with_feedback,
         "seats": [
             ShownSeat(judge_id=judge_id, debate_id=seat.debate_id, role=seat.role)
             for judge_id, seat in seats.items()
@@ -303,6 +329,22 @@ async def round_page(
             )
         case _:  # pragma: no cover
             assert_never(round_.kind)
+
+
+@rounds_router.post("/{round_id:int}/adjudication")
+async def change_adjudication(
+    request: Request,
+    tournament: TournamentDep,
+    round_: RoundDep,
+    form: Annotated[AdjudicationForm, Form()],
+    session: SessionDep,
+) -> Response:
+    round_patch = RoundPatch(adjudication=form.adjudication)
+    await crud.patch_round(session, round_.id, round_patch)
+    return RedirectResponse(
+        request.url_for("round_page", slug=tournament.slug, round_id=round_.id),
+        status_code=http.HTTPStatus.SEE_OTHER,
+    )
 
 
 @rounds_router.post("/{round_id:int}/draw")

@@ -110,6 +110,7 @@ async def create_round(
         name=round_.name,
         abbreviation=round_.abbreviation,
         kind=round_.kind,
+        adjudication=round_.adjudication,
     )
     try:
         db_round = await crud.create_round(session, round_create)
@@ -468,7 +469,11 @@ async def list_judge_availability(
 
     availability = await judge_availability.list_judge_availability(session, round_id)
     return [
-        JudgeAvailability(judge_id=entry.judge.id, availability=entry.availability)
+        JudgeAvailability(
+            judge_id=entry.judge.id,
+            availability=entry.availability,
+            score=entry.score_in_round,
+        )
         for entry in availability
     ]
 

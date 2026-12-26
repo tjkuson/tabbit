@@ -37,8 +37,8 @@ def test_judge_can_miss_one_round() -> None:
         missed = client.get("/api/v1/rounds/1/judges").json()
         other = client.get("/api/v1/rounds/2/judges").json()
 
-    assert missed == [{"judge_id": 1, "availability": "unavailable"}]
-    assert other == [{"judge_id": 1, "availability": "available"}]
+    assert missed == [{"judge_id": 1, "availability": "unavailable", "score": 8}]
+    assert other == [{"judge_id": 1, "availability": "available", "score": 8}]
 
 
 def test_judge_can_come_back_for_one_round() -> None:
@@ -53,8 +53,8 @@ def test_judge_can_come_back_for_one_round() -> None:
         missed = client.get("/api/v1/rounds/2/judges").json()
 
     assert repeated.status_code == http.HTTPStatus.NO_CONTENT
-    assert returned == [{"judge_id": 1, "availability": "available"}]
-    assert missed == [{"judge_id": 1, "availability": "unavailable"}]
+    assert returned == [{"judge_id": 1, "availability": "available", "score": 8}]
+    assert missed == [{"judge_id": 1, "availability": "unavailable", "score": 8}]
 
 
 def test_round_starts_with_the_judges_of_the_one_before() -> None:
@@ -68,7 +68,7 @@ def test_round_starts_with_the_judges_of_the_one_before() -> None:
         )
         judges = client.get("/api/v1/rounds/3/judges").json()
 
-    assert judges == [{"judge_id": 1, "availability": "unavailable"}]
+    assert judges == [{"judge_id": 1, "availability": "unavailable", "score": 8}]
 
 
 def test_round_only_has_judges_from_its_own_tournament() -> None:

@@ -7,6 +7,7 @@
 
 <p><a href="{{ url_for('draw_page', slug=tournament.slug, round_id=round.id) }}">See the draw</a>.{% if not is_announced and not round.progress.is_finished %} It has not been announced.{% endif %}</p>
 <p><a href="{{ url_for('panels_page', slug=tournament.slug, round_id=round.id) }}">Put judges on the debates</a>.{% if debates_without_chair > 0 %} {{ count(debates_without_chair, "debate") }} {{ "is" if debates_without_chair == 1 else "are" }} without a chair.{% endif %}{% if absent_judges > 0 %} {{ count(absent_judges, "judge") }} on a debate {{ "is" if absent_judges == 1 else "are" }} not available.{% endif %}{% if debates_with_unaccepted_conflicts > 0 %} {{ count(debates_with_unaccepted_conflicts, "debate") }} {{ "has" if debates_with_unaccepted_conflicts == 1 else "have" }} a conflict that has not been accepted.{% endif %}</p>
+<p><a href="{{ url_for('round_feedback_page', slug=tournament.slug, round_id=round.id) }}">Enter feedback</a>.{% if missing_feedback > 0 %} {{ missing_feedback }} to enter.{% endif %}</p>
 {% if to_announce.moved_debates or to_announce.moved_judges %}
 <h2>Changes to announce</h2>
 {{ changes_to_announce(to_announce) }}

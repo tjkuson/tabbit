@@ -3,6 +3,9 @@
 {% block title %}Draw for {{ round.name }} - {{ tournament.name }}{% endblock %}
 {% block content %}
 <h1>Draw for <a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a></h1>
+{% if round.adjudication.value == "closed" %}
+<p>This is a closed round.</p>
+{% endif %}
 
 <h2>By room</h2>
 <table>
