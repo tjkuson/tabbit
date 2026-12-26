@@ -16,15 +16,15 @@ classifiers = [
 ]
 dependencies = [
     "aiosqlite~=0.22.1",
-    "fastapi~=0.168.0",
+    "fastapi~=0.168.5",
     "jinja2~=3.1",
-    "platformdirs~=4.0",
+    "platformdirs~=4.16",
     "pydantic~=2.14",
     "pydantic-settings~=2.16",
-    "python-multipart~=0.0.34",
+    "python-multipart~=0.0.37",
     "sqlalchemy[asyncio]~=2.1",
-    "starlette~=1.10",
-    "uvicorn~=0.56.0",
+    "starlette~=1.11",
+    "uvicorn~=0.58.0",
     "uvloop~=0.24.0 ; sys_platform != 'win32'",
 ]
 
@@ -32,16 +32,15 @@ dependencies = [
 tabbit = "tabbit.cli:main"
 
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+requires = ["uv_build>=0.14.0,<0.15"]
+build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
     "coverage~=7.18",
     "httpx2~=2.18",
-    "hypothesis~=6.173",
+    "hypothesis~=6.179",
     "inline-snapshot~=0.38.0",
-    "psutil~=7.2",
     "pytest~=9.2",
     "pytest-asyncio~=1.5",
     "pytest-randomly~=5.1",
@@ -50,17 +49,11 @@ dev = [
 
 [tool.coverage.run]
 branch = true
-core = "sysmon"
-omit = [
-    "src/tabbit/config/logger.py",
-]
-parallel = true
 patch = ["subprocess"]
 
 [tool.coverage.report]
 fail_under = 100
 skip_covered = true
-skip_empty = true
 show_missing = true
 
 [tool.ty.analysis]
@@ -75,6 +68,7 @@ dynamic-function-decorator-return = "error"
 missing-direct-dependency = "error"
 missing-override-decorator = "error"
 missing-type-argument = "error"
+non-exhaustive-match = "error"
 possibly-missing-attribute = "warn"
 possibly-missing-import = "warn"
 possibly-unresolved-reference = "warn"
@@ -92,52 +86,12 @@ asyncio_default_fixture_loop_scope = "function"
 filterwarnings = [
     "error",
 ]
-pythonpath = [
-    "src",
-]
 strict = true
 
 [tool.ruff.lint]
 extend-select = [
-    "FAST",
-    "ANN",
-    "ASYNC",
-    "FBT",
-    "B",
-    "A",
-    "C4",
-    "DTZ",
-    "EXE",
-    "ISC",
-    "ICN",
-    "LOG",
-    "G",
-    "INP",
-    "PYI",
-    "PT",
-    "RSE",
-    "SLF",
-    "SIM",
-    "SLOT",
-    "TID",
-    "ARG",
-    "I",
-    "N",
-    "PERF",
-    "E",
-    "F",
-    "PGH",
-    "PLC",
-    "PLE",
-    "PLW",
-    "UP",
-    "FURB",
-    "RUF",
-]
-
-[tool.ruff.lint.per-file-ignores]
-"tests/**" = [
-    "INP001",  # Test directories are not packages under pytest importlib mode.
+    "TID251",  # banned-api
+    "TID252",  # relative-imports
 ]
 
 [tool.ruff.lint.flake8-tidy-imports]
