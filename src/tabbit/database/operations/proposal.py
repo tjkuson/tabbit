@@ -11,7 +11,7 @@ from tabbit.database import models
 from tabbit.database.operations.judge_availability import list_judge_availability
 from tabbit.database.operations.panel import load_panels
 from tabbit.database.operations.panel import move_judges
-from tabbit.database.operations.standings import get_standings
+from tabbit.database.operations.standings import list_team_standings
 from tabbit.debating.british_parliamentary import debates_by_importance
 from tabbit.debating.judges import JudgeId
 from tabbit.debating.panels import DebateId
@@ -108,7 +108,7 @@ async def _list_debates_by_importance(
         team_ids.setdefault(DebateId(debate_id), []).append(team_id)
     match round_model.kind:
         case RoundKind.PRELIMINARY:
-            standings = await get_standings(session, round_model.tournament_id)
+            standings = await list_team_standings(session, round_model.tournament_id)
             return debates_by_importance(
                 team_ids,
                 [entry.standing for entry in standings],

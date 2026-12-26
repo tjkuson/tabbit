@@ -190,7 +190,7 @@ def test_saved_ballot_counts_in_the_standings() -> None:
         _draw_debates(client)
         ballot = _fill_in_ballot(client)
         client.post("/tournaments/iv/debates/1/preliminary-ballot", data=ballot)
-        page = client.get("/tournaments/iv/standings").text
+        page = client.get("/tournaments/iv/team-standings").text
 
     assert (
         page.index(">1<")
@@ -205,9 +205,46 @@ def test_standings_warn_about_missing_ballots() -> None:
     """Standings say that they will change when a round's ballots are not all in."""
     with http_client() as client:
         _draw_debates(client)
-        response = client.get("/tournaments/iv/standings")
+        response = client.get("/tournaments/iv/team-standings")
 
     assert "is missing 1 ballot" in response.text
+
+
+def test_saved_ballot_counts_in_the_speaker_standings() -> None:
+    """The best speaker is ranked first, with points in round 1 and none in round 2."""
+    with http_client() as client:
+        _draw_debates(client)
+        ballot = _fill_in_ballot(client)
+        client.post("/tournaments/iv/debates/1/preliminary-ballot", data=ballot)
+        client.post("/tournaments/iv/rounds", data={"sequence": 2})
+        page = client.get("/tournaments/iv/speaker-standings")
+
+    text = " ".join(page.text.split())
+    assert (
+        '<td>1</td> <th scope="row">Alan Turing</th> '
+        '<td><a href="http://testserver/tournaments/iv/teams/1">Manchester A</a></td> '
+        '<td><a href="http://testserver/tournaments/iv/debates/1/preliminary-ballot">'
+        "81</a></td> <td></td> <td>81</td>"
+    ) in text
+
+
+def test_speaker_standings_can_be_of_a_ticked_tag() -> None:
+    """Imperial A's first speaker is fourth in the tournament and alone has the tag."""
+    with http_client() as client:
+        _draw_debates(client)
+        ballot = _fill_in_ballot(client)
+        client.post("/tournaments/iv/debates/1/preliminary-ballot", data=ballot)
+        client.post("/tournaments/iv/tags", data={"name": "ESL"})
+        client.post("/tournaments/iv/tags/1/speakers", data={"speaker_id": 3})
+        page = client.get("/tournaments/iv/speaker-standings?tag_ids=1")
+
+    text = " ".join(page.text.split())
+    assert "<h1>Speaker standings: ESL</h1>" in text
+    assert (
+        '<td>1</td> <th scope="row">Alan Turing</th> '
+        '<td><a href="http://testserver/tournaments/iv/teams/2">Imperial A</a></td>'
+    ) in text
+    assert "Manchester A" not in text
 
 
 def test_ranking_can_be_checked_before_saving() -> None:

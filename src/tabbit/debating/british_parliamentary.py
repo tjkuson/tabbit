@@ -124,6 +124,18 @@ class PreliminaryBallot:
             for position, points in speaker_points.items()
         }
 
+    def best_points(self) -> dict[int, int]:
+        """Give each speaker the points of their best speech.
+
+        A speaker may give both of their team's speeches.
+        """
+        speeches = [speech for pair in self.speeches.values() for speech in pair]
+        best: dict[int, int] = {}
+        for speech in speeches:
+            so_far = best.get(speech.speaker_id, speech.points)
+            best[speech.speaker_id] = max(so_far, speech.points)
+        return best
+
 
 @final
 @dataclass(frozen=True, slots=True)
@@ -369,7 +381,7 @@ def break_size(team_count: int) -> BreakSize:
 
 @final
 @dataclass(frozen=True, slots=True, order=True)
-class Score:
+class TeamScore:
     """A team's total results. The order of the fields decides how ties are broken."""
 
     team_points: int
@@ -391,17 +403,17 @@ class Score:
 
 
 @final
-@dataclass(frozen=True, slots=True, order=True)
-class Standing:
+@dataclass(frozen=True, slots=True)
+class TeamStanding:
     rank: int
     team_id: int
-    score: Score
+    score: TeamScore
 
 
 def rank_teams(
     team_ids: Collection[int],
     debates: Collection[DecidedPreliminaryDebate],
-) -> list[Standing]:
+) -> list[TeamStanding]:
     """Rank teams from best to worst, with teams that are level sharing a rank."""
     results: dict[int, list[Result]] = {team_id: [] for team_id in team_ids}
     for debate in debates:
@@ -420,22 +432,77 @@ def rank_teams(
             draw_strength[team_id] += in_debate - team_points[team_id]
 
     scores = {
-        team_id: Score.from_results(
+        team_id: TeamScore.from_results(
             team_results,
             draw_strength=draw_strength[team_id],
         )
         for team_id, team_results in results.items()
     }
     best_first = sorted(scores.values(), reverse=True)
-    return sorted(
-        Standing(rank=best_first.index(score) + 1, team_id=team_id, score=score)
-        for team_id, score in scores.items()
+    ranked = sorted(
+        (best_first.index(score) + 1, team_id) for team_id, score in scores.items()
     )
+    return [
+        TeamStanding(rank=rank, team_id=team_id, score=scores[team_id])
+        for rank, team_id in ranked
+    ]
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class SpeakerScore[Id]:
+    """The points of a speaker's best speech in each debate."""
+
+    points_by_debate: frozendict[Id, int]
+
+    @property
+    def total(self) -> int:
+        return sum(self.points_by_debate.values())
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class SpeakerStanding[Id]:
+    rank: int
+    speaker_id: int
+    score: SpeakerScore[Id]
+
+
+def rank_speakers[Id](
+    speaker_ids: Collection[int],
+    debates: Mapping[Id, DecidedPreliminaryDebate],
+) -> list[SpeakerStanding[Id]]:
+    """Rank speakers by their total points, with speakers that are level sharing a rank.
+
+    Only a speaker's best speech in a debate counts, and each score keeps the debates
+    in the order given. The speeches of speakers who are not being ranked are ignored.
+    """
+    by_speaker: dict[int, dict[Id, int]] = {
+        speaker_id: {} for speaker_id in speaker_ids
+    }
+    for debate_id, debate in debates.items():
+        for speaker_id, points in debate.ballot.best_points().items():
+            if speaker_id in by_speaker:
+                by_speaker[speaker_id][debate_id] = points
+
+    scores = {
+        speaker_id: SpeakerScore(frozendict(by_debate))
+        for speaker_id, by_debate in by_speaker.items()
+    }
+    best_first = sorted((score.total for score in scores.values()), reverse=True)
+    ranked = sorted(
+        (best_first.index(score.total) + 1, speaker_id)
+        for speaker_id, score in scores.items()
+    )
+    return [
+        SpeakerStanding(rank=rank, speaker_id=speaker_id, score=scores[speaker_id])
+        for rank, speaker_id in ranked
+    ]
 
 
 def debates_by_importance[Id](
     team_ids: Mapping[Id, Collection[int]],
-    standings: Collection[Standing],
+    standings: Collection[TeamStanding],
 ) -> list[list[Id]]:
     """Group debates that are as important as each other, from the most important.
 

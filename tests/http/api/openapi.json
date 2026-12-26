@@ -1119,7 +1119,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Standing"
+                    "$ref": "#/components/schemas/TeamStanding"
                   },
                   "title": "Response List Contenders Api V1 Break Categories  Category Id  Contenders Get"
                 }
@@ -7445,6 +7445,16 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Tag not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -7611,6 +7621,16 @@
               }
             },
             "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Tag not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -8342,12 +8362,12 @@
         }
       }
     },
-    "/api/v1/tournaments/{tournament_id}/standings": {
+    "/api/v1/tournaments/{tournament_id}/team-standings": {
       "get": {
         "tags": ["tournament"],
-        "summary": "Get Standings",
+        "summary": "List Team Standings",
         "description": "Rank every team using the preliminary ballots saved so far.\n\nTies on team points are broken by speaker points, then firsts, then seconds,\nthen draw strength.",
-        "operationId": "get_standings_api_v1_tournaments__tournament_id__standings_get",
+        "operationId": "list_team_standings_api_v1_tournaments__tournament_id__team_standings_get",
         "parameters": [
           {
             "name": "tournament_id",
@@ -8369,9 +8389,82 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Standing"
+                    "$ref": "#/components/schemas/TeamStanding"
                   },
-                  "title": "Response Get Standings Api V1 Tournaments  Tournament Id  Standings Get"
+                  "title": "Response List Team Standings Api V1 Tournaments  Tournament Id  Team Standings Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Tournament not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/speaker-standings": {
+      "get": {
+        "tags": ["tournament"],
+        "summary": "List Speaker Standings",
+        "description": "Rank speakers by total points, using the preliminary ballots saved so far.\n\nIf a speaker gives both of their team's speeches, only the better one counts.",
+        "operationId": "list_speaker_standings_api_v1_tournaments__tournament_id__speaker_standings_get",
+        "parameters": [
+          {
+            "name": "tournament_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Tournament Id"
+            }
+          },
+          {
+            "name": "tag_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/components/schemas/PositiveInt64"
+              },
+              "description": "Rank only the speakers who have one of these tags.",
+              "default": [],
+              "title": "Tag Ids"
+            },
+            "description": "Rank only the speakers who have one of these tags."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SpeakerStanding"
+                  },
+                  "title": "Response List Speaker Standings Api V1 Tournaments  Tournament Id  Speaker Standings Get"
                 }
               }
             }
@@ -9305,7 +9398,7 @@
       "BreaksEarlier": {
         "properties": {
           "standing": {
-            "$ref": "#/components/schemas/Standing"
+            "$ref": "#/components/schemas/TeamStanding"
           },
           "type": {
             "type": "string",
@@ -9720,7 +9813,7 @@
       "Contender": {
         "properties": {
           "standing": {
-            "$ref": "#/components/schemas/Standing"
+            "$ref": "#/components/schemas/TeamStanding"
           },
           "type": {
             "type": "string",
@@ -9733,6 +9826,28 @@
         "required": ["standing"],
         "title": "Contender",
         "description": "An eligible team that can break in the category."
+      },
+      "CountedSpeech": {
+        "properties": {
+          "round_id": {
+            "type": "integer",
+            "title": "Round Id",
+            "examples": [3]
+          },
+          "debate_id": {
+            "type": "integer",
+            "title": "Debate Id",
+            "examples": [12]
+          },
+          "points": {
+            "type": "integer",
+            "title": "Points",
+            "examples": [79]
+          }
+        },
+        "type": "object",
+        "required": ["round_id", "debate_id", "points"],
+        "title": "CountedSpeech"
       },
       "CurrentPlace": {
         "properties": {
@@ -10139,7 +10254,7 @@
       "Excluded": {
         "properties": {
           "standing": {
-            "$ref": "#/components/schemas/Standing"
+            "$ref": "#/components/schemas/TeamStanding"
           },
           "type": {
             "type": "string",
@@ -12721,6 +12836,38 @@
         "type": "object",
         "title": "SpeakerPatch"
       },
+      "SpeakerStanding": {
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "title": "Rank",
+            "description": "The speaker's rank, which is shared by speakers that are level.",
+            "examples": [1]
+          },
+          "speaker_id": {
+            "type": "integer",
+            "title": "Speaker Id",
+            "examples": [42]
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "The total points of the speaker's counted speeches.",
+            "examples": [395]
+          },
+          "speeches": {
+            "items": {
+              "$ref": "#/components/schemas/CountedSpeech"
+            },
+            "type": "array",
+            "title": "Speeches",
+            "description": "The speaker's best speech in each debate that they spoke in, in the order of the rounds."
+          }
+        },
+        "type": "object",
+        "required": ["rank", "speaker_id", "total", "speeches"],
+        "title": "SpeakerStanding"
+      },
       "Speakers": {
         "type": "string",
         "enum": ["every", "only_some"],
@@ -12776,62 +12923,6 @@
         "type": "object",
         "required": ["speaker_id", "points"],
         "title": "Speech"
-      },
-      "Standing": {
-        "properties": {
-          "rank": {
-            "type": "integer",
-            "title": "Rank",
-            "description": "The team's rank, which is shared by teams that are level.",
-            "examples": [1]
-          },
-          "team_id": {
-            "type": "integer",
-            "title": "Team Id",
-            "examples": [42]
-          },
-          "team_points": {
-            "type": "integer",
-            "title": "Team Points",
-            "description": "The team's total points. A team gets one point for each team that it beats in a debate.",
-            "examples": [7]
-          },
-          "speaker_points": {
-            "type": "integer",
-            "title": "Speaker Points",
-            "description": "The total points given to the team's speeches.",
-            "examples": [456]
-          },
-          "firsts": {
-            "type": "integer",
-            "title": "Firsts",
-            "description": "The number of debates in which the team came first.",
-            "examples": [1]
-          },
-          "seconds": {
-            "type": "integer",
-            "title": "Seconds",
-            "description": "The number of debates in which the team came second.",
-            "examples": [2]
-          },
-          "draw_strength": {
-            "type": "integer",
-            "title": "Draw Strength",
-            "description": "The total team points of the teams that the team has met, where one that it met twice counts twice.",
-            "examples": [30]
-          }
-        },
-        "type": "object",
-        "required": [
-          "rank",
-          "team_id",
-          "team_points",
-          "speaker_points",
-          "firsts",
-          "seconds",
-          "draw_strength"
-        ],
-        "title": "Standing"
       },
       "StrictJudgeScore": {
         "type": "integer",
@@ -13224,6 +13315,62 @@
         "additionalProperties": false,
         "type": "object",
         "title": "TeamPatch"
+      },
+      "TeamStanding": {
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "title": "Rank",
+            "description": "The team's rank, which is shared by teams that are level.",
+            "examples": [1]
+          },
+          "team_id": {
+            "type": "integer",
+            "title": "Team Id",
+            "examples": [42]
+          },
+          "team_points": {
+            "type": "integer",
+            "title": "Team Points",
+            "description": "The team's total points. A team gets one point for each team that it beats in a debate.",
+            "examples": [7]
+          },
+          "speaker_points": {
+            "type": "integer",
+            "title": "Speaker Points",
+            "description": "The total points given to the team's speeches.",
+            "examples": [456]
+          },
+          "firsts": {
+            "type": "integer",
+            "title": "Firsts",
+            "description": "The number of debates in which the team came first.",
+            "examples": [1]
+          },
+          "seconds": {
+            "type": "integer",
+            "title": "Seconds",
+            "description": "The number of debates in which the team came second.",
+            "examples": [2]
+          },
+          "draw_strength": {
+            "type": "integer",
+            "title": "Draw Strength",
+            "description": "The total team points of the teams that the team has met, where one that it met twice counts twice.",
+            "examples": [30]
+          }
+        },
+        "type": "object",
+        "required": [
+          "rank",
+          "team_id",
+          "team_points",
+          "speaker_points",
+          "firsts",
+          "seconds",
+          "draw_strength"
+        ],
+        "title": "TeamStanding"
       },
       "TeamsDoNotFillDebates": {
         "properties": {

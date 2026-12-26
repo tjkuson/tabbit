@@ -15,6 +15,7 @@
 </form>
 {% for tag in tags %}
 <h2>{{ tag.name }}</h2>
+<p><a href="{{ url_for('speaker_standings_page', slug=tournament.slug).include_query_params(tag_ids=tag.id) }}">{{ tag.name }} speaker standings</a></p>
 {% if speakers_with[tag.id] %}
 <ul>
     {% for speaker in speakers_with[tag.id] %}

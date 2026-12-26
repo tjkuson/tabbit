@@ -13,11 +13,11 @@ from tabbit.database.schemas import breaks as db_schemas
 from tabbit.debating import breaks
 from tabbit.debating import elimination
 from tabbit.http.api.schemas.fields import StrictPositiveInt64
-from tabbit.http.api.schemas.standings import Standing
+from tabbit.http.api.schemas.standings import TeamStanding
 
 
 class EligibleTeamBase(BaseModel):
-    standing: Standing
+    standing: TeamStanding
 
 
 @final
@@ -55,7 +55,7 @@ type EligibleTeam = Annotated[
 
 
 def eligible_team_from_schema(eligible: db_schemas.EligibleTeam) -> EligibleTeam:
-    standing = Standing.from_domain(eligible.standing)
+    standing = TeamStanding.from_domain(eligible.standing)
     match eligible.prospect:
         case breaks.Contender():
             return Contender(standing=standing)

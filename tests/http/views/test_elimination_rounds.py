@@ -589,7 +589,7 @@ def test_standings_do_not_wait_for_the_ballots_of_an_elimination_round() -> None
     """Only the ballot of a preliminary round can change the standings."""
     with http_client() as client:
         _draw_final(client)
-        standings = client.get("/tournaments/iv/standings")
+        standings = client.get("/tournaments/iv/team-standings")
 
     assert "Manchester A" in standings.text
-    assert "These will change" not in standings.text
+    assert "is missing" not in standings.text

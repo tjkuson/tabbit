@@ -181,11 +181,17 @@ async def remove_speaker_from_tag(
         )
 
 
-@tags_router.get("/{tag_id}/speakers")
+@tags_router.get(
+    "/{tag_id}/speakers",
+    responses=not_found_response("tag"),
+)
 async def list_speakers_for_tag(
     tag_id: PositiveInt64,
     session: SessionDep,
 ) -> list[Speaker]:
+    if await crud.get_tag(session, tag_id) is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tag not found.")
+
     db_speakers = await crud.list_speakers_for_tag(session, tag_id)
     return [Speaker.model_validate(db_speaker) for db_speaker in db_speakers]
 
@@ -231,10 +237,16 @@ async def remove_judge_from_tag(
         )
 
 
-@tags_router.get("/{tag_id}/judges")
+@tags_router.get(
+    "/{tag_id}/judges",
+    responses=not_found_response("tag"),
+)
 async def list_judges_for_tag(
     tag_id: PositiveInt64,
     session: SessionDep,
 ) -> list[Judge]:
+    if await crud.get_tag(session, tag_id) is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tag not found.")
+
     db_judges = await crud.list_judges_for_tag(session, tag_id)
     return [Judge.model_validate(db_judge) for db_judge in db_judges]

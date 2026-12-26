@@ -108,6 +108,15 @@ def test_missing_tag_cannot_be_given(role: str) -> None:
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
+@pytest.mark.parametrize("role", ["speaker", "judge"])
+def test_people_of_a_missing_tag_are_not_found(role: str) -> None:
+    """Nothing has been added, so there is no tag 1."""
+    with http_client() as client:
+        response = client.get(f"/api/v1/tags/1/{role}s")
+
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
+
+
 def test_deleting_a_tag_keeps_its_people() -> None:
     """A tag in use can be deleted, which only takes the tag away."""
     with http_client() as client:
