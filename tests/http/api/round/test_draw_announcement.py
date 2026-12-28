@@ -13,7 +13,11 @@ def _draw_round(client: TestClient, *, teams: int) -> None:
     """Draw a round with a debate for every four teams, and add three judges."""
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester IV", "slug": "manchesteriv"},
+        json={
+            "name": "Manchester IV",
+            "slug": "manchesteriv",
+            "format": "british_parliamentary",
+        },
     )
     for team_id in range(1, teams + 1):
         client.post(
@@ -68,16 +72,24 @@ def _announce(
     judges: Sequence[Mapping[str, object]],
 ) -> httpx2.Response:
     """Ask to record that debate 1 was announced in a room, with these judges."""
+    debate = client.get("/api/v1/debates/1").json()
     return client.put(
         "/api/v1/rounds/1/draw/announcement",
         json={
-            "debates": [{"debate_id": 1, "room_name": room_name, "judges": judges}],
+            "debates": [
+                {
+                    "debate_id": 1,
+                    "room_name": room_name,
+                    "team_ids": debate["team_ids"],
+                    "judges": judges,
+                },
+            ],
         },
     )
 
 
-def _save_ballot(client: TestClient) -> None:
-    """Save a ballot for debate 1 that ranks the teams by their position."""
+def _save_result(client: TestClient) -> None:
+    """Save a result for debate 1 that ranks the teams by their position."""
     team_ids = client.get("/api/v1/debates/1").json()["team_ids"]
     points = {
         "opening_government": 80,
@@ -90,8 +102,12 @@ def _save_ballot(client: TestClient) -> None:
         for position, team_id in team_ids.items()
     }
     client.put(
-        "/api/v1/debates/1/ballot",
-        json={"type": "preliminary", "revision": 0, "speeches": speeches},
+        "/api/v1/debates/1/result",
+        json={
+            "type": "british_parliamentary_preliminary",
+            "revision": 0,
+            "speeches": speeches,
+        },
     ).raise_for_status()
 
 
@@ -101,14 +117,9 @@ def test_draw_is_not_announced_until_somebody_says_so() -> None:
         _draw_round(client, teams=4)
         announcement = client.get("/api/v1/rounds/1/draw/announcement")
         changes = client.get("/api/v1/rounds/1/draw/announcement/changes")
-        told = client.patch(
-            "/api/v1/rounds/1/draw/announcement",
-            json={"moved_debates": [], "moved_judges": []},
-        )
 
     assert announcement.status_code == http.HTTPStatus.NOT_FOUND
     assert changes.status_code == http.HTTPStatus.NOT_FOUND
-    assert told.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_announcement_is_the_draw_as_people_were_told() -> None:
@@ -128,17 +139,21 @@ def test_announcement_is_the_draw_as_people_were_told() -> None:
             origin={"type": "unplaced"},
             destination={"type": "seat", "debate_id": 1, "role": "panellist"},
         )
-        [first, second] = client.get("/api/v1/debates").json()
+        [first, second] = client.get(
+            "/api/v1/debates", params={"tournament_id": 1}
+        ).json()
         shown = {
             "debates": [
                 {
                     "debate_id": 1,
                     "room_name": room_names[first["room_id"]],
+                    "team_ids": first["team_ids"],
                     "judges": [{"judge_id": 3, "role": "panellist"}],
                 },
                 {
                     "debate_id": 2,
                     "room_name": room_names[second["room_id"]],
+                    "team_ids": second["team_ids"],
                     "judges": [{"judge_id": 1, "role": "chair"}],
                 },
             ],
@@ -148,8 +163,14 @@ def test_announcement_is_the_draw_as_people_were_told() -> None:
         changes = client.get("/api/v1/rounds/1/draw/announcement/changes").json()
 
     assert response.status_code == http.HTTPStatus.CREATED
+    assert response.json() == shown
     assert announcement == shown
-    assert changes == {"moved_debates": [], "moved_judges": []}
+    assert changes == {
+        "changed_debates": [],
+        "called_off_debates": [],
+        "unannounced_debates": [],
+        "moved_judges": [],
+    }
 
 
 def test_changes_are_listed_until_they_are_announced() -> None:
@@ -161,14 +182,14 @@ def test_changes_are_listed_until_they_are_announced() -> None:
         _draw_round(client, teams=4)
         _move_judge(client, judge_id=1, origin=unplaced, destination=chair)
         _move_judge(client, judge_id=3, origin=unplaced, destination=panellist)
-        _announce(
+        [announced_debate] = _announce(
             client,
             room_name="Room 3.204",
             judges=[
                 {"judge_id": 1, "role": "chair"},
                 {"judge_id": 3, "role": "panellist"},
             ],
-        ).raise_for_status()
+        ).json()["debates"]
         client.patch(
             "/api/v1/rounds/1/draw/rooms",
             json={"moves": [{"debate_id": 1, "room_id": 2}]},
@@ -177,147 +198,102 @@ def test_changes_are_listed_until_they_are_announced() -> None:
         _move_judge(client, judge_id=2, origin=unplaced, destination=chair)
         _move_judge(client, judge_id=3, origin=panellist, destination=unplaced)
         to_announce = client.get("/api/v1/rounds/1/draw/announcement/changes").json()
-        told = client.patch("/api/v1/rounds/1/draw/announcement", json=to_announce)
-        announced = client.get("/api/v1/rounds/1/draw/announcement/changes").json()
-        announcement = client.get("/api/v1/rounds/1/draw/announcement").json()
-
-    assert told.status_code == http.HTTPStatus.NO_CONTENT
-    assert to_announce == {
-        "moved_debates": [
-            {
-                "debate_id": 1,
-                "announced_room_name": "Room 3.204",
-                "room_name": "Room 4.209",
-            },
-        ],
-        "moved_judges": [
-            {"judge_id": 1, "announced_place": chair, "place": panellist},
-            {"judge_id": 2, "announced_place": unplaced, "place": chair},
-            {"judge_id": 3, "announced_place": panellist, "place": unplaced},
-        ],
-    }
-    assert announced == {"moved_debates": [], "moved_judges": []}
-    assert announcement == {
-        "debates": [
-            {
-                "debate_id": 1,
-                "room_name": "Room 4.209",
-                "judges": [
-                    {"judge_id": 1, "role": "panellist"},
-                    {"judge_id": 2, "role": "chair"},
-                ],
-            },
-        ],
-    }
-
-
-def test_changes_that_are_out_of_date_are_not_announced() -> None:
-    """Changes listed before somebody else's announcement no longer match the draw."""
-    unplaced = {"type": "unplaced"}
-    chair = {"type": "seat", "debate_id": 1, "role": "chair"}
-    with http_client() as client:
-        _draw_round(client, teams=4)
-        _announce(client, room_name="Room 3.204", judges=[]).raise_for_status()
-        client.patch(
-            "/api/v1/rounds/1/draw/rooms",
-            json={"moves": [{"debate_id": 1, "room_id": 2}]},
-        ).raise_for_status()
-        listed = client.get("/api/v1/rounds/1/draw/announcement/changes").json()
-        _move_judge(client, judge_id=1, origin=unplaced, destination=chair)
-        _announce(
+        told = _announce(
             client,
             room_name="Room 4.209",
-            judges=[{"judge_id": 1, "role": "chair"}],
-        ).raise_for_status()
-        _move_judge(client, judge_id=1, origin=chair, destination=unplaced)
-        response = client.patch("/api/v1/rounds/1/draw/announcement", json=listed)
-        changes = client.get("/api/v1/rounds/1/draw/announcement/changes").json()
+            judges=[
+                {"judge_id": 1, "role": "panellist"},
+                {"judge_id": 2, "role": "chair"},
+            ],
+        )
+        announced = client.get("/api/v1/rounds/1/draw/announcement/changes").json()
 
-    current = {
-        "moved_debates": [],
-        "moved_judges": [{"judge_id": 1, "announced_place": chair, "place": unplaced}],
-    }
-    assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json() == {
-        "type": "/problems/changes-out-of-date",
-        "title": "These are not the changes since the draw was announced.",
-        "status": http.HTTPStatus.CONFLICT,
-        "changes": current,
-    }
-    assert changes == current
-
-
-@pytest.mark.parametrize(
-    ("room_name", "judges", "changes"),
-    [
-        pytest.param(
-            "Room 4.209",
-            [{"judge_id": 1, "role": "chair"}],
+    assert told.status_code == http.HTTPStatus.OK
+    old_room = {"room_name": "Room 3.204"}
+    new_room = {"room_name": "Room 4.209"}
+    assert to_announce == {
+        "changed_debates": [
+            {"announced": announced_debate, "now": told.json()["debates"][0]},
+        ],
+        "called_off_debates": [],
+        "unannounced_debates": [],
+        "moved_judges": [
             {
-                "moved_debates": [
-                    {
-                        "debate_id": 1,
-                        "announced_room_name": "Room 4.209",
-                        "room_name": "Room 3.204",
-                    },
-                ],
-                "moved_judges": [],
+                "judge_id": 1,
+                "announced_place": chair | old_room,
+                "place": panellist | new_room,
             },
-            id="in another room",
-        ),
-        pytest.param(
-            "Room 3.204",
-            [{"judge_id": 1, "role": "panellist"}],
             {
-                "moved_debates": [],
-                "moved_judges": [
-                    {
-                        "judge_id": 1,
-                        "announced_place": {
-                            "type": "seat",
-                            "debate_id": 1,
-                            "role": "panellist",
-                        },
-                        "place": {"type": "seat", "debate_id": 1, "role": "chair"},
-                    },
-                ],
+                "judge_id": 2,
+                "announced_place": unplaced,
+                "place": chair | new_room,
             },
-            id="with its judge in another role",
-        ),
-    ],
-)
-def test_draw_that_is_not_as_given_is_not_announced(
-    room_name: str,
-    judges: Sequence[Mapping[str, object]],
-    changes: Mapping[str, object],
-) -> None:
-    """People were shown something else, so the refusal lists what they are owed."""
+            {
+                "judge_id": 3,
+                "announced_place": panellist | old_room,
+                "place": unplaced,
+            },
+        ],
+    }
+    assert announced == {
+        "changed_debates": [],
+        "called_off_debates": [],
+        "unannounced_debates": [],
+        "moved_judges": [],
+    }
+
+
+def test_draw_that_is_not_as_given_is_not_announced() -> None:
+    """People were shown another room, so the refusal lists what they are owed."""
     with http_client() as client:
         _draw_round(client, teams=4)
-        _move_judge(
-            client,
-            judge_id=1,
-            origin={"type": "unplaced"},
-            destination={"type": "seat", "debate_id": 1, "role": "chair"},
-        )
-        response = _announce(client, room_name=room_name, judges=judges)
+        response = _announce(client, room_name="Room 4.209", judges=[])
         announcement = client.get("/api/v1/rounds/1/draw/announcement")
+        debate = client.get("/api/v1/debates/1").json()
 
+    shown = {
+        "debate_id": 1,
+        "room_name": "Room 4.209",
+        "team_ids": debate["team_ids"],
+        "judges": [],
+    }
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json() == {
         "type": "/problems/draw-changed",
         "title": "The draw is not as the request gives it.",
         "status": http.HTTPStatus.CONFLICT,
-        "changes": changes,
+        "changes": {
+            "changed_debates": [
+                {"announced": shown, "now": shown | {"room_name": "Room 3.204"}},
+            ],
+            "called_off_debates": [],
+            "unannounced_debates": [],
+            "moved_judges": [],
+        },
     }
     assert announcement.status_code == http.HTTPStatus.NOT_FOUND
 
 
-def test_announcement_has_to_give_every_debate_in_the_draw() -> None:
-    """One that leaves a debate out is not of this draw, so it cannot be compared."""
+def test_announcement_cannot_give_a_debate_from_another_draw() -> None:
+    """Debate 1 was deleted with the first draw, and the new one is debate 2."""
     with http_client() as client:
-        _draw_round(client, teams=8)
-        response = _announce(client, room_name="Room 3.204", judges=[])
+        _draw_round(client, teams=4)
+        [first] = client.get("/api/v1/debates", params={"tournament_id": 1}).json()
+        client.delete("/api/v1/rounds/1/draw").raise_for_status()
+        client.post("/api/v1/rounds/1/draw").raise_for_status()
+        response = client.put(
+            "/api/v1/rounds/1/draw/announcement",
+            json={
+                "debates": [
+                    {
+                        "debate_id": 1,
+                        "room_name": "Room 3.204",
+                        "team_ids": first["team_ids"],
+                        "judges": [],
+                    },
+                ],
+            },
+        )
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json()["type"] == "/problems/debates-not-in-draw"
@@ -329,7 +305,11 @@ def test_announcement_cannot_give_a_judge_who_is_not_in_the_tournament() -> None
         _draw_round(client, teams=4)
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Imperial IV", "slug": "imperialiv"},
+            json={
+                "name": "Imperial IV",
+                "slug": "imperialiv",
+                "format": "british_parliamentary",
+            },
         )
         client.post(
             "/api/v1/judges",
@@ -353,7 +333,7 @@ def test_announcement_cannot_give_a_judge_who_is_not_in_the_tournament() -> None
 
 
 def test_debate_that_has_been_held_needs_nothing_announced() -> None:
-    """A move that nobody was told about stops mattering once the ballot is in."""
+    """A move that nobody was told about stops mattering once the result is in."""
     with http_client() as client:
         _draw_round(client, teams=4)
         _announce(client, room_name="Room 3.204", judges=[]).raise_for_status()
@@ -361,33 +341,57 @@ def test_debate_that_has_been_held_needs_nothing_announced() -> None:
             "/api/v1/rounds/1/draw/rooms",
             json={"moves": [{"debate_id": 1, "room_id": 2}]},
         ).raise_for_status()
-        _save_ballot(client)
+        _save_result(client)
         changes = client.get("/api/v1/rounds/1/draw/announcement/changes").json()
 
-    assert changes == {"moved_debates": [], "moved_judges": []}
+    assert changes == {
+        "changed_debates": [],
+        "called_off_debates": [],
+        "unannounced_debates": [],
+        "moved_judges": [],
+    }
 
 
-def test_draw_shown_before_a_held_debate_changed_can_be_announced() -> None:
-    """Nobody has to be told about a debate that is over, so the draw is recorded."""
+def test_announcement_is_what_people_were_shown_of_a_debate_that_is_over() -> None:
+    """The judge joined once it had been held, and is new to them if it is held again."""
+    unplaced = {"type": "unplaced"}
     chair = {"type": "seat", "debate_id": 1, "role": "chair"}
     with http_client() as client:
         _draw_round(client, teams=4)
-        _announce(client, room_name="Room 3.204", judges=[]).raise_for_status()
-        _save_ballot(client)
-        _move_judge(client, judge_id=1, origin={"type": "unplaced"}, destination=chair)
+        _save_result(client)
+        _move_judge(client, judge_id=1, origin=unplaced, destination=chair)
         response = _announce(client, room_name="Room 3.204", judges=[])
-        announcement = client.get("/api/v1/rounds/1/draw/announcement").json()
+        client.delete(
+            "/api/v1/debates/1/result",
+            params={"revision": 1},
+        ).raise_for_status()
+        changes = client.get("/api/v1/rounds/1/draw/announcement/changes").json()
 
-    assert response.status_code == http.HTTPStatus.NO_CONTENT
-    assert announcement == {
-        "debates": [
-            {
-                "debate_id": 1,
-                "room_name": "Room 3.204",
-                "judges": [{"judge_id": 1, "role": "chair"}],
+    [announced] = response.json()["debates"]
+    [moved] = changes["moved_judges"]
+    assert announced["judges"] == []
+    assert moved["judge_id"] == 1
+
+
+def test_announcement_only_has_positions_that_the_round_can_have() -> None:
+    with http_client() as client:
+        _draw_round(client, teams=4)
+        response = client.put(
+            "/api/v1/rounds/1/draw/announcement",
+            json={
+                "debates": [
+                    {
+                        "debate_id": 1,
+                        "room_name": "Room 3.204",
+                        "team_ids": {"proposition": 1, "opposition": 2},
+                        "judges": [],
+                    },
+                ],
             },
-        ],
-    }
+        )
+
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json()["type"] == "/problems/positions-not-in-format"
 
 
 def test_renamed_room_has_to_be_announced() -> None:
@@ -398,27 +402,13 @@ def test_renamed_room_has_to_be_announced() -> None:
         client.patch("/api/v1/rooms/1", json={"name": "Room 3.205"}).raise_for_status()
         changes = client.get("/api/v1/rounds/1/draw/announcement/changes").json()
 
-    assert changes["moved_debates"] == [
-        {
-            "debate_id": 1,
-            "announced_room_name": "Room 3.204",
-            "room_name": "Room 3.205",
-        },
-    ]
+    [changed] = changes["changed_debates"]
+    assert changed["announced"]["room_name"] == "Room 3.204"
+    assert changed["now"]["room_name"] == "Room 3.205"
 
 
 def test_each_round_has_its_own_announcement() -> None:
     """What people were told about one round says nothing about the draw of another."""
-    first = {
-        "debates": [
-            {
-                "debate_id": 1,
-                "room_name": "Room 3.204",
-                "judges": [{"judge_id": 1, "role": "chair"}],
-            },
-        ],
-    }
-    second = {"debates": [{"debate_id": 2, "room_name": "Room 3.204", "judges": []}]}
     with http_client() as client:
         _draw_round(client, teams=4)
         _move_judge(
@@ -427,21 +417,42 @@ def test_each_round_has_its_own_announcement() -> None:
             origin={"type": "unplaced"},
             destination={"type": "seat", "debate_id": 1, "role": "chair"},
         )
-        client.put("/api/v1/rounds/1/draw/announcement", json=first).raise_for_status()
-        _save_ballot(client)
+        first = _announce(
+            client,
+            room_name="Room 3.204",
+            judges=[{"judge_id": 1, "role": "chair"}],
+        )
+        _save_result(client)
         client.post(
             "/api/v1/rounds",
             json={"name": "Round 2", "sequence": 2, "tournament_id": 1},
         )
-        client.post("/api/v1/rounds/2/draw").raise_for_status()
+        [debate] = client.post("/api/v1/rounds/2/draw").json()
         before = client.get("/api/v1/rounds/2/draw/announcement")
-        client.put("/api/v1/rounds/2/draw/announcement", json=second).raise_for_status()
+        client.put(
+            "/api/v1/rounds/2/draw/announcement",
+            json={
+                "debates": [
+                    {
+                        "debate_id": 2,
+                        "room_name": "Room 3.204",
+                        "team_ids": debate["team_ids"],
+                        "judges": [],
+                    },
+                ],
+            },
+        ).raise_for_status()
         changes = client.get("/api/v1/rounds/2/draw/announcement/changes").json()
         earlier = client.get("/api/v1/rounds/1/draw/announcement").json()
 
     assert before.status_code == http.HTTPStatus.NOT_FOUND
-    assert changes == {"moved_debates": [], "moved_judges": []}
-    assert earlier == first
+    assert changes == {
+        "changed_debates": [],
+        "called_off_debates": [],
+        "unannounced_debates": [],
+        "moved_judges": [],
+    }
+    assert earlier == first.json()
 
 
 def test_announced_draw_can_be_deleted() -> None:
@@ -474,7 +485,12 @@ def test_judge_who_left_an_announced_debate_can_be_deleted() -> None:
         changes = client.get("/api/v1/rounds/1/draw/announcement/changes").json()
 
     assert deleted.status_code == http.HTTPStatus.NO_CONTENT
-    assert changes == {"moved_debates": [], "moved_judges": []}
+    assert changes == {
+        "changed_debates": [],
+        "called_off_debates": [],
+        "unannounced_debates": [],
+        "moved_judges": [],
+    }
 
 
 @pytest.mark.parametrize(
@@ -482,8 +498,18 @@ def test_judge_who_left_an_announced_debate_can_be_deleted() -> None:
     [
         pytest.param(
             [
-                {"debate_id": 1, "room_name": "Room 3.204", "judges": []},
-                {"debate_id": 1, "room_name": "Room 4.209", "judges": []},
+                {
+                    "debate_id": 1,
+                    "room_name": "Room 3.204",
+                    "team_ids": {"proposition": 1, "opposition": 2},
+                    "judges": [],
+                },
+                {
+                    "debate_id": 1,
+                    "room_name": "Room 4.209",
+                    "team_ids": {"proposition": 3, "opposition": 4},
+                    "judges": [],
+                },
             ],
             id="debate in two rooms",
         ),
@@ -492,22 +518,71 @@ def test_judge_who_left_an_announced_debate_can_be_deleted() -> None:
                 {
                     "debate_id": 1,
                     "room_name": "Room 3.204",
+                    "team_ids": {"proposition": 1, "opposition": 2},
                     "judges": [{"judge_id": 1, "role": "chair"}],
                 },
                 {
                     "debate_id": 2,
                     "room_name": "Room 4.209",
+                    "team_ids": {"proposition": 3, "opposition": 4},
                     "judges": [{"judge_id": 1, "role": "panellist"}],
                 },
             ],
             id="judge on two debates",
         ),
+        pytest.param(
+            [
+                {
+                    "debate_id": 1,
+                    "room_name": "Room 3.204",
+                    "team_ids": {"proposition": 1, "opposition": 2},
+                    "judges": [],
+                },
+                {
+                    "debate_id": 2,
+                    "room_name": "Room 4.209",
+                    "team_ids": {"proposition": 3, "opposition": 1},
+                    "judges": [],
+                },
+            ],
+            id="team in two debates",
+        ),
+        pytest.param(
+            [
+                {
+                    "debate_id": 1,
+                    "room_name": "Room 3.204",
+                    "team_ids": {"proposition": 1, "opposition": 2},
+                    "judges": [],
+                },
+                {
+                    "debate_id": 2,
+                    "room_name": "Room 3.204",
+                    "team_ids": {"proposition": 3, "opposition": 4},
+                    "judges": [],
+                },
+            ],
+            id="room with two debates",
+        ),
+        pytest.param(
+            [
+                {
+                    "debate_id": 1,
+                    "room_name": "Room 3.204",
+                    "team_ids": {"proposition": 1, "opposition": 2},
+                    "judges": [
+                        {"judge_id": 1, "role": "chair"},
+                        {"judge_id": 2, "role": "chair"},
+                    ],
+                },
+            ],
+            id="debate with two chairs",
+        ),
     ],
 )
-def test_announcement_cannot_put_anything_in_two_places(
+def test_announcement_that_no_draw_could_have_is_invalid(
     debates: Sequence[Mapping[str, object]],
 ) -> None:
-    """A request that gives a debate or a judge twice is invalid."""
     with http_client() as client:
         response = client.put(
             "/api/v1/rounds/1/draw/announcement",
@@ -524,12 +599,69 @@ def test_round_without_a_draw_cannot_be_announced() -> None:
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Manchester IV", "slug": "manchesteriv"},
+            json={
+                "name": "Manchester IV",
+                "slug": "manchesteriv",
+                "format": "british_parliamentary",
+            },
         )
         client.post(
             "/api/v1/rounds",
             json={"name": "Round 1", "sequence": 1, "tournament_id": 1},
         )
-        response = _announce(client, room_name="Room 3.204", judges=[])
+        response = client.put(
+            "/api/v1/rounds/1/draw/announcement",
+            json={"debates": []},
+        )
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
+
+
+def test_edited_teams_are_listed_until_they_are_announced() -> None:
+    """People were told that team 5, which joins after the draw, was not in it."""
+    with http_client() as client:
+        _draw_round(client, teams=4)
+        _announce(client, room_name="Room 3.204", judges=[]).raise_for_status()
+        client.post("/api/v1/teams", json={"name": "Swing", "tournament_id": 1})
+        announced = client.get("/api/v1/debates/1").json()["team_ids"]
+        edited = announced | {"opening_government": 5}
+        client.patch(
+            "/api/v1/rounds/1/draw/teams",
+            json={"debates": [{"debate_id": 1, "revision": 0, "team_ids": edited}]},
+        ).raise_for_status()
+        to_announce = client.get("/api/v1/rounds/1/draw/announcement/changes").json()
+        _announce(client, room_name="Room 3.204", judges=[]).raise_for_status()
+        after = client.get("/api/v1/rounds/1/draw/announcement/changes").json()
+
+    [changed] = to_announce["changed_debates"]
+    assert changed["announced"]["team_ids"] == announced
+    assert changed["now"]["team_ids"] == edited
+    assert after["changed_debates"] == []
+
+
+def test_announcement_cannot_give_a_debate_an_unknown_team() -> None:
+    """The tournament has teams 1 to 4."""
+    with http_client() as client:
+        _draw_round(client, teams=4)
+        response = client.put(
+            "/api/v1/rounds/1/draw/announcement",
+            json={
+                "debates": [
+                    {
+                        "debate_id": 1,
+                        "room_name": "Room 3.204",
+                        "team_ids": {
+                            "opening_government": 1,
+                            "opening_opposition": 2,
+                            "closing_government": 3,
+                            "closing_opposition": 99,
+                        },
+                        "judges": [],
+                    },
+                ],
+            },
+        )
+
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json()["type"] == "/problems/teams-not-found"
+    assert response.json()["team_ids"] == [99]

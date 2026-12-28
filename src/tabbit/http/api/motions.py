@@ -12,6 +12,7 @@ from tabbit.database.operations import motion as crud
 from tabbit.database.operations.round import TabbitRoundNotFoundError
 from tabbit.database.schemas import motion as db_schemas
 from tabbit.database.session import SessionDep
+from tabbit.http.api.created import created_response
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.problems import RefusalError
 from tabbit.http.api.problems import RoundNotFound
@@ -32,7 +33,7 @@ motions_router: Final = APIRouter(
 @motions_router.post(
     "",
     status_code=http.HTTPStatus.CREATED,
-    responses=conflict_response(RoundNotFound),
+    responses=created_response() | conflict_response(RoundNotFound),
 )
 async def create_motion(
     request: Request,

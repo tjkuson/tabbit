@@ -1,5 +1,6 @@
 import http
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
@@ -13,7 +14,11 @@ def _draw_debate(client: TestClient) -> None:
     """
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester IV", "slug": "manchesteriv"},
+        json={
+            "name": "Manchester IV",
+            "slug": "manchesteriv",
+            "format": "british_parliamentary",
+        },
     )
     for team_id, team in enumerate(
         ("Manchester A", "Imperial A", "Oxford A", "Zagreb A"),
@@ -59,7 +64,7 @@ def _draw_debate(client: TestClient) -> None:
     client.patch("/api/v1/rounds/1/draw/judges", json={"moves": seats})
 
 
-def _save_ballot(client: TestClient) -> None:
+def _save_result(client: TestClient) -> None:
     team_ids = client.get("/api/v1/debates/1").json()["team_ids"]
     points = {
         "opening_government": 80,
@@ -72,69 +77,65 @@ def _save_ballot(client: TestClient) -> None:
         for position, team_id in team_ids.items()
     }
     client.put(
-        "/api/v1/debates/1/ballot",
-        json={"type": "preliminary", "revision": 0, "speeches": speeches},
+        "/api/v1/debates/1/result",
+        json={
+            "type": "british_parliamentary_preliminary",
+            "revision": 0,
+            "speeches": speeches,
+        },
     ).raise_for_status()
 
 
-def test_feedback_is_listed_for_its_debate_its_round_and_its_judges() -> None:
+def _give_feedback(
+    client: TestClient,
+    *,
+    debate_id: int = 1,
+    giver: dict[str, str | int],
+    judge_id: int,
+    score: int = 5,
+) -> httpx2.Response:
+    return client.post(
+        "/api/v1/feedback",
+        json={
+            "debate_id": debate_id,
+            "giver": giver,
+            "judge_id": judge_id,
+            "score": score,
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    ("filters", "feedback_ids"),
+    [
+        pytest.param({"tournament_id": 1}, [1, 2, 3], id="tournament"),
+        pytest.param({"tournament_id": 1, "judge_id": 2}, [1, 2], id="on-judge"),
+        pytest.param({"tournament_id": 1, "from_team_id": 3}, [1], id="from-team"),
+        pytest.param({"tournament_id": 1, "from_judge_id": 3}, [3], id="from-judge"),
+        pytest.param({"tournament_id": 2}, [], id="other-tournament"),
+    ],
+)
+def test_feedback_is_listed_by_who_gave_it_and_whom_it_is_on(
+    filters: dict[str, int],
+    feedback_ids: list[int],
+) -> None:
     """A team and the chair give it on the panellist, and the trainee on the chair."""
     with http_client() as client:
         _draw_debate(client)
-        saved = client.put(
-            "/api/v1/debates/1/feedback-from-teams/3/2",
-            json={"score": 8, "comments": "Explained the call clearly."},
+        client.post(
+            "/api/v1/tournaments",
+            json={
+                "name": "Zagreb Open",
+                "slug": "zg",
+                "format": "british_parliamentary",
+            },
         )
-        client.put("/api/v1/debates/1/feedback-from-judges/1/2", json={"score": 6})
-        client.put("/api/v1/debates/1/feedback-from-judges/3/1", json={"score": 9})
-        teams_in_debate = client.get("/api/v1/debates/1/feedback-from-teams").json()
-        teams_in_round = client.get("/api/v1/rounds/1/feedback-from-teams").json()
-        teams_on_panellist = client.get("/api/v1/judges/2/feedback-from-teams").json()
-        judges_in_debate = client.get("/api/v1/debates/1/feedback-from-judges").json()
-        judges_in_round = client.get("/api/v1/rounds/1/feedback-from-judges").json()
-        judges_on_chair = client.get("/api/v1/judges/1/feedback-from-judges").json()
-        given_by_chair = client.get("/api/v1/judges/1/feedback-given").json()
+        _give_feedback(client, giver={"type": "team", "team_id": 3}, judge_id=2)
+        _give_feedback(client, giver={"type": "judge", "judge_id": 1}, judge_id=2)
+        _give_feedback(client, giver={"type": "judge", "judge_id": 3}, judge_id=1)
+        listed = client.get("/api/v1/feedback", params=filters).json()
 
-    from_team = {
-        "debate_id": 1,
-        "round_id": 1,
-        "team_id": 3,
-        "judge_id": 2,
-        "judge_role": "panellist",
-        "is_taken": True,
-        "score": 8,
-        "comments": "Explained the call clearly.",
-    }
-    from_chair = {
-        "debate_id": 1,
-        "round_id": 1,
-        "giver_id": 1,
-        "giver_role": "chair",
-        "judge_id": 2,
-        "judge_role": "panellist",
-        "is_taken": True,
-        "score": 6,
-        "comments": "",
-    }
-    from_trainee = {
-        "debate_id": 1,
-        "round_id": 1,
-        "giver_id": 3,
-        "giver_role": "trainee",
-        "judge_id": 1,
-        "judge_role": "chair",
-        "is_taken": True,
-        "score": 9,
-        "comments": "",
-    }
-    assert saved.status_code == http.HTTPStatus.CREATED
-    assert teams_in_debate == [from_team]
-    assert teams_in_round == [from_team]
-    assert teams_on_panellist == [from_team]
-    assert judges_in_debate == [from_chair, from_trainee]
-    assert judges_in_round == [from_chair, from_trainee]
-    assert judges_on_chair == [from_trainee]
-    assert given_by_chair == [from_chair]
+    assert [piece["id"] for piece in listed] == feedback_ids
 
 
 def test_feedback_in_a_round_follows_the_tournaments_list_of_rooms() -> None:
@@ -142,7 +143,11 @@ def test_feedback_in_a_round_follows_the_tournaments_list_of_rooms() -> None:
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Manchester IV", "slug": "manchesteriv"},
+            json={
+                "name": "Manchester IV",
+                "slug": "manchesteriv",
+                "format": "british_parliamentary",
+            },
         )
         for team in (
             "Manchester A",
@@ -198,32 +203,23 @@ def test_feedback_in_a_round_follows_the_tournaments_list_of_rooms() -> None:
                 },
             )
         client.patch("/api/v1/rounds/1/draw/judges", json={"moves": seats})
-        client.put("/api/v1/debates/1/feedback-from-judges/2/1", json={"score": 5})
-        client.put("/api/v1/debates/2/feedback-from-judges/4/3", json={"score": 5})
-        team_ids = client.get("/api/v1/debates/1").json()["team_ids"]
-        team_id = team_ids["opening_government"]
-        client.put(
-            f"/api/v1/debates/1/feedback-from-teams/{team_id}/1",
-            json={"score": 5},
-        )
-        other_team_ids = client.get("/api/v1/debates/2").json()["team_ids"]
-        other_team_id = other_team_ids["opening_government"]
-        client.put(
-            f"/api/v1/debates/2/feedback-from-teams/{other_team_id}/3",
-            json={"score": 5},
-        )
-        from_judges = client.get("/api/v1/rounds/1/feedback-from-judges").json()
-        from_teams = client.get("/api/v1/rounds/1/feedback-from-teams").json()
+        panellist = {"type": "judge", "judge_id": 2}
+        other_panellist = {"type": "judge", "judge_id": 4}
+        _give_feedback(client, debate_id=1, giver=panellist, judge_id=1)
+        _give_feedback(client, debate_id=2, giver=other_panellist, judge_id=3)
+        listed = client.get(
+            "/api/v1/feedback",
+            params={"tournament_id": 1, "round_id": 1},
+        ).json()
 
-    assert [piece["debate_id"] for piece in from_judges] == [2, 1]
-    assert [piece["debate_id"] for piece in from_teams] == [2, 1]
+    assert [piece["debate_id"] for piece in listed] == [2, 1]
 
 
 def test_feedback_across_rounds_is_in_the_order_that_the_rounds_are_held() -> None:
     """The feedback for round 2 comes in before the feedback for round 1."""
     with http_client() as client:
         _draw_debate(client)
-        _save_ballot(client)
+        _save_result(client)
         client.post(
             "/api/v1/rounds",
             json={"name": "Round 2", "sequence": 2, "tournament_id": 1},
@@ -254,120 +250,143 @@ def test_feedback_across_rounds_is_in_the_order_that_the_rounds_are_held() -> No
                 ],
             },
         ).raise_for_status()
-        client.put("/api/v1/debates/2/feedback-from-judges/2/1", json={"score": 3})
-        client.put("/api/v1/debates/2/feedback-from-teams/1/1", json={"score": 4})
-        client.put("/api/v1/debates/1/feedback-from-judges/2/1", json={"score": 7})
-        client.put("/api/v1/debates/1/feedback-from-teams/1/1", json={"score": 8})
-        from_teams = client.get("/api/v1/judges/1/feedback-from-teams").json()
-        from_judges = client.get("/api/v1/judges/1/feedback-from-judges").json()
-        given_by_panellist = client.get("/api/v1/judges/2/feedback-given").json()
-        scores = client.get("/api/v1/tournaments/1/feedback-scores").json()
+        panellist = {"type": "judge", "judge_id": 2}
+        _give_feedback(client, debate_id=2, giver=panellist, judge_id=1)
+        _give_feedback(client, debate_id=1, giver=panellist, judge_id=1)
+        every_round = client.get("/api/v1/feedback", params={"tournament_id": 1})
+        second_round = client.get(
+            "/api/v1/feedback",
+            params={"tournament_id": 1, "round_id": 2},
+        )
+        first_debate = client.get(
+            "/api/v1/feedback",
+            params={"tournament_id": 1, "debate_id": 1},
+        )
 
-    assert [piece["round_id"] for piece in from_teams] == [1, 2]
-    assert [piece["round_id"] for piece in from_judges] == [1, 2]
-    assert [piece["round_id"] for piece in given_by_panellist] == [1, 2]
-    assert scores == [
-        {"judge_id": 1, "from_teams": [8, 4], "from_judges": [7, 3]},
-        {"judge_id": 2, "from_teams": [], "from_judges": []},
-        {"judge_id": 3, "from_teams": [], "from_judges": []},
-    ]
+    assert [piece["round_id"] for piece in every_round.json()] == [1, 2]
+    assert [piece["round_id"] for piece in second_round.json()] == [2]
+    assert [piece["debate_id"] for piece in first_debate.json()] == [1]
 
 
 def test_team_can_give_feedback_on_each_judge_who_delivered_the_adjudication() -> None:
     """The chair and the panellist both contributed to the adjudication."""
     with http_client() as client:
         _draw_debate(client)
-        client.put("/api/v1/debates/1/feedback-from-teams/2/1", json={"score": 4})
-        client.put("/api/v1/debates/1/feedback-from-teams/2/2", json={"score": 7})
-        saved = client.get("/api/v1/debates/1/feedback-from-teams").json()
+        team = {"type": "team", "team_id": 2}
+        on_chair = _give_feedback(client, giver=team, judge_id=1)
+        on_panellist = _give_feedback(client, giver=team, judge_id=2)
 
-    assert [(piece["judge_id"], piece["score"]) for piece in saved] == [(1, 4), (2, 7)]
+    assert on_chair.status_code == http.HTTPStatus.CREATED
+    assert on_panellist.status_code == http.HTTPStatus.CREATED
 
 
 @pytest.mark.parametrize(
-    "url",
+    "giver",
     [
-        pytest.param("/api/v1/debates/1/feedback-from-teams/2/1", id="from-team"),
-        pytest.param("/api/v1/debates/1/feedback-from-judges/2/1", id="from-judge"),
+        pytest.param({"type": "team", "team_id": 2}, id="team"),
+        pytest.param({"type": "judge", "judge_id": 2}, id="judge"),
     ],
 )
-def test_second_piece_from_a_giver_on_a_judge_replaces_the_first(url: str) -> None:
-    """A giver has one piece of feedback on a judge of their debate."""
+def test_giver_has_one_piece_of_feedback_on_a_judge(
+    giver: dict[str, str | int],
+) -> None:
+    """A second piece is refused, so that it does not replace the first unseen."""
     with http_client() as client:
         _draw_debate(client)
-        first = client.put(url, json={"score": 4, "comments": "Missed our extension."})
-        second = client.put(url, json={"score": 7})
-        saved = client.get(url).json()
+        _give_feedback(client, giver=giver, judge_id=1, score=4)
+        repeated = _give_feedback(client, giver=giver, judge_id=1, score=7)
+        listed = client.get("/api/v1/feedback", params={"tournament_id": 1}).json()
 
-    assert first.status_code == http.HTTPStatus.CREATED
-    assert second.status_code == http.HTTPStatus.NO_CONTENT
-    assert (saved["score"], saved["comments"]) == (7, "")
+    assert repeated.status_code == http.HTTPStatus.CONFLICT
+    assert repeated.json()["type"] == "/problems/feedback-already-given"
+    assert [piece["score"] for piece in listed] == [4]
 
 
 @pytest.mark.parametrize(
-    "url",
+    "change",
     [
-        pytest.param("/api/v1/debates/1/feedback-from-teams/1/3", id="team-on-trainee"),
-        pytest.param(
-            "/api/v1/debates/1/feedback-from-judges/2/3",
-            id="panellist-on-trainee",
-        ),
-        pytest.param(
-            "/api/v1/debates/1/feedback-from-judges/1/1",
-            id="judge-on-themselves",
-        ),
+        pytest.param({"score": 7}, id="score"),
+        pytest.param({"comments": "Weighed the closing half well."}, id="comments"),
     ],
 )
-def test_feedback_that_the_tournament_does_not_take_is_refused(url: str) -> None:
+def test_feedback_can_be_corrected(change: dict[str, str | int]) -> None:
+    """What is left out of the correction stays as it was."""
+    with http_client() as client:
+        _draw_debate(client)
+        before = _give_feedback(
+            client,
+            giver={"type": "team", "team_id": 2},
+            judge_id=1,
+        ).json()
+        corrected = client.patch("/api/v1/feedback/1", json=change)
+        saved = client.get("/api/v1/feedback/1").json()
+
+    assert corrected.status_code == http.HTTPStatus.OK
+    assert corrected.json() == before | change
+    assert saved == before | change
+
+
+@pytest.mark.parametrize(
+    ("giver", "judge_id"),
+    [
+        pytest.param({"type": "team", "team_id": 1}, 3, id="team-on-trainee"),
+        pytest.param({"type": "judge", "judge_id": 2}, 3, id="panellist-on-trainee"),
+        pytest.param({"type": "judge", "judge_id": 1}, 1, id="judge-on-themselves"),
+    ],
+)
+def test_feedback_that_the_tournament_does_not_take_is_refused(
+    giver: dict[str, str | int],
+    judge_id: int,
+) -> None:
     """WUDC takes none from a wing on a wing. Nobody takes the other two."""
     with http_client() as client:
         _draw_debate(client)
-        response = client.put(url, json={"score": 5})
-        saved = client.get(url)
+        response = _give_feedback(client, giver=giver, judge_id=judge_id)
+        listed = client.get("/api/v1/feedback", params={"tournament_id": 1}).json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json()["type"] == "/problems/feedback-not-taken"
-    assert saved.status_code == http.HTTPStatus.NOT_FOUND
+    assert listed == []
 
 
 @pytest.mark.parametrize(
-    ("url", "detail"),
+    ("debate_id", "giver", "judge_id", "problem"),
     [
         pytest.param(
-            "/api/v1/debates/2/feedback-from-teams/1/1",
-            "Debate not found.",
-            id="from-team-in-no-debate",
+            2,
+            {"type": "team", "team_id": 1},
+            1,
+            "/problems/debate-not-found",
+            id="no-debate",
         ),
         pytest.param(
-            "/api/v1/debates/2/feedback-from-judges/1/2",
-            "Debate not found.",
-            id="from-judge-in-no-debate",
-        ),
-        pytest.param(
-            "/api/v1/debates/1/feedback-from-teams/5/1",
-            "Team not found.",
+            1,
+            {"type": "team", "team_id": 5},
+            1,
+            "/problems/giver-not-in-debate",
             id="from-team-elsewhere",
         ),
         pytest.param(
-            "/api/v1/debates/1/feedback-from-teams/1/4",
-            "Judge not found.",
-            id="from-team-on-judge-elsewhere",
-        ),
-        pytest.param(
-            "/api/v1/debates/1/feedback-from-judges/4/1",
-            "Giver not found.",
+            1,
+            {"type": "judge", "judge_id": 4},
+            1,
+            "/problems/giver-not-in-debate",
             id="from-judge-elsewhere",
         ),
         pytest.param(
-            "/api/v1/debates/1/feedback-from-judges/1/4",
-            "Judge not found.",
+            1,
+            {"type": "team", "team_id": 1},
+            4,
+            "/problems/judge-not-on-debate",
             id="on-judge-elsewhere",
         ),
     ],
 )
 def test_feedback_is_only_from_and_on_those_in_the_debate(
-    url: str,
-    detail: str,
+    debate_id: int,
+    giver: dict[str, str | int],
+    judge_id: int,
+    problem: str,
 ) -> None:
     """Team 5 and judge 4 are in the tournament, but not in debate 1."""
     with http_client() as client:
@@ -383,68 +402,61 @@ def test_feedback_is_only_from_and_on_those_in_the_debate(
                 "base_score": 5,
             },
         )
-        response = client.put(url, json={"score": 5})
+        response = _give_feedback(
+            client,
+            debate_id=debate_id,
+            giver=giver,
+            judge_id=judge_id,
+        )
 
-    assert response.status_code == http.HTTPStatus.NOT_FOUND
-    assert response.json()["detail"] == detail
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json()["type"] == problem
 
 
 @pytest.mark.parametrize(
-    "url",
+    "giver",
     [
-        pytest.param("/api/v1/debates/1/feedback-from-teams/1/1", id="from-team"),
-        pytest.param("/api/v1/debates/1/feedback-from-judges/2/1", id="from-judge"),
+        pytest.param({"type": "team", "team_id": 2}, id="team"),
+        pytest.param({"type": "judge", "judge_id": 2}, id="judge"),
     ],
 )
-def test_feedback_is_read_where_it_was_saved_until_it_is_deleted(url: str) -> None:
+def test_feedback_is_kept_until_it_is_deleted(giver: dict[str, str | int]) -> None:
     """Feedback can be deleted once."""
     with http_client() as client:
         _draw_debate(client)
-        client.put(url, json={"score": 5, "comments": "Fair."})
-        saved = client.get(url).json()
-        deleted = client.delete(url)
-        gone = client.get(url)
-        repeated = client.delete(url)
+        feedback = {
+            "debate_id": 1,
+            "giver": giver,
+            "judge_id": 1,
+            "score": 8,
+            "comments": "Explained the call clearly.",
+        }
+        created = client.post("/api/v1/feedback", json=feedback)
+        location = created.headers["Location"]
+        saved = client.get(location)
+        deleted = client.delete(location)
+        gone = client.get(location)
+        repeated = client.delete(location)
 
-    assert (saved["judge_id"], saved["score"], saved["comments"]) == (1, 5, "Fair.")
+    assert created.status_code == http.HTTPStatus.CREATED
+    assert created.json() == {"id": 1, "round_id": 1, "is_taken": True} | feedback
+    assert saved.json() == created.json()
     assert deleted.status_code == http.HTTPStatus.NO_CONTENT
     assert gone.status_code == http.HTTPStatus.NOT_FOUND
     assert repeated.status_code == http.HTTPStatus.NOT_FOUND
 
 
-def test_debate_lists_who_can_give_feedback_on_whom() -> None:
-    """Teams give it on the chair or the panellist, who have a vote."""
-    with http_client() as client:
-        _draw_debate(client)
-        paths = client.get("/api/v1/debates/1/feedback-paths").json()
-
-    assert paths == [
-        {"type": "team", "team_id": 1, "judge_id": 1},
-        {"type": "team", "team_id": 1, "judge_id": 2},
-        {"type": "team", "team_id": 2, "judge_id": 1},
-        {"type": "team", "team_id": 2, "judge_id": 2},
-        {"type": "team", "team_id": 3, "judge_id": 1},
-        {"type": "team", "team_id": 3, "judge_id": 2},
-        {"type": "team", "team_id": 4, "judge_id": 1},
-        {"type": "team", "team_id": 4, "judge_id": 2},
-        {"type": "judge", "giver_id": 1, "judge_id": 2},
-        {"type": "judge", "giver_id": 1, "judge_id": 3},
-        {"type": "judge", "giver_id": 2, "judge_id": 1},
-        {"type": "judge", "giver_id": 3, "judge_id": 1},
-    ]
-
-
-def test_feedback_is_owed_from_the_ballot_until_it_is_given() -> None:
+def test_feedback_is_owed_from_the_result_until_it_is_given() -> None:
     """Team 1 gives its piece on the panellist, and the trainee theirs on the chair."""
     with http_client() as client:
         _draw_debate(client)
-        before_ballot = client.get("/api/v1/rounds/1/missing-feedback").json()
-        _save_ballot(client)
-        client.put("/api/v1/debates/1/feedback-from-teams/1/2", json={"score": 5})
-        client.put("/api/v1/debates/1/feedback-from-judges/3/1", json={"score": 5})
+        before_result = client.get("/api/v1/rounds/1/missing-feedback").json()
+        _save_result(client)
+        _give_feedback(client, giver={"type": "team", "team_id": 1}, judge_id=2)
+        _give_feedback(client, giver={"type": "judge", "judge_id": 3}, judge_id=1)
         missing = client.get("/api/v1/rounds/1/missing-feedback").json()
 
-    assert before_ballot == []
+    assert before_result == []
     assert missing == [
         {"type": "team", "debate_id": 1, "team_id": 2},
         {"type": "team", "debate_id": 1, "team_id": 3},
@@ -462,13 +474,14 @@ def test_teams_give_no_feedback_in_a_closed_round() -> None:
     """
     with http_client() as client:
         _draw_debate(client)
-        _save_ballot(client)
-        client.put("/api/v1/debates/1/feedback-from-teams/2/1", json={"score": 5})
+        _save_result(client)
+        _give_feedback(client, giver={"type": "team", "team_id": 2}, judge_id=1)
         closed = client.patch("/api/v1/rounds/1", json={"adjudication": "closed"})
-        given_before = client.get("/api/v1/debates/1/feedback-from-teams/2/1").json()
-        from_team = client.put(
-            "/api/v1/debates/1/feedback-from-teams/1/1",
-            json={"score": 5},
+        given_before = client.get("/api/v1/feedback/1").json()
+        from_team = _give_feedback(
+            client,
+            giver={"type": "team", "team_id": 1},
+            judge_id=1,
         )
         missing = client.get("/api/v1/rounds/1/missing-feedback").json()
 
@@ -485,18 +498,21 @@ def test_teams_give_no_feedback_in_a_closed_round() -> None:
 
 
 @pytest.mark.parametrize(
-    "url",
+    ("giver", "judge_id"),
     [
-        pytest.param("/api/v1/debates/1/feedback-from-teams/1/2", id="team-on-them"),
-        pytest.param("/api/v1/debates/1/feedback-from-judges/1/2", id="judge-on-them"),
-        pytest.param("/api/v1/debates/1/feedback-from-judges/2/1", id="from-them"),
+        pytest.param({"type": "team", "team_id": 1}, 2, id="team-on-them"),
+        pytest.param({"type": "judge", "judge_id": 1}, 2, id="judge-on-them"),
+        pytest.param({"type": "judge", "judge_id": 2}, 1, id="from-them"),
     ],
 )
-def test_judge_with_feedback_in_a_debate_cannot_leave_it(url: str) -> None:
+def test_judge_with_feedback_in_a_debate_cannot_leave_it(
+    giver: dict[str, str | int],
+    judge_id: int,
+) -> None:
     """The panellist stays on the debate, and so does the feedback."""
     with http_client() as client:
         _draw_debate(client)
-        client.put(url, json={"score": 5})
+        _give_feedback(client, giver=giver, judge_id=judge_id)
         response = client.patch(
             "/api/v1/rounds/1/draw/judges",
             json={
@@ -509,7 +525,7 @@ def test_judge_with_feedback_in_a_debate_cannot_leave_it(url: str) -> None:
                 ],
             },
         )
-        saved = client.get(url)
+        saved = client.get("/api/v1/feedback/1")
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json()["type"] == "/problems/judges-have-feedback"
@@ -517,12 +533,12 @@ def test_judge_with_feedback_in_a_debate_cannot_leave_it(url: str) -> None:
     assert saved.status_code == http.HTTPStatus.OK
 
 
-def test_feedback_that_is_no_longer_taken_is_kept_and_counts_for_nothing() -> None:
+def test_feedback_that_is_no_longer_taken_is_kept_and_is_owed_again() -> None:
     """The panellist became a trainee after Manchester A gave feedback on them."""
     with http_client() as client:
         _draw_debate(client)
-        _save_ballot(client)
-        client.put("/api/v1/debates/1/feedback-from-teams/1/2", json={"score": 5})
+        _save_result(client)
+        _give_feedback(client, giver={"type": "team", "team_id": 1}, judge_id=2)
         client.patch(
             "/api/v1/rounds/1/draw/judges",
             json={
@@ -539,14 +555,10 @@ def test_feedback_that_is_no_longer_taken_is_kept_and_counts_for_nothing() -> No
                 ],
             },
         ).raise_for_status()
-        kept = client.get("/api/v1/debates/1/feedback-from-teams").json()
+        kept = client.get("/api/v1/feedback/1").json()
         missing = client.get("/api/v1/rounds/1/missing-feedback").json()
-        scores = client.get("/api/v1/tournaments/1/feedback-scores").json()
 
-    assert [
-        (piece["team_id"], piece["judge_role"], piece["is_taken"]) for piece in kept
-    ] == [(1, "trainee", False)]
-    assert scores[1] == {"judge_id": 2, "from_teams": [], "from_judges": []}
+    assert kept["is_taken"] is False
     assert missing == [
         {"type": "team", "debate_id": 1, "team_id": 1},
         {"type": "team", "debate_id": 1, "team_id": 2},
@@ -559,15 +571,19 @@ def test_feedback_that_is_no_longer_taken_is_kept_and_counts_for_nothing() -> No
     ]
 
 
-def test_tournament_starts_with_the_wudc_expectations() -> None:
+def test_british_parliamentary_starts_with_the_wudc_expectations() -> None:
     """Teams owe feedback, and so do the chair and each wing on each other."""
     with http_client() as client:
-        client.post("/api/v1/tournaments", json={"name": "Manchester IV", "slug": "iv"})
-        expectations = client.get(
-            "/api/v1/tournaments/1/feedback-expectations",
+        tournament = client.post(
+            "/api/v1/tournaments",
+            json={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "format": "british_parliamentary",
+            },
         ).json()
 
-    assert expectations == {
+    assert tournament["feedback_expectations"] == {
         "from_teams": "expected",
         "chair_on_panellist": "expected",
         "chair_on_trainee": "expected",
@@ -580,11 +596,24 @@ def test_tournament_starts_with_the_wudc_expectations() -> None:
     }
 
 
+def test_wsdc_trainees_owe_no_feedback_at_first() -> None:
+    """They only watch. Everyone else starts as in British Parliamentary."""
+    with http_client() as client:
+        tournament = client.post(
+            "/api/v1/tournaments",
+            json={"name": "Manchester Schools", "slug": "schools", "format": "wsdc"},
+        ).json()
+
+    expectations = tournament["feedback_expectations"]
+    assert expectations["trainee_on_chair"] == "not_taken"
+    assert expectations["panellist_on_chair"] == "expected"
+
+
 def test_changed_expectations_change_what_is_taken_and_owed() -> None:
     """Teams stop giving feedback, wings can, and panellists owe it on trainees."""
     with http_client() as client:
         _draw_debate(client)
-        _save_ballot(client)
+        _save_result(client)
         expectations = {
             "from_teams": "not_taken",
             "chair_on_panellist": "not_taken",
@@ -596,23 +625,24 @@ def test_changed_expectations_change_what_is_taken_and_owed() -> None:
             "trainee_on_panellist": "accepted",
             "trainee_on_trainee": "not_taken",
         }
-        changed = client.put(
-            "/api/v1/tournaments/1/feedback-expectations",
-            json=expectations,
+        changed = client.patch(
+            "/api/v1/tournaments/1",
+            json={"feedback_expectations": expectations},
         )
-        saved = client.get("/api/v1/tournaments/1/feedback-expectations").json()
-        from_team = client.put(
-            "/api/v1/debates/1/feedback-from-teams/1/1",
-            json={"score": 5},
+        from_team = _give_feedback(
+            client,
+            giver={"type": "team", "team_id": 1},
+            judge_id=1,
         )
-        from_trainee = client.put(
-            "/api/v1/debates/1/feedback-from-judges/3/2",
-            json={"score": 5},
+        from_trainee = _give_feedback(
+            client,
+            giver={"type": "judge", "judge_id": 3},
+            judge_id=2,
         )
         missing = client.get("/api/v1/rounds/1/missing-feedback").json()
 
-    assert changed.status_code == http.HTTPStatus.NO_CONTENT
-    assert saved == expectations
+    assert changed.status_code == http.HTTPStatus.OK
+    assert changed.json()["feedback_expectations"] == expectations
     assert from_team.status_code == http.HTTPStatus.CONFLICT
     assert from_trainee.status_code == http.HTTPStatus.CREATED
     assert missing == [{"type": "judge", "debate_id": 1, "giver_id": 2, "judge_id": 3}]
@@ -622,68 +652,65 @@ def test_feedback_stops_counting_when_the_tournament_stops_taking_it() -> None:
     """The chair gave feedback on the panellist while the tournament took it."""
     with http_client() as client:
         _draw_debate(client)
-        client.put("/api/v1/debates/1/feedback-from-judges/1/2", json={"score": 5})
-        client.put(
-            "/api/v1/tournaments/1/feedback-expectations",
+        _give_feedback(client, giver={"type": "judge", "judge_id": 1}, judge_id=2)
+        client.patch(
+            "/api/v1/tournaments/1",
             json={
-                "from_teams": "expected",
-                "chair_on_panellist": "not_taken",
-                "chair_on_trainee": "expected",
-                "panellist_on_chair": "expected",
-                "panellist_on_panellist": "not_taken",
-                "panellist_on_trainee": "not_taken",
-                "trainee_on_chair": "expected",
-                "trainee_on_panellist": "not_taken",
-                "trainee_on_trainee": "not_taken",
+                "feedback_expectations": {
+                    "from_teams": "expected",
+                    "chair_on_panellist": "not_taken",
+                    "chair_on_trainee": "expected",
+                    "panellist_on_chair": "expected",
+                    "panellist_on_panellist": "not_taken",
+                    "panellist_on_trainee": "not_taken",
+                    "trainee_on_chair": "expected",
+                    "trainee_on_panellist": "not_taken",
+                    "trainee_on_trainee": "not_taken",
+                }
             },
         )
-        kept = client.get("/api/v1/debates/1/feedback-from-judges/1/2").json()
-        scores = client.get("/api/v1/tournaments/1/feedback-scores").json()
+        kept = client.get("/api/v1/feedback/1").json()
 
     assert kept["is_taken"] is False
-    assert scores[1] == {"judge_id": 2, "from_teams": [], "from_judges": []}
+
+
+def test_form_can_offer_the_feedback_that_nobody_has_given() -> None:
+    """The chair has given theirs on the panellist. Teams give none in a closed round."""
+    with http_client() as client:
+        _draw_debate(client)
+        client.patch("/api/v1/rounds/1", json={"adjudication": "closed"})
+        _give_feedback(client, giver={"type": "judge", "judge_id": 1}, judge_id=2)
+        possible = client.get("/api/v1/debates/1/possible-feedback").json()
+
+    assert possible == [
+        {"giver": {"type": "judge", "judge_id": 1}, "judge_id": 3},
+        {"giver": {"type": "judge", "judge_id": 2}, "judge_id": 1},
+        {"giver": {"type": "judge", "judge_id": 3}, "judge_id": 1},
+    ]
 
 
 @pytest.mark.parametrize(
     "url",
     [
-        pytest.param("/api/v1/tournaments/1/feedback-expectations", id="expectations"),
-        pytest.param("/api/v1/tournaments/1/feedback-scores", id="scores"),
-        pytest.param("/api/v1/debates/1/feedback-paths", id="paths-in-debate"),
-        pytest.param("/api/v1/debates/1/feedback-from-teams", id="teams-in-debate"),
-        pytest.param("/api/v1/debates/1/feedback-from-judges", id="judges-in-debate"),
-        pytest.param("/api/v1/rounds/1/feedback-from-teams", id="teams-in-round"),
-        pytest.param("/api/v1/rounds/1/feedback-from-judges", id="judges-in-round"),
-        pytest.param("/api/v1/rounds/1/missing-feedback", id="missing-in-round"),
-        pytest.param("/api/v1/judges/1/feedback-from-teams", id="teams-on-judge"),
-        pytest.param("/api/v1/judges/1/feedback-from-judges", id="judges-on-judge"),
-        pytest.param("/api/v1/judges/1/feedback-given", id="given-by-judge"),
+        pytest.param("/api/v1/rounds/1/missing-feedback", id="round"),
+        pytest.param("/api/v1/debates/1/possible-feedback", id="debate"),
     ],
 )
-def test_feedback_of_what_does_not_exist_is_not_found(url: str) -> None:
-    """Nothing has been added, so there is no tournament, debate, round, or judge."""
+def test_nobody_is_asked_for_feedback_on_what_does_not_exist(url: str) -> None:
+    """An empty list would look as though everyone had given their feedback."""
     with http_client() as client:
         response = client.get(url)
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
-def test_expectations_are_not_saved_for_a_tournament_that_does_not_exist() -> None:
-    """Nothing has been added, so there is no tournament 1."""
+def test_feedback_is_deleted_with_its_tournament() -> None:
+    """Feedback only keeps a judge or a team from leaving the debate on their own."""
     with http_client() as client:
-        response = client.put(
-            "/api/v1/tournaments/1/feedback-expectations",
-            json={
-                "from_teams": "expected",
-                "chair_on_panellist": "expected",
-                "chair_on_trainee": "expected",
-                "panellist_on_chair": "expected",
-                "panellist_on_panellist": "expected",
-                "panellist_on_trainee": "expected",
-                "trainee_on_chair": "expected",
-                "trainee_on_panellist": "expected",
-                "trainee_on_trainee": "expected",
-            },
-        )
+        _draw_debate(client)
+        _give_feedback(client, giver={"type": "team", "team_id": 1}, judge_id=2)
+        response = client.delete("/api/v1/tournaments/1")
+        left = client.get("/api/v1/feedback/1")
 
-    assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert response.status_code == http.HTTPStatus.NO_CONTENT
+    assert left.status_code == http.HTTPStatus.NOT_FOUND

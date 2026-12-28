@@ -6,9 +6,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
-from tabbit.database.operations.room import list_rooms_in_tournament
+from tabbit.database.operations.debate import list_debate_statuses
+from tabbit.database.operations.room import list_rooms
 from tabbit.database.schemas.room import Room
 from tabbit.database.schemas.room import RoomAvailability
+from tabbit.debating.debates import DebateId
 from tabbit.debating.rooms import PlacedDebate
 from tabbit.debating.rooms import RoomAllocation
 
@@ -25,7 +27,7 @@ async def list_room_availability(
         ),
     )
     unavailable = set(unavailable_ids)
-    all_rooms = await list_rooms_in_tournament(session, round_model.tournament_id)
+    all_rooms = await list_rooms(session, round_model.tournament_id)
     return [
         RoomAvailability(room=room, is_available=room.id not in unavailable)
         for room in all_rooms
@@ -56,7 +58,7 @@ async def change_room_availability(
     room that changes is to be available, by room ID.
 
     Raises:
-        TabbitRoundFinishedError: If every debate in a round has a ballot.
+        TabbitRoundFinishedError: If every debate in a round has been held.
         TabbitRoomShortageError: If a debate would be left without a room.
     """
     async with session.begin_nested():
@@ -80,7 +82,15 @@ async def _change_round(
 
     debates = await _list_placed_debates(session, round_id)
     allocation = RoomAllocation(available=available, debates=debates)
-    new_rooms = allocation.replace_lost_rooms()
+    allocation.check_unfinished()
+    used_until_now = [entry.room.id for entry in availability if entry.is_available]
+    new_rooms = allocation.replace_lost_rooms(
+        [
+            debate_id
+            for debate_id, debate in debates.items()
+            if debate.room_id in used_until_now
+        ],
+    )
     round_model = await session.get_one(models.Round, round_id)
     await _put_in_rooms(session, round_model, new_rooms)
 
@@ -100,20 +110,52 @@ async def _change_round(
     await session.flush()
 
 
+async def replace_lost_rooms(
+    session: AsyncSession,
+    round_id: int,
+    debate_ids: Collection[int],
+) -> None:
+    """Move the debates that are still to be held in rooms that are not available.
+
+    Raises:
+        TabbitRoomShortageError: If there are too few other rooms for them.
+    """
+    allocation = await _load_allocation(session, round_id)
+    round_model = await session.get_one(models.Round, round_id)
+    new_rooms = allocation.replace_lost_rooms(
+        [DebateId(debate_id) for debate_id in debate_ids],
+    )
+    await _put_in_rooms(session, round_model, new_rooms)
+
+
+async def list_debates_without_rooms(
+    session: AsyncSession,
+    round_id: int,
+) -> list[DebateId]:
+    allocation = await _load_allocation(session, round_id)
+    return allocation.list_debates_without_rooms()
+
+
 async def list_spare_rooms(session: AsyncSession, round_id: int) -> list[Room]:
+    allocation = await _load_allocation(session, round_id)
+    spare_ids = allocation.spare_rooms()
     availability = await list_room_availability(session, round_id)
-    available = {
-        entry.room.id: entry.room for entry in availability if entry.is_available
-    }
-    debates = await _list_placed_debates(session, round_id)
-    allocation = RoomAllocation(available=list(available), debates=debates)
-    return [available[room_id] for room_id in allocation.spare_rooms()]
+    return [entry.room for entry in availability if entry.room.id in spare_ids]
+
+
+async def list_swaps(
+    session: AsyncSession,
+    round_id: int,
+    debate_id: DebateId,
+) -> list[DebateId]:
+    allocation = await _load_allocation(session, round_id)
+    return allocation.list_swaps(debate_id)
 
 
 async def move_debates(
     session: AsyncSession,
     round_id: int,
-    new_rooms: Mapping[int, int],
+    new_rooms: Mapping[DebateId, int],
 ) -> None:
     """Move debates to their new rooms, all at the same time.
 
@@ -121,45 +163,46 @@ async def move_debates(
 
     Raises:
         TabbitOtherDrawError: If one of the debates is not in the round.
-        TabbitDebateHeldError: If one of the debates has a ballot.
+        TabbitDebateHeldError: If one of the debates has a result.
         TabbitRoomUnavailableError: If the round cannot use one of the rooms.
         TabbitRoomTakenError: If two debates would be in the same room.
     """
-    availability = await list_room_availability(session, round_id)
-    available = [entry.room.id for entry in availability if entry.is_available]
-    debates = await _list_placed_debates(session, round_id)
-    allocation = RoomAllocation(available=available, debates=debates)
+    allocation = await _load_allocation(session, round_id)
     allocation.check_moves(new_rooms)
 
     round_model = await session.get_one(models.Round, round_id)
     await _put_in_rooms(session, round_model, new_rooms)
 
 
+async def _load_allocation(session: AsyncSession, round_id: int) -> RoomAllocation:
+    availability = await list_room_availability(session, round_id)
+    return RoomAllocation(
+        available=[entry.room.id for entry in availability if entry.is_available],
+        debates=await _list_placed_debates(session, round_id),
+    )
+
+
 async def _list_placed_debates(
     session: AsyncSession,
     round_id: int,
-) -> dict[int, PlacedDebate]:
-    """Find where each of a round's debates is, by debate ID."""
+) -> dict[DebateId, PlacedDebate]:
+    statuses = await list_debate_statuses(session, round_id)
     rows = await session.execute(
-        select(
-            models.Debate.id,
-            models.DebateRoom.room_id,
-            models.Debate.ballot_revision > 0,
-        )
-        .join(models.Debate.debate_room)
-        .where(models.Debate.round_id == round_id)
-        .order_by(models.Debate.id),
+        select(models.DebateRoom.debate_id, models.DebateRoom.room_id)
+        .where(models.DebateRoom.round_id == round_id)
+        .order_by(models.DebateRoom.debate_id),
     )
+    rooms = {DebateId(debate_id): room_id for debate_id, room_id in rows}
     return {
-        debate_id: PlacedDebate(room_id=room_id, has_ballot=has_ballot)
-        for debate_id, room_id, has_ballot in rows
+        debate_id: PlacedDebate(room_id, statuses[debate_id])
+        for debate_id, room_id in rooms.items()
     }
 
 
 async def _put_in_rooms(
     session: AsyncSession,
     round_model: models.Round,
-    new_rooms: Mapping[int, int],
+    new_rooms: Mapping[DebateId, int],
 ) -> None:
     await session.execute(
         delete(models.DebateRoom).where(models.DebateRoom.debate_id.in_(new_rooms)),

@@ -1,5 +1,6 @@
 from collections.abc import Collection
 from collections.abc import Mapping
+from collections.abc import Sequence
 from operator import attrgetter
 from typing import assert_never
 
@@ -12,13 +13,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from tabbit.database import models
-from tabbit.database.operations.conflict import list_conflicts_between_judges
-from tabbit.database.operations.conflict import list_judges_with_conflicts
+from tabbit.database.operations.conflict import load_judge_pool
+from tabbit.database.operations.debate import list_debate_statuses
 from tabbit.database.operations.feedback import list_judges_with_feedback
 from tabbit.database.operations.judge_availability import list_judge_availability
 from tabbit.database.operations.judge_availability import list_judge_ids_missing_round
 from tabbit.database.operations.judge_availability import misses_round
 from tabbit.database.schemas.judge import JudgePlace
+from tabbit.database.schemas.judge import RoundPanels
+from tabbit.debating.debates import DebateId
+from tabbit.debating.judges import AcceptedConflict
 from tabbit.debating.judges import Conflict
 from tabbit.debating.judges import ConflictLevel
 from tabbit.debating.judges import ConflictWithJudge
@@ -33,16 +37,24 @@ from tabbit.debating.judges import ReasonWithSpeaker
 from tabbit.debating.judges import SameInstitution
 from tabbit.debating.judges import SharedInstitution
 from tabbit.debating.judges import SpeakerInstitutionConflict
-from tabbit.debating.panels import AcceptedConflict
-from tabbit.debating.panels import DebateId
+from tabbit.debating.panels import Acceptances
+from tabbit.debating.panels import Attendance
 from tabbit.debating.panels import JudgedDebate
 from tabbit.debating.panels import Move
 from tabbit.debating.panels import Panels
 from tabbit.debating.panels import Seat
-from tabbit.debating.panels import as_accepted
 
 
-async def list_judge_places(session: AsyncSession, round_id: int) -> list[JudgePlace]:
+async def list_judge_places(
+    session: AsyncSession,
+    round_id: int,
+) -> Sequence[JudgePlace]:
+    """List the tournament's judges as `get_round_panels` does."""
+    round_panels = await get_round_panels(session, round_id)
+    return round_panels.places
+
+
+async def get_round_panels(session: AsyncSession, round_id: int) -> RoundPanels:
     """List the tournament's judges in order of name, and where each is in a round.
 
     A judge's conflicts are with speakers in order of ID, and then with other
@@ -60,15 +72,25 @@ async def list_judge_places(session: AsyncSession, round_id: int) -> list[JudgeP
             availability=entry.availability,
             score_in_round=entry.score_in_round,
             place=panels.place(judge_id),
+            is_free=panels.is_free(judge_id),
+            other_roles=panels.roles_to_change_to(judge_id),
+            has_given_ballot=panels.has_given_ballot(judge_id),
             accepted_conflicts=[
-                conflict for conflict in conflicts if panels.is_accepted(conflict)
+                conflict for conflict in conflicts if panels.acceptances.cover(conflict)
             ],
             unaccepted_conflicts=[
-                conflict for conflict in conflicts if not panels.is_accepted(conflict)
+                conflict
+                for conflict in conflicts
+                if not panels.acceptances.cover(conflict)
             ],
         )
         places.append(judge_place)
-    return places
+    return RoundPanels(
+        places=places,
+        roles_to_join={
+            debate_id: panels.roles_to_join(debate_id) for debate_id in panels.debates
+        },
+    )
 
 
 async def list_seats(session: AsyncSession, round_id: int) -> dict[JudgeId, Seat]:
@@ -94,11 +116,41 @@ async def count_debates_without_chair(session: AsyncSession, round_id: int) -> i
     count = await session.scalars(
         select(func.count(models.Debate.id)).where(
             models.Debate.round_id == round_id,
-            models.Debate.ballot_revision == 0,
+            ~models.is_decided(),
             ~has_chair,
         ),
     )
     return count.one()
+
+
+async def list_panels_with_places_left(
+    session: AsyncSession,
+    round_id: int,
+) -> dict[DebateId, int]:
+    """Count the judges with a vote on each panel that needs more of them.
+
+    It has only the debates that are still to be held, and that have a chair.
+    """
+    round_model = await session.get_one(models.Round, round_id)
+    is_chair = models.DebateJudge.role == JudgeRole.CHAIR
+    rows = await session.execute(
+        select(models.DebateJudge.debate_id, func.count())
+        .join(models.Debate)
+        .where(
+            models.DebateJudge.round_id == round_id,
+            models.DebateJudge.role.in_([role for role in JudgeRole if role.has_vote]),
+            ~models.is_decided(),
+        )
+        .group_by(models.DebateJudge.debate_id)
+        .having(func.count().filter(is_chair) == 1),
+    )
+    sizes = round_model.format.rules.panel_sizes
+    return {
+        DebateId(debate_id): judge_count
+        for debate_id, judge_count in rows
+        if judge_count
+        != sizes.with_room_for(judge_count, smallest=round_model.smallest_panel)
+    }
 
 
 async def count_absent_judges(session: AsyncSession, round_id: int) -> int:
@@ -110,7 +162,7 @@ async def count_absent_judges(session: AsyncSession, round_id: int) -> int:
         .join(models.Judge, models.Judge.id == models.DebateJudge.judge_id)
         .where(
             models.DebateJudge.round_id == round_id,
-            models.Debate.ballot_revision == 0,
+            ~models.is_decided(),
             misses_round(),
         ),
     )
@@ -144,7 +196,12 @@ async def move_judges(
         TabbitJudgesElsewhereError: If a judge is not where their move starts.
         TabbitJudgesHaveFeedbackError: If a judge would leave a debate in which
             they have given or received feedback.
+        TabbitJudgesHaveBallotsError: If a judge would lose their vote in a debate
+            for which they have given a ballot.
+        TabbitBallotsEnteredError: If a judge would get a vote in a debate that was
+            decided by ballots from a panel without them.
         TabbitChairTakenError: If a debate would have more than one chair.
+        TabbitTeamWithdrewError: If a judge would join a forfeited debate.
         TabbitJudgesUnavailableError: If a judge who is not available would join a
             debate that has not been held.
         TabbitConflictsNotAcceptedError: If a judge would join a debate without
@@ -202,13 +259,13 @@ async def accept_conflicts(
     debate_id: DebateId,
     judge_id: JudgeId,
     accepting: Collection[AcceptedConflict],
-) -> JudgeId | None:
+) -> JudgePlace | None:
     """Accept conflicts that a judge has with speakers or judges in their debate.
 
     One that is already accepted is accepted as it is now.
 
     Returns:
-        The judge's ID if accepted, None if the judge is not on the debate.
+        Where the judge is if accepted, None if the judge is not on the debate.
 
     Raises:
         TabbitConflictsNotFoundError: If the judge does not have one of the
@@ -229,23 +286,17 @@ async def accept_conflicts(
     conflicts = [
         conflict
         for conflict in panels.conflicts_in(judge_id, panels.seats)
-        if as_accepted(conflict) in accepting
+        if conflict.as_accepted() in accepting
     ]
     await _accept(session, round_model.tournament_id, debate_id, conflicts)
-    return judge_id
+    places = await list_judge_places(session, round_id)
+    [judge_place] = [place for place in places if place.judge.id == judge_id]
+    return judge_place
 
 
 async def load_panels(session: AsyncSession, round_model: models.Round) -> Panels:
     """Load where a round's judges are, and what decides where they can go."""
-    tournament_model = await session.get_one(
-        models.Tournament,
-        round_model.tournament_id,
-    )
-    judges = await list_judges_with_conflicts(session, round_model.tournament_id)
-    recorded_between_judges = await list_conflicts_between_judges(
-        session,
-        round_model.tournament_id,
-    )
+    pool = await load_judge_pool(session, round_model.tournament_id)
     unavailable_ids = await list_judge_ids_missing_round(session, round_model.id)
     teams = selectinload(models.Debate.teams).joinedload(models.DebateTeam.team)
     team_speakers = teams.selectinload(models.Team.speakers)
@@ -259,6 +310,19 @@ async def load_panels(session: AsyncSession, round_model: models.Round) -> Panel
             institution_conflicts.joinedload(models.SpeakerInstitutionConflict.kind),
         ),
     )
+    statuses = await list_debate_statuses(session, round_model.id)
+    panel_rows = await session.execute(
+        select(
+            models.PanelMember.debate_id,
+            models.PanelMember.judge_id,
+            models.PanelMember.attendance,
+        )
+        .join(models.Debate, models.Debate.id == models.PanelMember.debate_id)
+        .where(models.Debate.round_id == round_model.id),
+    )
+    attendances: dict[int, dict[JudgeId, Attendance]] = {}
+    for debate_id, judge_id, attendance in panel_rows:
+        attendances.setdefault(debate_id, {})[JudgeId(judge_id)] = attendance
     debates = {}
     for debate_model in debate_models:
         speaker_models = [
@@ -267,9 +331,12 @@ async def load_panels(session: AsyncSession, round_model: models.Round) -> Panel
             for speaker_model in debate_team.team.speakers
         ]
         in_order_of_id = sorted(speaker_models, key=attrgetter("id"))
-        debates[DebateId(debate_model.id)] = JudgedDebate(
+        debate_id = DebateId(debate_model.id)
+        debates[debate_id] = JudgedDebate(
+            team_ids=[debate_team.team_id for debate_team in debate_model.teams],
             speakers=[speaker_model.to_domain() for speaker_model in in_order_of_id],
-            has_ballot=debate_model.ballot_revision > 0,
+            status=statuses[debate_id],
+            panel=attendances.get(debate_id, {}),
         )
     seats = await list_seats(session, round_model.id)
     with_feedback = await list_judges_with_feedback(session, round_model.id)
@@ -282,16 +349,15 @@ async def load_panels(session: AsyncSession, round_model: models.Round) -> Panel
         round_model.id,
     )
     return Panels(
-        judges={judge.id: judge for judge in judges},
-        recorded_between_judges=recorded_between_judges,
+        pool=pool,
         unavailable={JudgeId(judge_id) for judge_id in unavailable_ids},
-        with_feedback=with_feedback,
         debates=debates,
         seats=seats,
-        accepted_with_speakers=accepted_with_speakers,
-        accepted_between_judges=accepted_between_judges,
-        same_institution_rule=tournament_model.same_institution_rule,
-        panel_institution_rule=tournament_model.panel_institution_rule,
+        acceptances=Acceptances(
+            with_speakers=accepted_with_speakers,
+            between_judges=accepted_between_judges,
+        ),
+        with_feedback=with_feedback,
     )
 
 

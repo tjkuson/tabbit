@@ -31,6 +31,7 @@ from tabbit.database.operations import room_allocation
 from tabbit.database.operations import team as team_crud
 from tabbit.database.operations import team_availability
 from tabbit.database.operations.availability import count_available
+from tabbit.database.operations.draw_schedule import is_drawn_in_advance
 from tabbit.database.schemas.judge import Judge
 from tabbit.database.schemas.round import AvailableCounts
 from tabbit.database.schemas.round import RoundDetails
@@ -38,9 +39,9 @@ from tabbit.database.schemas.tournament import Tournament
 from tabbit.database.session import SessionDep
 from tabbit.debating.announcements import Announcement
 from tabbit.debating.announcements import Unannounced
-from tabbit.debating.british_parliamentary import Turnout
 from tabbit.debating.rooms import TabbitRoomShortageError
 from tabbit.debating.rounds import RoundKind
+from tabbit.debating.turnout import Turnout
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.views.dependencies import RoundsDep
 from tabbit.http.views.dependencies import TournamentDep
@@ -55,8 +56,6 @@ _OUT_OF_DATE: Final = "The tournament has changed since you opened the page."
 
 @final
 class Grid(enum.Enum):
-    """Who or what each row of a grid is for."""
-
     TEAMS = "teams"
     JUDGES = "judges"
     ROOMS = "rooms"
@@ -75,8 +74,6 @@ class Grid(enum.Enum):
 @final
 @dataclass(frozen=True, slots=True)
 class Row:
-    """A team, judge, or room, with details that help to tell it apart."""
-
     id: int
     name: str
     details: str
@@ -92,9 +89,20 @@ class RoundSummary:
     round: RoundDetails
     available: AvailableCounts
     turnout: Turnout
+    is_drawn_with_others: bool
     moved_debates: int
     debates_without_chair: int
     absent_judges: int
+
+    @property
+    def missing_teams(self) -> int:
+        """Count the teams that the round is short of, before it is drawn on its own.
+
+        Teams can take turns to miss a round if every round is drawn at once.
+        """
+        if self.round.progress.is_drawn or self.is_drawn_with_others:
+            return 0
+        return self.turnout.missing_teams
 
     @property
     def missing_chairs(self) -> int:
@@ -108,8 +116,9 @@ class RoundSummary:
     @property
     def _debates_to_hold(self) -> int:
         if self.round.progress.is_drawn:
-            return self.round.progress.missing_ballots
-        return self.turnout.full_debates
+            return self.round.progress.to_be_held
+        else:
+            return self.turnout.full_debates
 
 
 async def _list_open_rounds(grid: Grid, rounds: RoundsDep) -> list[RoundDetails]:
@@ -160,7 +169,6 @@ async def availability_page(
     session: SessionDep,
     search: SearchText = "",
 ) -> Response:
-    """Show who or what is available for each round that can still change."""
     rows = await _list_rows(session, tournament, grid)
     page = await _describe_page(session, tournament, open_rounds, grid, rows, search)
     return templates.TemplateResponse(
@@ -316,6 +324,7 @@ async def _describe_page(
             tournament,
             grid,
         ),
+        "withdrawals": await _list_withdrawals(session, tournament, grid),
         "search": search,
     }
 
@@ -326,6 +335,7 @@ async def _summarise_rounds(
     open_rounds: Sequence[RoundDetails],
 ) -> list[RoundSummary]:
     counts = await count_available(session, tournament.id)
+    is_in_advance = await is_drawn_in_advance(session, tournament.id)
     summaries = []
     for round_ in open_rounds:
         teams = await _count_teams(session, round_, counts[round_.id])
@@ -335,7 +345,10 @@ async def _summarise_rounds(
         summary = RoundSummary(
             round=round_,
             available=counts[round_.id],
-            turnout=Turnout(teams),
+            turnout=Turnout(teams, tournament.format.rules.teams_per_debate),
+            is_drawn_with_others=(
+                is_in_advance and round_.kind == RoundKind.PRELIMINARY
+            ),
             moved_debates=moved_debates,
             debates_without_chair=without_chair,
             absent_judges=absent_judges,
@@ -366,7 +379,8 @@ async def _count_moved_debates(session: AsyncSession, round_id: int) -> int:
                 round_id,
                 announced,
             )
-            return len(changes.moved_debates)
+            changed_debates = changes.changed_debates.values()
+            return sum(changed.has_moved for changed in changed_debates)
         case _:  # pragma: no cover
             assert_never(announced)
 
@@ -387,6 +401,21 @@ async def _list_absences(
         case _:  # pragma: no cover
             assert_never(grid)
     return await list_absences(session, tournament.id)
+
+
+async def _list_withdrawals(
+    session: AsyncSession,
+    tournament: Tournament,
+    grid: Grid,
+) -> set[tuple[int, int]]:
+    """List the round ID and row ID of every box that a withdrawal rules out."""
+    match grid:
+        case Grid.TEAMS:
+            return await team_availability.list_withdrawn_teams(session, tournament.id)
+        case Grid.JUDGES | Grid.ROOMS:
+            return set()
+        case _:  # pragma: no cover
+            assert_never(grid)
 
 
 async def _list_judges_not_in_judge_break(
@@ -424,8 +453,8 @@ async def _list_rows(
                 for team in teams
             ]
         case Grid.JUDGES:
-            judges = await judge_crud.list_judges_in_tournament(session, tournament.id)
-            institutions = await institution_crud.list_institutions_in_tournament(
+            judges = await judge_crud.list_judges(session, tournament.id)
+            institutions = await institution_crud.list_institutions(
                 session,
                 tournament.id,
             )
@@ -435,7 +464,7 @@ async def _list_rows(
                 for judge in judges
             ]
         case Grid.ROOMS:
-            rooms = await room_crud.list_rooms_in_tournament(session, tournament.id)
+            rooms = await room_crud.list_rooms(session, tournament.id)
             return [Row(id=room.id, name=room.name, details="") for room in rooms]
         case _:  # pragma: no cover
             assert_never(grid)

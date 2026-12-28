@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% from "macros.html" import position_name %}
+{% macro speaker_options(speakers, chosen) %}
+{% for speaker in speakers %}
+<option value="{{ speaker.id }}"{% if speaker.id == chosen %} selected{% endif %}>{{ speaker.name }}</option>
+{% endfor %}
+{% endmacro %}
+{% block title %}Result - {{ debate.round.name }} - {{ tournament.name }}{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', path='vendor/htmx-4.0.2.js') }}" defer></script>
+{% endblock %}
+{% block content %}
+{% set result_page = url_for("wsdc_result_page", slug=tournament.slug, debate_id=debate.id) %}
+{% set form_id = "ballots" if is_typed else "walkover" %}
+{% set replacing = form_id if comparison and refusal.can_replace else "" %}
+<h1>Result for {{ debate.round.name }} in {{ debate.room.name }}</h1>
+{% include "result_refusal.html" %}
+{% if saved_absent %}
+<p>This debate is saved as a walkover. Absent: {% for team in debate.teams.values() if team.id in saved_absent %}{{ team.name }}{{ "" if loop.last else ", " }}{% endfor %}.</p>
+{% endif %}
+{% for team in debate.teams.values() if team.speakers | length < 3 %}
+<p>{{ team.name }} needs three speakers before you can save ballots. <a href="{{ url_for('team_page', slug=tournament.slug, team_id=team.id) }}" target="_blank">Add them</a> (opens in a new tab).</p>
+{% endfor %}
+{% if is_before_toss %}
+<p><a href="{{ url_for('toss_page', slug=tournament.slug, debate_id=debate.id) }}">Enter the toss</a> before you enter ballots.</p>
+{% else %}
+{% if is_elimination %}
+<p><a href="{{ url_for('toss_page', slug=tournament.slug, debate_id=debate.id) }}" target="_blank">Correct the toss</a> (opens in a new tab).</p>
+{% endif %}
+{% if judges %}
+<form
+    id="ballots"
+    method="post"
+    action="{{ url_for('save_panel_decision', slug=tournament.slug, debate_id=debate.id) }}"
+    hx-query="{{ url_for('wsdc_result_totals', slug=tournament.slug, debate_id=debate.id) }}"
+    hx-trigger="input delay:200ms"
+    hx-target="#decision"
+    hx-status:4xx="select:'main > *'"
+    hx-sync="this:replace"
+    hx-validate="false"
+>
+    <input type="hidden" name="revision" value="{{ debate.revision }}">
+    {% for side, team in debate.teams.items() %}
+    {% set speakers = draft.speakers_of(team) %}
+    {% set prefix = "speakers." ~ team.id %}
+    <input type="hidden" name="sides.{{ side.value }}" value="{{ team.id }}">
+    <fieldset>
+        <legend>{{ position_name(side) }}: {{ team.name }}</legend>
+        {% for speech in speeches %}
+        <p>
+            <label for="{{ prefix }}.gave.{{ speech.value }}">{{ speech.label | capitalize }}</label>
+            <select id="{{ prefix }}.gave.{{ speech.value }}" name="{{ prefix }}.gave.{{ speech.value }}" required>
+                <option value="">Choose a speaker</option>
+                {{ speaker_options(team.speakers, speakers.gave.get(speech)) }}
+            </select>
+        </p>
+        {% endfor %}
+        <details{% if speakers.in_place_of.values() | select | list %} open{% endif %}>
+            <summary>Substitutes</summary>
+            {% for speech in speeches if speech != speeches.REPLY %}
+            <p>
+                <label for="{{ prefix }}.in_place_of.{{ speech.value }}">{{ speech.label | capitalize }} was in the place of</label>
+                <select id="{{ prefix }}.in_place_of.{{ speech.value }}" name="{{ prefix }}.in_place_of.{{ speech.value }}">
+                    <option value="">Nobody</option>
+                    {{ speaker_options(team.speakers, speakers.in_place_of.get(speech)) }}
+                </select>
+            </p>
+            {% endfor %}
+        </details>
+    </fieldset>
+    {% endfor %}
+    {% for judge in judges %}
+    {% set ballot = draft.ballot_of(judge) %}
+    {% set prefix = "ballots." ~ judge.id %}
+    <fieldset>
+        <legend>{{ judge.name }}</legend>
+        <p>
+            <input id="{{ prefix }}.is_absent" type="checkbox" name="{{ prefix }}.is_absent" value="true"{% if ballot.is_absent %} checked{% endif %}>
+            <label for="{{ prefix }}.is_absent">Absent or withdrew, so no ballot</label>
+        </p>
+        {% for side, team in debate.teams.items() %}
+        <table>
+            <caption>{{ position_name(side) }}: {{ team.name }}</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Speech</th>
+                    {% for component in components %}
+                    <th scope="col">{{ component.label | capitalize }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for speech in speeches %}
+                {% set typed = ballot.typed(team.id, speech) %}
+                {% set refused = checked.ballots[judge.id].speeches[team.id][speech].components | default([]) if is_typed and not ballot.is_absent else [] %}
+                <tr>
+                    <th scope="row">{{ speech.label | capitalize }}</th>
+                    {% for component in speech.mark_ranges %}
+                    <td><input name="{{ prefix }}.marks.{{ team.id }}.{{ speech.value }}.{{ component.value }}" value="{{ typed.get(component, "") }}" size="4" inputmode="decimal" autocomplete="off"{% if component == components.POINTS_OF_INFORMATION %} placeholder="0"{% endif %} aria-label="{{ judge.name }}, {{ team.name }}, {{ speech.label }}, {{ component.label }}"{% if component in refused %} aria-invalid="true"{% endif %}></td>
+                    {% endfor %}
+                    {% if speech == speeches.REPLY %}
+                    <td></td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endfor %}
+        <div id="totals-{{ judge.id }}">{% include "wsdc_ballot_totals.html" %}</div>
+    </fieldset>
+    {% endfor %}
+    {% for judge in absent_and_gone %}
+    <p>
+        <input id="ballots.{{ judge.id }}.is_absent" type="checkbox" name="ballots.{{ judge.id }}.is_absent" value="true"{% if draft.ballot_of(judge).is_absent %} checked{% endif %}>
+        <label for="ballots.{{ judge.id }}.is_absent">{{ judge.name }} was absent or withdrew, and has no vote in the debate now</label>
+    </p>
+    {% endfor %}
+    <p>
+        <label for="senior-judge">Senior judge, if the ballots are evenly split</label>
+        <select id="senior-judge" name="senior_judge_id">
+            <option value="">Choose a judge</option>
+            {% for judge in judges %}
+            <option value="{{ judge.id }}"{% if judge.id == draft.senior_judge_id %} selected{% endif %}>{{ judge.name }}</option>
+            {% endfor %}
+        </select>
+    </p>
+    <div id="decision" role="status">
+        {% include "wsdc_decision.html" %}
+    </div>
+    <button>{{ "Replace the saved result" if replacing == "ballots" else "Save result" }}</button>
+</form>
+{% else %}
+<p><a href="{{ url_for('panels_page', slug=tournament.slug, round_id=debate.round.id) }}">Put judges on the debate</a> before you enter their ballots.</p>
+{% endif %}
+{% endif %}
+
+<h2>Walkover</h2>
+<form id="walkover" method="post" action="{{ url_for('save_walkover', slug=tournament.slug, debate_id=debate.id) }}">
+    <input type="hidden" name="revision" value="{{ debate.revision }}">
+    <fieldset>
+        <legend>{{ "Absent team" if is_elimination else "Absent teams" }}</legend>
+        {% for position, team in debate.teams.items() %}
+        <p>
+            <input id="absent-{{ team.id }}" name="absent" value="{{ team.id }}"{% if is_elimination %} type="radio" required{% else %} type="checkbox"{% endif %}{% if team.id in absent %} checked{% endif %}>
+            <label for="absent-{{ team.id }}">{{ team.name }} ({{ position_name(position) }})</label>
+        </p>
+        {% endfor %}
+    </fieldset>
+    <button>{{ "Replace the saved result" if replacing == "walkover" else "Save walkover" }}</button>
+</form>
+{% if debate.has_result %}
+<p><a href="{{ url_for('delete_result_page', slug=tournament.slug, debate_id=debate.id) }}">Delete this result</a>.</p>
+{% endif %}
+{% endblock %}

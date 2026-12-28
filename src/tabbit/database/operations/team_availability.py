@@ -36,6 +36,7 @@ def misses_round() -> ColumnElement[bool]:
     )
     return or_(
         is_unavailable.correlate(models.Round, models.Team),
+        models.is_withdrawn_from(models.Team.id, models.Round.id),
         and_(
             or_(is_elimination, is_drawn.correlate(models.Round)),
             ~is_in_draw.correlate(models.Round, models.Team),
@@ -49,15 +50,39 @@ async def list_team_availability(
 ) -> list[TeamAvailability]:
     """List the tournament's teams in order of name, for one round."""
     rows = await session.execute(
-        select(models.Team, misses_round())
+        select(
+            models.Team,
+            misses_round(),
+            models.is_withdrawn_from(models.Team.id, models.Round.id),
+        )
         .join(models.Round, models.Round.tournament_id == models.Team.tournament_id)
         .where(models.Round.id == round_id)
         .order_by(func.lower(models.Team.name), models.Team.id),
     )
     return [
-        TeamAvailability(team=team_model.to_schema(), is_available=not is_absent)
-        for team_model, is_absent in rows
+        TeamAvailability(
+            team=team_model.to_schema(),
+            is_available=not is_absent,
+            has_withdrawn=has_withdrawn,
+        )
+        for team_model, is_absent, has_withdrawn in rows
     ]
+
+
+async def list_withdrawn_teams(
+    session: AsyncSession,
+    tournament_id: int,
+) -> set[tuple[int, int]]:
+    """List the round ID and team ID of every round that a team withdrew before."""
+    rows = await session.execute(
+        select(models.Round.id, models.Team.id)
+        .join(models.Team, models.Team.tournament_id == models.Round.tournament_id)
+        .where(
+            models.Round.tournament_id == tournament_id,
+            models.is_withdrawn_from(models.Team.id, models.Round.id),
+        ),
+    )
+    return {(round_id, team_id) for round_id, team_id in rows}
 
 
 async def list_team_absences(

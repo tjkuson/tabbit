@@ -1,8 +1,13 @@
+from typing import assert_never
 from typing import final
 
+from sqlalchemy import CompoundSelect
+from sqlalchemy import Select
 from sqlalchemy import delete
+from sqlalchemy import exists
+from sqlalchemy import or_
 from sqlalchemy import select
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy import union
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 from sqlalchemy.orm import selectinload
@@ -12,21 +17,29 @@ from tabbit.database.operations.conflict_kind import TabbitConflictKindNotFoundE
 from tabbit.database.operations.conflict_kind import is_conflict_kind_missing
 from tabbit.database.operations.institution import TabbitInstitutionNotFoundError
 from tabbit.database.operations.institution import is_institution_missing
+from tabbit.database.operations.judge import check_judges
 from tabbit.database.operations.speaker import TabbitSpeakersNotFoundError
+from tabbit.database.schemas.conflict import ConflictParties
+from tabbit.database.schemas.conflict import JudgeAndInstitution
+from tabbit.database.schemas.conflict import JudgeAndJudge
+from tabbit.database.schemas.conflict import JudgeAndSpeaker
+from tabbit.database.schemas.conflict import ListRecordedConflictsQuery
+from tabbit.database.schemas.conflict import RecordedConflict
+from tabbit.database.schemas.conflict import RecordedConflictCreate
+from tabbit.database.schemas.conflict import SpeakerAndInstitution
 from tabbit.database.schemas.conflict import SpeakerInstitutionConflict
 from tabbit.debating.judges import Conflict
 from tabbit.debating.judges import ConflictLevel
 from tabbit.debating.judges import ConflictsBetweenJudges
-from tabbit.debating.judges import Judge
 from tabbit.debating.judges import JudgeId
 from tabbit.debating.judges import JudgeJudgeConflict
+from tabbit.debating.judges import JudgePool
 from tabbit.debating.judges import TabbitJudgesNotFoundError
-from tabbit.debating.judges import find_conflicts
 from tabbit.exceptions import TabbitError
 
 
 @final
-class TabbitSameJudgeError(TabbitError):
+class TabbitConflictAlreadyRecordedError(TabbitError):
     pass
 
 
@@ -34,9 +47,7 @@ async def list_conflicts(
     session: AsyncSession,
     tournament_id: int,
 ) -> list[Conflict]:
-    tournament_model = await session.get_one(models.Tournament, tournament_id)
-    judges = await list_judges_with_conflicts(session, tournament_id)
-    between_judges = await list_conflicts_between_judges(session, tournament_id)
+    pool = await load_judge_pool(session, tournament_id)
     institution_conflicts = selectinload(models.Speaker.institution_conflicts)
     speaker_models = await session.scalars(
         select(models.Speaker)
@@ -46,23 +57,17 @@ async def list_conflicts(
             institution_conflicts.joinedload(models.SpeakerInstitutionConflict.kind),
         ),
     )
-    return find_conflicts(
-        judges,
-        [speaker_model.to_domain() for speaker_model in speaker_models],
-        between_judges,
-        tournament_model.same_institution_rule,
-        tournament_model.panel_institution_rule,
-    )
+    speakers = [speaker_model.to_domain() for speaker_model in speaker_models]
+    return [
+        conflict
+        for judge_id in pool.judges
+        for conflict in pool.list_conflicts(judge_id, speakers, pool.judges)
+    ]
 
 
-async def list_judges_with_conflicts(
-    session: AsyncSession,
-    tournament_id: int,
-) -> list[Judge]:
-    """List a tournament's judges in order of ID, with the conflicts of each.
-
-    A conflict between two judges belongs to both of them, so it is not here.
-    """
+async def load_judge_pool(session: AsyncSession, tournament_id: int) -> JudgePool:
+    """Load a tournament's judges in order of ID, and what their conflicts depend on."""
+    tournament_model = await session.get_one(models.Tournament, tournament_id)
     institution_conflicts = selectinload(models.Judge.institution_conflicts)
     speaker_conflicts = selectinload(models.Judge.speaker_conflicts)
     judge_models = await session.scalars(
@@ -74,10 +79,20 @@ async def list_judges_with_conflicts(
             speaker_conflicts.joinedload(models.JudgeSpeakerConflict.kind),
         ),
     )
-    return [judge_model.to_domain() for judge_model in judge_models]
+    judges = [judge_model.to_domain() for judge_model in judge_models]
+    recorded_between_judges = await _list_conflicts_between_judges(
+        session,
+        tournament_id,
+    )
+    return JudgePool(
+        judges={judge.id: judge for judge in judges},
+        recorded_between_judges=recorded_between_judges,
+        same_institution_rule=tournament_model.same_institution_rule,
+        panel_institution_rule=tournament_model.panel_institution_rule,
+    )
 
 
-async def list_conflicts_between_judges(
+async def _list_conflicts_between_judges(
     session: AsyncSession,
     tournament_id: int,
 ) -> ConflictsBetweenJudges:
@@ -87,8 +102,7 @@ async def list_conflicts_between_judges(
     """
     conflict_models = await session.scalars(
         select(models.JudgeJudgeConflict)
-        .join(models.JudgeJudgeConflict.first_judge)
-        .where(models.Judge.tournament_id == tournament_id)
+        .where(models.JudgeJudgeConflict.tournament_id == tournament_id)
         .order_by(models.JudgeJudgeConflict.kind_id)
         .options(joinedload(models.JudgeJudgeConflict.kind)),
     )
@@ -99,112 +113,6 @@ async def list_conflicts_between_judges(
         between_the_two = recorded.setdefault(frozenset({first, second}), {})
         between_the_two[conflict_model.to_domain()] = conflict_model.kind.level
     return recorded
-
-
-async def record_judge_institution_conflict(
-    session: AsyncSession,
-    judge_id: int,
-    institution_id: int,
-    kind_id: int,
-) -> int | None:
-    """Record that a judge has this kind of conflict with an institution.
-
-    Returns:
-        The kind's ID if recorded, None if it already was.
-
-    Raises:
-        TabbitInstitutionNotFoundError: If the institution is not in the judge's
-            tournament.
-        TabbitConflictKindNotFoundError: If the kind is not in the judge's tournament.
-    """
-    judge_model = await session.get_one(models.Judge, judge_id)
-    tournament_id = judge_model.tournament_id
-    if await is_institution_missing(session, tournament_id, institution_id):
-        raise TabbitInstitutionNotFoundError
-    if await is_conflict_kind_missing(session, tournament_id, kind_id):
-        raise TabbitConflictKindNotFoundError
-
-    return await session.scalar(
-        insert(models.JudgeInstitutionConflict)
-        .values(
-            judge_id=judge_id,
-            institution_id=institution_id,
-            kind_id=kind_id,
-            tournament_id=tournament_id,
-        )
-        .on_conflict_do_nothing()
-        .returning(models.JudgeInstitutionConflict.kind_id),
-    )
-
-
-async def record_judge_speaker_conflict(
-    session: AsyncSession,
-    judge_id: int,
-    speaker_id: int,
-    kind_id: int,
-) -> int | None:
-    """Record that a judge has this kind of conflict with a speaker.
-
-    Returns:
-        The kind's ID if recorded, None if it already was.
-
-    Raises:
-        TabbitSpeakersNotFoundError: If the speaker is not in the judge's tournament.
-        TabbitConflictKindNotFoundError: If the kind is not in the judge's tournament.
-    """
-    judge_model = await session.get_one(models.Judge, judge_id)
-    tournament_id = judge_model.tournament_id
-    speaker_model = await session.get(models.Speaker, speaker_id)
-    if speaker_model is None or speaker_model.tournament_id != tournament_id:
-        raise TabbitSpeakersNotFoundError({speaker_id})
-    if await is_conflict_kind_missing(session, tournament_id, kind_id):
-        raise TabbitConflictKindNotFoundError
-
-    return await session.scalar(
-        insert(models.JudgeSpeakerConflict)
-        .values(
-            judge_id=judge_id,
-            speaker_id=speaker_id,
-            kind_id=kind_id,
-            tournament_id=tournament_id,
-        )
-        .on_conflict_do_nothing()
-        .returning(models.JudgeSpeakerConflict.kind_id),
-    )
-
-
-async def remove_judge_institution_conflict(
-    session: AsyncSession,
-    judge_id: int,
-    institution_id: int,
-    kind_id: int,
-) -> int | None:
-    return await session.scalar(
-        delete(models.JudgeInstitutionConflict)
-        .where(
-            models.JudgeInstitutionConflict.judge_id == judge_id,
-            models.JudgeInstitutionConflict.institution_id == institution_id,
-            models.JudgeInstitutionConflict.kind_id == kind_id,
-        )
-        .returning(models.JudgeInstitutionConflict.kind_id),
-    )
-
-
-async def remove_judge_speaker_conflict(
-    session: AsyncSession,
-    judge_id: int,
-    speaker_id: int,
-    kind_id: int,
-) -> int | None:
-    return await session.scalar(
-        delete(models.JudgeSpeakerConflict)
-        .where(
-            models.JudgeSpeakerConflict.judge_id == judge_id,
-            models.JudgeSpeakerConflict.speaker_id == speaker_id,
-            models.JudgeSpeakerConflict.kind_id == kind_id,
-        )
-        .returning(models.JudgeSpeakerConflict.kind_id),
-    )
 
 
 async def list_speaker_institution_conflicts(
@@ -223,122 +131,208 @@ async def list_speaker_institution_conflicts(
             joinedload(models.SpeakerInstitutionConflict.kind),
         ),
     )
+    return [conflict_model.to_details() for conflict_model in conflict_models]
+
+
+async def record_conflict(
+    session: AsyncSession,
+    conflict_create: RecordedConflictCreate,
+) -> RecordedConflict:
+    """Record a conflict between two parties.
+
+    Raises:
+        TabbitJudgesNotFoundError: If a judge does not exist, or two judges are not in
+            the same tournament.
+        TabbitSpeakersNotFoundError: If the speaker does not exist, or is not in the
+            judge's tournament.
+        TabbitInstitutionNotFoundError: If the institution is not in the tournament.
+        TabbitConflictKindNotFoundError: If the kind is not in the tournament.
+        TabbitConflictAlreadyRecordedError: If the two parties have a conflict of the
+            kind already.
+    """
+    between = conflict_create.between
+    match between:
+        case JudgeAndInstitution():
+            tournament_id = await _tournament_of_judge(session, between.judge_id)
+            await _check_institution(session, tournament_id, between.institution_id)
+            conflict_model = models.JudgeInstitutionConflict(
+                tournament_id=tournament_id,
+                judge_id=between.judge_id,
+                institution_id=between.institution_id,
+                kind_id=conflict_create.kind_id,
+            )
+        case JudgeAndSpeaker():
+            tournament_id = await _tournament_of_judge(session, between.judge_id)
+            speaker_tournament_id = await _tournament_of_speaker(
+                session,
+                between.speaker_id,
+            )
+            if speaker_tournament_id != tournament_id:
+                raise TabbitSpeakersNotFoundError({between.speaker_id})
+            conflict_model = models.JudgeSpeakerConflict(
+                tournament_id=tournament_id,
+                judge_id=between.judge_id,
+                speaker_id=between.speaker_id,
+                kind_id=conflict_create.kind_id,
+            )
+        case SpeakerAndInstitution():
+            tournament_id = await _tournament_of_speaker(session, between.speaker_id)
+            await _check_institution(session, tournament_id, between.institution_id)
+            conflict_model = models.SpeakerInstitutionConflict(
+                tournament_id=tournament_id,
+                speaker_id=between.speaker_id,
+                institution_id=between.institution_id,
+                kind_id=conflict_create.kind_id,
+            )
+        case JudgeAndJudge():
+            first_judge_id, second_judge_id = sorted(between.judge_ids)
+            tournament_id = await _tournament_of_judge(session, first_judge_id)
+            await check_judges(session, tournament_id, [second_judge_id])
+            conflict_model = models.JudgeJudgeConflict(
+                tournament_id=tournament_id,
+                first_judge_id=first_judge_id,
+                second_judge_id=second_judge_id,
+                kind_id=conflict_create.kind_id,
+            )
+        case _:  # pragma: no cover
+            assert_never(between)
+    if await is_conflict_kind_missing(session, tournament_id, conflict_create.kind_id):
+        raise TabbitConflictKindNotFoundError
+
+    is_recorded = await session.scalars(
+        select(
+            exists().where(
+                models.RecordedConflict.id.in_(_select_ids(between)),
+                models.RecordedConflict.kind_id == conflict_create.kind_id,
+            ),
+        ),
+    )
+    if is_recorded.one():
+        raise TabbitConflictAlreadyRecordedError
+
+    session.add(conflict_model)
+    await session.flush()
+    return conflict_model.to_schema()
+
+
+async def get_recorded_conflict(
+    session: AsyncSession,
+    conflict_id: int,
+) -> RecordedConflict | None:
+    conflict_model = await session.get(models.RecordedConflict, conflict_id)
+    if conflict_model is None:
+        return None
+
+    return conflict_model.to_schema()
+
+
+async def list_recorded_conflicts(
+    session: AsyncSession,
+    query: ListRecordedConflictsQuery,
+) -> list[RecordedConflict]:
+    """List a tournament's recorded conflicts, in the order that they were recorded."""
+    statement = (
+        select(models.RecordedConflict)
+        .where(models.RecordedConflict.tournament_id == query.tournament_id)
+        .order_by(models.RecordedConflict.id)
+    )
+    if query.judge_id is not None:
+        statement = statement.where(
+            models.RecordedConflict.id.in_(_select_ids_of_judge(query.judge_id)),
+        )
+    if query.speaker_id is not None:
+        statement = statement.where(
+            models.RecordedConflict.id.in_(_select_ids_of_speaker(query.speaker_id)),
+        )
+    conflict_models = await session.scalars(statement)
     return [conflict_model.to_schema() for conflict_model in conflict_models]
 
 
-async def record_speaker_institution_conflict(
+async def remove_conflict(session: AsyncSession, conflict_id: int) -> int | None:
+    return await session.scalar(
+        delete(models.RecordedConflict)
+        .where(models.RecordedConflict.id == conflict_id)
+        .returning(models.RecordedConflict.id),
+    )
+
+
+async def _tournament_of_judge(session: AsyncSession, judge_id: int) -> int:
+    judge_model = await session.get(models.Judge, judge_id)
+    if judge_model is None:
+        raise TabbitJudgesNotFoundError({judge_id})
+
+    return judge_model.tournament_id
+
+
+async def _tournament_of_speaker(session: AsyncSession, speaker_id: int) -> int:
+    speaker_model = await session.get(models.Speaker, speaker_id)
+    if speaker_model is None:
+        raise TabbitSpeakersNotFoundError({speaker_id})
+
+    return speaker_model.tournament_id
+
+
+async def _check_institution(
     session: AsyncSession,
-    speaker_id: int,
+    tournament_id: int,
     institution_id: int,
-    kind_id: int,
-) -> int | None:
-    """Record that a speaker has this kind of conflict with an institution.
-
-    Returns:
-        The kind's ID if recorded, None if it already was.
-
-    Raises:
-        TabbitInstitutionNotFoundError: If the institution is not in the speaker's
-            tournament.
-        TabbitConflictKindNotFoundError: If the kind is not in the speaker's
-            tournament.
-    """
-    speaker_model = await session.get_one(models.Speaker, speaker_id)
-    tournament_id = speaker_model.tournament_id
+) -> None:
     if await is_institution_missing(session, tournament_id, institution_id):
         raise TabbitInstitutionNotFoundError
-    if await is_conflict_kind_missing(session, tournament_id, kind_id):
-        raise TabbitConflictKindNotFoundError
 
-    return await session.scalar(
-        insert(models.SpeakerInstitutionConflict)
-        .values(
-            speaker_id=speaker_id,
-            institution_id=institution_id,
-            kind_id=kind_id,
-            tournament_id=tournament_id,
-        )
-        .on_conflict_do_nothing()
-        .returning(models.SpeakerInstitutionConflict.kind_id),
+
+def _select_ids(between: ConflictParties) -> Select[int]:
+    """Select the conflicts, of any kind, between two parties."""
+    match between:
+        case JudgeAndInstitution():
+            return select(models.JudgeInstitutionConflict.id).where(
+                models.JudgeInstitutionConflict.judge_id == between.judge_id,
+                models.JudgeInstitutionConflict.institution_id
+                == between.institution_id,
+            )
+        case JudgeAndSpeaker():
+            return select(models.JudgeSpeakerConflict.id).where(
+                models.JudgeSpeakerConflict.judge_id == between.judge_id,
+                models.JudgeSpeakerConflict.speaker_id == between.speaker_id,
+            )
+        case SpeakerAndInstitution():
+            return select(models.SpeakerInstitutionConflict.id).where(
+                models.SpeakerInstitutionConflict.speaker_id == between.speaker_id,
+                models.SpeakerInstitutionConflict.institution_id
+                == between.institution_id,
+            )
+        case JudgeAndJudge():
+            return select(models.JudgeJudgeConflict.id).where(
+                models.JudgeJudgeConflict.first_judge_id.in_(between.judge_ids),
+                models.JudgeJudgeConflict.second_judge_id.in_(between.judge_ids),
+            )
+        case _:  # pragma: no cover
+            assert_never(between)
+
+
+def _select_ids_of_judge(judge_id: int) -> CompoundSelect[int]:
+    return union(
+        select(models.JudgeInstitutionConflict.id).where(
+            models.JudgeInstitutionConflict.judge_id == judge_id,
+        ),
+        select(models.JudgeSpeakerConflict.id).where(
+            models.JudgeSpeakerConflict.judge_id == judge_id,
+        ),
+        select(models.JudgeJudgeConflict.id).where(
+            or_(
+                models.JudgeJudgeConflict.first_judge_id == judge_id,
+                models.JudgeJudgeConflict.second_judge_id == judge_id,
+            ),
+        ),
     )
 
 
-async def remove_speaker_institution_conflict(
-    session: AsyncSession,
-    speaker_id: int,
-    institution_id: int,
-    kind_id: int,
-) -> int | None:
-    return await session.scalar(
-        delete(models.SpeakerInstitutionConflict)
-        .where(
+def _select_ids_of_speaker(speaker_id: int) -> CompoundSelect[int]:
+    return union(
+        select(models.JudgeSpeakerConflict.id).where(
+            models.JudgeSpeakerConflict.speaker_id == speaker_id,
+        ),
+        select(models.SpeakerInstitutionConflict.id).where(
             models.SpeakerInstitutionConflict.speaker_id == speaker_id,
-            models.SpeakerInstitutionConflict.institution_id == institution_id,
-            models.SpeakerInstitutionConflict.kind_id == kind_id,
-        )
-        .returning(models.SpeakerInstitutionConflict.kind_id),
-    )
-
-
-async def record_judge_judge_conflict(
-    session: AsyncSession,
-    judge_id: int,
-    other_judge_id: int,
-    kind_id: int,
-) -> int | None:
-    """Record that two judges have this kind of conflict with each other.
-
-    It does not matter which of the two is given first.
-
-    Returns:
-        The kind's ID if recorded, None if it already was.
-
-    Raises:
-        TabbitSameJudgeError: If the two are the same judge.
-        TabbitJudgesNotFoundError: If the other judge is not in the judge's
-            tournament.
-        TabbitConflictKindNotFoundError: If the kind is not in the judge's tournament.
-    """
-    if judge_id == other_judge_id:
-        raise TabbitSameJudgeError
-
-    judge_model = await session.get_one(models.Judge, judge_id)
-    tournament_id = judge_model.tournament_id
-    other_judge_model = await session.get(models.Judge, other_judge_id)
-    if other_judge_model is None or other_judge_model.tournament_id != tournament_id:
-        raise TabbitJudgesNotFoundError({other_judge_id})
-    if await is_conflict_kind_missing(session, tournament_id, kind_id):
-        raise TabbitConflictKindNotFoundError
-
-    return await session.scalar(
-        insert(models.JudgeJudgeConflict)
-        .values(
-            first_judge_id=min(judge_id, other_judge_id),
-            second_judge_id=max(judge_id, other_judge_id),
-            kind_id=kind_id,
-            tournament_id=tournament_id,
-        )
-        .on_conflict_do_nothing()
-        .returning(models.JudgeJudgeConflict.kind_id),
-    )
-
-
-async def remove_judge_judge_conflict(
-    session: AsyncSession,
-    judge_id: int,
-    other_judge_id: int,
-    kind_id: int,
-) -> int | None:
-    """Remove one kind of conflict that two judges have with each other.
-
-    It does not matter which of the two is given first.
-    """
-    return await session.scalar(
-        delete(models.JudgeJudgeConflict)
-        .where(
-            models.JudgeJudgeConflict.first_judge_id == min(judge_id, other_judge_id),
-            models.JudgeJudgeConflict.second_judge_id == max(judge_id, other_judge_id),
-            models.JudgeJudgeConflict.kind_id == kind_id,
-        )
-        .returning(models.JudgeJudgeConflict.kind_id),
+        ),
     )

@@ -1,5 +1,6 @@
 import http
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tabbit.testing import http_client
@@ -7,17 +8,23 @@ from tabbit.testing import http_client
 
 def _make_open_break(client: TestClient, *teams: str) -> None:
     """Add a tournament with two rooms where these teams, all level, break in order."""
-    client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+    client.post(
+        "/",
+        data={
+            "name": "Manchester IV",
+            "slug": "iv",
+            "rounds": 1,
+            "format": "british_parliamentary",
+        },
+    )
     client.post("/tournaments/iv/rounds/1/delete")
     for team in teams:
         client.post(
             "/tournaments/iv/teams",
             data={
                 "name": team,
-                "first_speaker": "Alan Turing",
-                "first_institution_id": "none",
-                "second_speaker": "Emmeline Pankhurst",
-                "second_institution_id": "none",
+                "speaker_names": ["Alan Turing", "Emmeline Pankhurst"],
+                "institution_ids": ["none", "none"],
             },
         )
     client.post("/tournaments/iv/rooms", data={"names": "Room 3.204\nRoom 4.209"})
@@ -81,7 +88,15 @@ def _draw_semi_finals(client: TestClient) -> None:
 def test_elimination_round_says_what_it_waits_for() -> None:
     """A round that cannot be drawn says which category is not ready, and why."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         client.post(
             "/tournaments/iv/breaks",
             data={
@@ -127,7 +142,7 @@ def test_elimination_round_waits_for_a_preliminary_round_added_since_the_break()
 
 
 def test_elimination_round_is_drawn_from_the_break() -> None:
-    """Drawing a break's first round shows its debates and a link to each ballot."""
+    """Drawing a break's first round shows its debates and a link to each result."""
     with http_client() as client:
         _make_open_break(client, "Manchester A", "Imperial A", "Oxford A", "Zagreb A")
         client.post(
@@ -141,7 +156,10 @@ def test_elimination_round_is_drawn_from_the_break() -> None:
     assert "Open</a>: 1 debate." in before.text
     assert "Open 1" in drawn.text
     assert "Manchester A" in drawn.text
-    assert "/tournaments/iv/debates/1/elimination-ballot" in drawn.text
+    assert (
+        "/tournaments/iv/debates/1/british-parliamentary-elimination-result"
+        in drawn.text
+    )
 
 
 def test_elimination_round_needs_a_room_for_each_debate() -> None:
@@ -222,7 +240,7 @@ def test_judge_outside_the_judge_break_has_no_box_to_tick() -> None:
     """The grid, and the page of a debate that they are on, both say why."""
     with http_client() as client:
         _draw_final(client)
-        for judge in ("Marie Stopes", "Ivana Horvat"):
+        for judge in ("Mary Somerville", "Ivana Horvat"):
             client.post(
                 "/tournaments/iv/judges",
                 data={
@@ -246,91 +264,77 @@ def test_judge_outside_the_judge_break_has_no_box_to_tick() -> None:
 
 
 def test_final_has_one_winner() -> None:
-    """A final's ballot names one team, and a ballot that names two is refused."""
+    """A final's result names one team, and a result that names two is refused."""
     with http_client() as client:
         _draw_final(client)
-        page = client.get("/tournaments/iv/debates/1/elimination-ballot")
+        page = client.get(
+            "/tournaments/iv/debates/1/british-parliamentary-elimination-result"
+        )
         refused = client.post(
-            "/tournaments/iv/debates/1/elimination-ballot",
+            "/tournaments/iv/debates/1/british-parliamentary-elimination-result",
             data={
                 "revision": 0,
                 "advancing": ["opening_government", "closing_opposition"],
             },
         )
         saved = client.post(
-            "/tournaments/iv/debates/1/elimination-ballot",
+            "/tournaments/iv/debates/1/british-parliamentary-elimination-result",
             data={"revision": 0, "advancing": ["opening_government"]},
         )
 
     assert "The team that won" in page.text
-    assert refused.status_code == http.HTTPStatus.CONFLICT
+    assert refused.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
     assert "The number of teams ticked has to be 1." in refused.text
-    assert "Every ballot has been entered." in saved.text
-    assert saved.text.count(": won") == 1
+    assert "Every result has been entered." in saved.text
+    assert saved.text.count("(won)") == 1
 
 
-def test_saved_ballot_opens_for_correction() -> None:
-    """A debate's ballot page ticks the teams that were saved as advancing."""
+def test_saved_result_opens_for_correction() -> None:
+    """A debate's result page ticks the teams that were saved as advancing."""
     with http_client() as client:
         _draw_semi_finals(client)
         saved = client.post(
-            "/tournaments/iv/debates/1/elimination-ballot",
+            "/tournaments/iv/debates/1/british-parliamentary-elimination-result",
             data={
                 "revision": 0,
                 "advancing": ["opening_government", "closing_opposition"],
             },
         )
-        page = client.get("/tournaments/iv/debates/1/elimination-ballot")
+        page = client.get(
+            "/tournaments/iv/debates/1/british-parliamentary-elimination-result"
+        )
 
-    assert saved.text.count(": advanced") == 2
+    assert saved.text.count("(advanced)") == 2
     assert "The 2 teams that advance" in page.text
     assert page.text.count("checked") == 2
 
 
-def test_ballot_saved_elsewhere_is_not_replaced() -> None:
-    """A ballot from a page that was opened before another was saved is refused."""
+def test_result_saved_elsewhere_is_not_replaced() -> None:
+    """A result from a page that was opened before another was saved is refused."""
     with http_client() as client:
         _draw_final(client)
         client.post(
-            "/tournaments/iv/debates/1/elimination-ballot",
+            "/tournaments/iv/debates/1/british-parliamentary-elimination-result",
             data={"revision": 0, "advancing": ["opening_government"]},
         )
         refused = client.post(
-            "/tournaments/iv/debates/1/elimination-ballot",
+            "/tournaments/iv/debates/1/british-parliamentary-elimination-result",
             data={"revision": 0, "advancing": ["closing_opposition"]},
         )
 
     assert refused.status_code == http.HTTPStatus.CONFLICT
-    assert "Another ballot was saved for this debate" in refused.text
+    assert "its saved result is not the same as yours" in refused.text
+    assert refused.text.count("<strong>Different</strong>") == 2
+    assert "Replace the saved result</button>" in refused.text
 
 
-def test_miscounted_ballot_does_not_go_on_to_replace_one_saved_elsewhere() -> None:
-    """A ballot refused for its count still corrects the ballot its page showed."""
-    with http_client() as client:
-        _draw_final(client)
-        client.post(
-            "/tournaments/iv/debates/1/elimination-ballot",
-            data={"revision": 0, "advancing": ["opening_government"]},
-        )
-        miscounted = client.post(
-            "/tournaments/iv/debates/1/elimination-ballot",
-            data={
-                "revision": 0,
-                "advancing": ["closing_government", "closing_opposition"],
-            },
-        )
-
-    assert "The number of teams ticked has to be 1." in miscounted.text
-    assert 'name="revision" value="0"' in miscounted.text
-
-
-def test_ballot_is_fixed_once_the_next_round_is_drawn() -> None:
+def test_result_is_fixed_once_the_next_round_is_drawn() -> None:
     """A semi-final cannot be corrected after the final is drawn from it."""
     with http_client() as client:
         _draw_semi_finals(client)
         for debate_id in (1, 2):
             client.post(
-                f"/tournaments/iv/debates/{debate_id}/elimination-ballot",
+                f"/tournaments/iv/debates/{debate_id}/british-parliamentary-elimination-result",
                 data={
                     "revision": 0,
                     "advancing": ["opening_government", "opening_opposition"],
@@ -338,7 +342,7 @@ def test_ballot_is_fixed_once_the_next_round_is_drawn() -> None:
             )
         client.post("/tournaments/iv/rounds/3/draw")
         refused = client.post(
-            "/tournaments/iv/debates/1/elimination-ballot",
+            "/tournaments/iv/debates/1/british-parliamentary-elimination-result",
             data={
                 "revision": 1,
                 "advancing": ["closing_government", "closing_opposition"],
@@ -346,7 +350,7 @@ def test_ballot_is_fixed_once_the_next_round_is_drawn() -> None:
         )
 
     assert refused.status_code == http.HTTPStatus.CONFLICT
-    assert "The next round has been drawn" in refused.text
+    assert '/rounds/3" target="_blank">Delete the draw for Final</a>' in refused.text
 
 
 def test_drawn_break_is_not_pointed_out_before_its_later_rounds() -> None:
@@ -354,14 +358,14 @@ def test_drawn_break_is_not_pointed_out_before_its_later_rounds() -> None:
     with http_client() as client:
         _draw_semi_finals(client)
         client.post(
-            "/tournaments/iv/debates/1/elimination-ballot",
+            "/tournaments/iv/debates/1/british-parliamentary-elimination-result",
             data={
                 "revision": 0,
                 "advancing": ["opening_government", "opening_opposition"],
             },
         )
         client.post(
-            "/tournaments/iv/debates/2/elimination-ballot",
+            "/tournaments/iv/debates/2/british-parliamentary-elimination-result",
             data={
                 "revision": 0,
                 "advancing": ["opening_government", "opening_opposition"],
@@ -376,33 +380,51 @@ def test_drawn_break_is_not_pointed_out_before_its_later_rounds() -> None:
     assert "no longer has the best teams that can break." not in final.text
 
 
-def test_elimination_debate_has_no_ballot_for_speaker_points() -> None:
-    """The page for a preliminary ballot is not found for an elimination debate."""
+@pytest.mark.parametrize(
+    "result",
+    [
+        pytest.param(
+            "british-parliamentary-preliminary-result",
+            id="british parliamentary",
+        ),
+        pytest.param("wsdc-result", id="wsdc"),
+    ],
+)
+def test_elimination_debate_has_no_result_for_speaker_points(result: str) -> None:
+    """The pages for results with points are not found for an elimination debate."""
     with http_client() as client:
         _draw_final(client)
-        response = client.get("/tournaments/iv/debates/1/preliminary-ballot")
+        response = client.get(f"/tournaments/iv/debates/1/{result}")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
 
-def test_preliminary_debate_has_no_elimination_ballot() -> None:
-    """The page for an elimination ballot is not found for a preliminary debate."""
+def test_preliminary_debate_has_no_elimination_result() -> None:
+    """The page for an elimination result is not found for a preliminary debate."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         for team in ("Manchester A", "Imperial A", "Oxford A", "Zagreb A"):
             client.post(
                 "/tournaments/iv/teams",
                 data={
                     "name": team,
-                    "first_speaker": "Alan Turing",
-                    "first_institution_id": "none",
-                    "second_speaker": "Emmeline Pankhurst",
-                    "second_institution_id": "none",
+                    "speaker_names": ["Alan Turing", "Emmeline Pankhurst"],
+                    "institution_ids": ["none", "none"],
                 },
             )
         client.post("/tournaments/iv/rooms", data={"names": "Room 3.204"})
         client.post("/tournaments/iv/rounds/1/draw")
-        response = client.get("/tournaments/iv/debates/1/elimination-ballot")
+        response = client.get(
+            "/tournaments/iv/debates/1/british-parliamentary-elimination-result"
+        )
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
 
@@ -412,7 +434,7 @@ def test_team_page_shows_who_won_an_elimination_debate() -> None:
     with http_client() as client:
         _draw_final(client)
         client.post(
-            "/tournaments/iv/debates/1/elimination-ballot",
+            "/tournaments/iv/debates/1/british-parliamentary-elimination-result",
             data={"revision": 0, "advancing": ["opening_government"]},
         )
         team_ids = client.get("/api/v1/debates/1").json()["team_ids"]
@@ -453,7 +475,15 @@ def test_teams_are_not_ticked_for_elimination_rounds() -> None:
 def test_preliminary_round_can_be_added_after_an_elimination_round() -> None:
     """Each kind of round has its own numbers, and the final stays last."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         client.post(
             "/tournaments/iv/rounds/elimination",
             data={"sequence": 1, "name": "Final"},
@@ -487,11 +517,11 @@ def test_later_round_of_a_drawn_break_can_still_be_chosen() -> None:
         )
         page = client.get("/tournaments/iv/breaks/1")
         client.post("/tournaments/iv/breaks/1/rounds", data={"round_ids": [2, 4]})
-        rounds = client.get("/api/v1/break-categories/1/rounds").json()
+        category = client.get("/api/v1/break-categories/1").json()
 
     assert '<input type="hidden" name="round_ids" value="2">' in page.text
     assert '<label for="round-4">Grand final</label>' in page.text
-    assert rounds == {"round_ids": [2, 4]}
+    assert category["round_ids"] == [2, 4]
 
 
 def test_drawn_round_stays_before_the_other_rounds_of_its_break() -> None:
@@ -553,7 +583,15 @@ def test_round_waits_while_a_team_of_its_break_cannot_break() -> None:
 def test_elimination_round_with_another_name_does_not_take_the_same_place() -> None:
     """Only the same form sent twice is taken for a repeat."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         client.post(
             "/tournaments/iv/rounds/elimination",
             data={"sequence": 1, "name": "Open final"},
@@ -585,8 +623,8 @@ def test_later_round_of_a_drawn_break_cannot_be_deleted() -> None:
     assert refused.status_code == http.HTTPStatus.CONFLICT
 
 
-def test_standings_do_not_wait_for_the_ballots_of_an_elimination_round() -> None:
-    """Only the ballot of a preliminary round can change the standings."""
+def test_standings_do_not_wait_for_the_results_of_an_elimination_round() -> None:
+    """Only the result of a preliminary round can change the standings."""
     with http_client() as client:
         _draw_final(client)
         standings = client.get("/tournaments/iv/team-standings")

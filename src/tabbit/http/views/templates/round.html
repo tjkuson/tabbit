@@ -1,23 +1,33 @@
 {% extends "base.html" %}
-{% from "macros.html" import count, delete_form, position_name, round_delete_warning, team_result %}
+{% from "macros.html" import count, delete_form, position_name, result_links, round_delete_warning, uneven_groups_warning with context %}
 {% block title %}{{ round.name }} - {{ tournament.name }}{% endblock %}
 {% block content %}
 {% set teams_url = url_for("availability_page", slug=tournament.slug, grid="teams") %}
 {% set judges_url = url_for("availability_page", slug=tournament.slug, grid="judges") %}
 {% set rooms_url = url_for("availability_page", slug=tournament.slug, grid="rooms") %}
 <h1>{{ round.name }}</h1>
+{% for refusal in refusals %}
+<p role="alert">{{ refusal }}</p>
+{% endfor %}
 {% include "adjudication.html" %}
+{% if tournament.format.rules.has_prepared_rounds %}
+{% include "preparation.html" %}
+{% endif %}
+{% include "smallest_panel.html" %}
 {% if not round.progress.is_finished %}
 <p>Available: <a href="{{ teams_url }}">{{ count(available.teams, "team") }}</a>, <a href="{{ judges_url }}">{{ count(available.judges, "judge") }}</a>, and <a href="{{ rooms_url }}">{{ count(available.rooms, "room") }}</a>.</p>
 {% endif %}
 {% if not round.progress.is_drawn %}
 {% if turnout.teams == 0 %}
 <p>There are no teams to draw. <a href="{{ url_for('teams_page', slug=tournament.slug) }}">Add the teams</a> or <a href="{{ teams_url }}">make some available</a>.</p>
-{% elif current != round %}
+{% elif is_drawn_in_advance %}
+<p><a href="{{ url_for('preliminary_draw_page', slug=tournament.slug) }}">Draw every preliminary round at once</a>, or <a href="{{ url_for('regulations_page', slug=tournament.slug) }}">choose to draw them round by round</a>.</p>
+{% elif to_do_first %}
+{% set first = to_do_first[0] %}
 <p>
-    {{ current.name }} has to be finished first.
-    <a href="{{ url_for('round_page', slug=tournament.slug, round_id=current.id) }}">
-        {%- if current.progress.is_drawn %}Enter its {{ count(current.progress.missing_ballots, "missing ballot") }}{% else %}Draw {{ current.name }}{% endif -%}
+    {{ first.name }} has to be {{ "finished" if first.progress.is_drawn else "drawn" }} first.
+    <a href="{{ url_for('round_page', slug=tournament.slug, round_id=first.id) }}">
+        {%- if first.progress.is_drawn %}Enter its {{ count(first.progress.to_be_held, "missing result") }}{% else %}Draw {{ first.name }}{% endif -%}
     </a>.
 </p>
 {% elif not turnout.can_be_drawn %}
@@ -30,8 +40,11 @@
     {{ count(turnout.teams, "team") }} need {{ count(turnout.full_debates, "room") }}.
     <a href="{{ url_for('rooms_page', slug=tournament.slug) }}">Add {{ count(turnout.full_debates - available.rooms, "room") }}</a> or <a href="{{ rooms_url }}">make more available</a> before drawing this round.
 </p>
+{% elif unseeded_teams and unseeded_teams | length < turnout.teams %}
+<p>These teams have no <a href="{{ url_for('teams_page', slug=tournament.slug) }}">seeding group</a>, though others have one: {{ unseeded_teams | map(attribute="name") | join(", ") }}.</p>
 {% else %}
-<p>{{ count(turnout.teams, "team") }} will be drawn into {{ count(turnout.full_debates, "debate") }}.</p>
+<p>{{ count(turnout.teams, "team") }} will be drawn into {{ count(turnout.full_debates, "debate") }}.{% if unseeded_teams %} No team has a <a href="{{ url_for('teams_page', slug=tournament.slug) }}">seeding group</a>, so the draw will be by lot.{% endif %}</p>
+{{ uneven_groups_warning(tournament, uneven_groups) }}
 <form method="post" action="{{ url_for('draw_round', slug=tournament.slug, round_id=round.id) }}">
     <button>Draw {{ round.name }}</button>
 </form>
@@ -50,22 +63,22 @@
     {% for position in positions %}
     <th scope="col">{{ position_name(position) }}</th>
     {% endfor %}
-    <th scope="col">Ballot</th>
+    <th scope="col">Result</th>
 </tr>
 {% endmacro %}
 
 {% if missing %}
-<h2>Ballots to enter</h2>
+<h2>Results to enter</h2>
 <table>
     <thead>{{ debate_header() }}</thead>
     <tbody>
         {% for details in missing %}
         <tr>
-            <th scope="row">{{ details.room.name }} (<a href="{{ url_for('move_debate_page', slug=tournament.slug, debate_id=details.id) }}">move</a>)</th>
+            <th scope="row">{{ details.room.name }} ({% if details.id in without_rooms %}not available, {% endif %}<a href="{{ url_for('move_debate_page', slug=tournament.slug, debate_id=details.id) }}">move</a>)</th>
             {% for position in positions %}
             <td>{{ details.teams[position].name }}</td>
             {% endfor %}
-            <td><a href="{{ url_for('preliminary_ballot_page', slug=tournament.slug, debate_id=details.id) }}">Enter ballot</a></td>
+            <td>{{ result_links(result_pages[details.id], tournament, details.id) }}</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -78,18 +91,21 @@
     <thead>{{ debate_header() }}</thead>
     <tbody>
         {% for details in entered %}
-        {% set results = details.debate.ballot.results() %}
+        {% set team_results = results[details.id] %}
         <tr>
             <th scope="row">{{ details.room.name }}</th>
             {% for position in positions %}
-            <td>{{ team_result(details.teams[position], results[position]) }}</td>
+            {% set team = details.teams[position] %}
+            <td>{{ team.name }}: {{ team_results[team.id] }}</td>
             {% endfor %}
-            <td><a href="{{ url_for('preliminary_ballot_page', slug=tournament.slug, debate_id=details.id) }}">Correct ballot</a></td>
+            <td>{{ result_links(result_pages[details.id], tournament, details.id) }}</td>
         </tr>
         {% endfor %}
     </tbody>
 </table>
-{% else %}
+{% endif %}
+<p><a href="{{ url_for('edit_draw_page', slug=tournament.slug, round_id=round.id) }}">Edit the draw by hand</a>.</p>
+{% if round.progress.held == 0 %}
 {% include "delete_draw.html" %}
 {% endif %}
 {% endif %}

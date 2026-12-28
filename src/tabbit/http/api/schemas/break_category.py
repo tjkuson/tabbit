@@ -5,7 +5,6 @@ from typing import assert_never
 from typing import final
 
 from pydantic import MISSING
-from pydantic import AfterValidator
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
@@ -14,18 +13,9 @@ from tabbit.database.schemas import break_category as db_schemas
 from tabbit.debating import breaks
 from tabbit.debating.breaks import MultipleBreaks
 from tabbit.debating.breaks import Speakers
-from tabbit.debating.british_parliamentary import break_size
 from tabbit.http.api.schemas.fields import NonBlankStr
-from tabbit.http.api.schemas.fields import Page
-from tabbit.http.api.schemas.fields import PositiveInt64
+from tabbit.http.api.schemas.fields import StrictBreakSize
 from tabbit.http.api.schemas.fields import StrictPositiveInt64
-
-
-def _check_debating_rules(size: int) -> int:
-    return break_size(size).team_count
-
-
-type BreakSize = Annotated[StrictPositiveInt64, AfterValidator(_check_debating_rules)]
 
 
 @final
@@ -94,13 +84,29 @@ class BreakCategoryBase(BaseModel):
 class BreakCategoryCreate(BreakCategoryBase):
     model_config = ConfigDict(extra="forbid")
 
-    size: BreakSize = Field(
+    size: StrictBreakSize = Field(
         description=(
-            "The number of teams that break, which is 4 or 6 times a power of 2. "
-            "With 6 times a power of 2, the best third of the teams miss the first "
-            "elimination round."
+            "The number of teams that break. In British Parliamentary tournaments, it "
+            "is 4 or 6 times a power of 2, and with 6 times, the best third of the "
+            "teams miss the first elimination round. In WSDC tournaments, it is any "
+            "number from 2, and the best teams miss the first elimination round "
+            "unless it is a power of 2."
         ),
         examples=[16, 24, 48],
+    )
+    round_ids: list[StrictPositiveInt64] = Field(
+        default=[],
+        description=(
+            "The IDs of the elimination rounds in which the category's teams debate. "
+            "The category can be drawn when there is one for each round of its "
+            "break, and they are held in order of sequence."
+        ),
+        examples=[[6, 7, 8]],
+    )
+    excluded_team_ids: list[StrictPositiveInt64] = Field(
+        default=[],
+        description="The IDs of the teams that cannot break in the category.",
+        examples=[[9]],
     )
 
     def to_schema(self) -> db_schemas.BreakCategoryCreate:
@@ -108,9 +114,11 @@ class BreakCategoryCreate(BreakCategoryBase):
             tournament_id=self.tournament_id,
             name=self.name,
             sequence=self.sequence,
-            size=break_size(self.size),
+            size=self.size,
             multiple_breaks=self.multiple_breaks,
             eligibility=self.eligibility.to_domain(),
+            round_ids=frozenset(self.round_ids),
+            excluded_team_ids=frozenset(self.excluded_team_ids),
         )
 
 
@@ -121,6 +129,18 @@ class BreakCategory(BreakCategoryBase):
         description="The number of teams that break.",
         examples=[16, 24, 48],
     )
+    round_ids: list[int] = Field(
+        description=(
+            "The IDs of the elimination rounds in which the category's teams debate. "
+            "The category can be drawn when there is one for each round of its "
+            "break, and they are held in order of sequence."
+        ),
+        examples=[[6, 7, 8]],
+    )
+    excluded_team_ids: list[int] = Field(
+        description="The IDs of the teams that cannot break in the category.",
+        examples=[[9]],
+    )
 
     @classmethod
     def from_schema(cls, category: db_schemas.BreakCategory) -> Self:
@@ -129,9 +149,11 @@ class BreakCategory(BreakCategoryBase):
             tournament_id=category.tournament_id,
             name=category.name,
             sequence=category.sequence,
-            size=category.size.team_count,
+            size=category.bracket.team_count,
             multiple_breaks=category.multiple_breaks,
             eligibility=eligibility_from_domain(category.eligibility),
+            round_ids=[*category.round_ids],
+            excluded_team_ids=sorted(category.excluded_team_ids),
         )
 
 
@@ -141,36 +163,34 @@ class BreakCategoryPatch(BaseModel):
 
     name: NonBlankStr | MISSING = Field(default=MISSING, examples=["Open"])
     sequence: StrictPositiveInt64 | MISSING = Field(default=MISSING, examples=[1])
-    size: BreakSize | MISSING = Field(default=MISSING, examples=[16])
+    size: StrictBreakSize | MISSING = Field(default=MISSING, examples=[16])
     multiple_breaks: MultipleBreaks | MISSING = Field(
         default=MISSING,
         examples=[MultipleBreaks.ALLOWED],
     )
     eligibility: Eligibility | MISSING = MISSING
-
-    def to_schema(self) -> db_schemas.BreakCategoryPatch:
-        changes = self.model_dump(exclude={"size", "eligibility"})
-        if self.size is not MISSING:
-            changes["size"] = break_size(self.size)
-        if self.eligibility is not MISSING:
-            changes["eligibility"] = self.eligibility.to_domain()
-        return db_schemas.BreakCategoryPatch(**changes)
-
-
-@final
-class ListBreakCategoriesQuery(Page):
-    tournament_id: PositiveInt64 | None = None
-
-
-@final
-class BreakRounds(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    round_ids: list[StrictPositiveInt64] = Field(
+    round_ids: list[StrictPositiveInt64] | MISSING = Field(
+        default=MISSING,
         description=(
-            "The IDs of the elimination rounds in which the category's teams debate. "
-            "The category can be drawn when there is one for each round of its "
-            "break, and they are held in order of sequence."
+            "Once the category has debates, its drawn rounds stay first and it keeps "
+            "its number of rounds."
         ),
         examples=[[6, 7, 8]],
     )
+    excluded_team_ids: list[StrictPositiveInt64] | MISSING = Field(
+        default=MISSING,
+        description="A break that has been made keeps a team that is excluded later.",
+        examples=[[9]],
+    )
+
+    def to_schema(self) -> db_schemas.BreakCategoryPatch:
+        changes = self.model_dump(
+            exclude={"eligibility", "round_ids", "excluded_team_ids"},
+        )
+        if self.eligibility is not MISSING:
+            changes["eligibility"] = self.eligibility.to_domain()
+        if self.round_ids is not MISSING:
+            changes["round_ids"] = frozenset(self.round_ids)
+        if self.excluded_team_ids is not MISSING:
+            changes["excluded_team_ids"] = frozenset(self.excluded_team_ids)
+        return db_schemas.BreakCategoryPatch(**changes)

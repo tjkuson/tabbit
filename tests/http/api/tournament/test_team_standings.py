@@ -9,7 +9,11 @@ def _create_teams(client: TestClient) -> None:
     """Create a tournament with four teams and a room."""
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester IV", "slug": "manchesteriv"},
+        json={
+            "name": "Manchester IV",
+            "slug": "manchesteriv",
+            "format": "british_parliamentary",
+        },
     )
     for team_id in range(1, 5):
         client.post(
@@ -36,13 +40,13 @@ def _draw_round(client: TestClient, sequence: int) -> None:
     client.post(f"/api/v1/rounds/{sequence}/draw")
 
 
-def _save_ballot(
+def _save_result(
     client: TestClient,
     debate_id: int,
     points: dict[int, tuple[int, int]],
     revision: int = 0,
 ) -> None:
-    """Save a ballot using the points for each team's two speeches."""
+    """Save a result using the points for each team's two speeches."""
     debate = client.get(f"/api/v1/debates/{debate_id}").json()
     speeches = {
         position: [
@@ -52,8 +56,12 @@ def _save_ballot(
         for position, team_id in debate["team_ids"].items()
     }
     response = client.put(
-        f"/api/v1/debates/{debate_id}/ballot",
-        json={"type": "preliminary", "revision": revision, "speeches": speeches},
+        f"/api/v1/debates/{debate_id}/result",
+        json={
+            "type": "british_parliamentary_preliminary",
+            "revision": revision,
+            "speeches": speeches,
+        },
     )
     response.raise_for_status()
 
@@ -63,13 +71,13 @@ def test_standings_add_up_rounds() -> None:
     with http_client() as client:
         _create_teams(client)
         _draw_round(client, 1)
-        _save_ballot(
+        _save_result(
             client,
             debate_id=1,
             points={1: (80, 81), 2: (75, 76), 3: (70, 71), 4: (65, 66)},
         )
         _draw_round(client, 2)
-        _save_ballot(
+        _save_result(
             client,
             debate_id=2,
             points={1: (75, 75), 2: (80, 82), 3: (65, 65), 4: (70, 71)},
@@ -79,6 +87,7 @@ def test_standings_add_up_rounds() -> None:
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == [
         {
+            "type": "british_parliamentary",
             "rank": 1,
             "team_id": 2,
             "team_points": 5,
@@ -88,6 +97,7 @@ def test_standings_add_up_rounds() -> None:
             "draw_strength": 14,
         },
         {
+            "type": "british_parliamentary",
             "rank": 2,
             "team_id": 1,
             "team_points": 5,
@@ -97,6 +107,7 @@ def test_standings_add_up_rounds() -> None:
             "draw_strength": 14,
         },
         {
+            "type": "british_parliamentary",
             "rank": 3,
             "team_id": 4,
             "team_points": 1,
@@ -106,6 +117,7 @@ def test_standings_add_up_rounds() -> None:
             "draw_strength": 22,
         },
         {
+            "type": "british_parliamentary",
             "rank": 4,
             "team_id": 3,
             "team_points": 1,
@@ -118,17 +130,17 @@ def test_standings_add_up_rounds() -> None:
 
 
 def test_correction_changes_standings() -> None:
-    """Only the latest ballot for a debate counts."""
+    """Only the latest result for a debate counts."""
     with http_client() as client:
         _create_teams(client)
         _draw_round(client, 1)
-        _save_ballot(
+        _save_result(
             client,
             debate_id=1,
             points={1: (80, 80), 2: (75, 75), 3: (70, 70), 4: (65, 65)},
         )
-        saved = client.get("/api/v1/debates/1/ballot").json()
-        _save_ballot(
+        saved = client.get("/api/v1/debates/1/result").json()
+        _save_result(
             client,
             debate_id=1,
             points={1: (60, 60), 2: (75, 75), 3: (70, 70), 4: (65, 65)},
@@ -145,7 +157,7 @@ def test_elimination_rounds_do_not_count_towards_the_standings() -> None:
     with http_client() as client:
         _create_teams(client)
         _draw_round(client, 1)
-        _save_ballot(
+        _save_result(
             client,
             debate_id=1,
             points={1: (80, 81), 2: (75, 76), 3: (70, 71), 4: (65, 66)},
@@ -172,12 +184,12 @@ def test_elimination_rounds_do_not_count_towards_the_standings() -> None:
                 "kind": "elimination",
             },
         )
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [2]})
+        client.patch("/api/v1/break-categories/1", json={"round_ids": [2]})
         client.post("/api/v1/rounds/2/draw")
         client.put(
-            "/api/v1/debates/2/ballot",
+            "/api/v1/debates/2/result",
             json={
-                "type": "elimination",
+                "type": "british_parliamentary_elimination",
                 "revision": 0,
                 "advancing": ["closing_opposition"],
             },
@@ -188,8 +200,8 @@ def test_elimination_rounds_do_not_count_towards_the_standings() -> None:
     assert after == before
 
 
-def test_teams_are_level_before_any_ballots() -> None:
-    """A debate adds nothing to the standings until its ballot is saved."""
+def test_teams_are_level_before_any_results() -> None:
+    """A debate adds nothing to the standings until its result is saved."""
     with http_client() as client:
         _create_teams(client)
         _draw_round(client, 1)
@@ -204,18 +216,22 @@ def test_teams_are_level_before_any_ballots() -> None:
 
 
 def test_standings_leave_out_other_tournaments() -> None:
-    """Teams and ballots from another tournament do not appear."""
+    """Teams and results from another tournament do not appear."""
     with http_client() as client:
         _create_teams(client)
         _draw_round(client, 1)
-        _save_ballot(
+        _save_result(
             client,
             debate_id=1,
             points={1: (80, 80), 2: (75, 75), 3: (70, 70), 4: (65, 65)},
         )
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Zagreb Open", "slug": "zagrebopen"},
+            json={
+                "name": "Zagreb Open",
+                "slug": "zagrebopen",
+                "format": "british_parliamentary",
+            },
         )
         client.post("/api/v1/teams", json={"name": "Team 5", "tournament_id": 2})
         standings = client.get("/api/v1/tournaments/2/team-standings").json()

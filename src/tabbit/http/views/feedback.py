@@ -1,6 +1,5 @@
 import http
 from collections.abc import Collection
-from collections.abc import Mapping
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Annotated
@@ -18,29 +17,33 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Json
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database.operations import debate as debate_crud
 from tabbit.database.operations import feedback as crud
 from tabbit.database.operations import judge as judge_crud
-from tabbit.database.operations import panel as panel_crud
+from tabbit.database.operations import team as team_crud
+from tabbit.database.operations import tournament as tournament_crud
+from tabbit.database.operations.feedback import TabbitFeedbackAlreadyGivenError
 from tabbit.database.operations.feedback import TabbitFeedbackNotTakenError
 from tabbit.database.operations.feedback import TabbitGiverNotInDebateError
 from tabbit.database.operations.feedback import TabbitJudgeNotOnDebateError
 from tabbit.database.schemas.debate import DebateDetails
-from tabbit.database.schemas.feedback import FeedbackContent
-from tabbit.database.schemas.feedback import FeedbackFromJudge
-from tabbit.database.schemas.feedback import FeedbackFromTeam
+from tabbit.database.schemas.feedback import Feedback
+from tabbit.database.schemas.feedback import FeedbackCreate
+from tabbit.database.schemas.feedback import ListFeedbackQuery
 from tabbit.database.schemas.feedback import MissingFeedback
 from tabbit.database.schemas.judge import Judge
+from tabbit.database.schemas.team import Team
 from tabbit.database.schemas.team import TeamDetails
+from tabbit.database.schemas.tournament import Tournament
+from tabbit.database.schemas.tournament import TournamentPatch
 from tabbit.database.session import SessionDep
-from tabbit.debating.british_parliamentary import DecidedPreliminaryDebate
-from tabbit.debating.british_parliamentary import Result
+from tabbit.debating import feedback
 from tabbit.debating.feedback import Expectation
 from tabbit.debating.feedback import FeedbackExpectations
 from tabbit.debating.feedback import FromJudge
 from tabbit.debating.feedback import FromTeam
-from tabbit.debating.feedback import Giver
 from tabbit.debating.feedback import OwedByJudge
 from tabbit.debating.feedback import OwedByTeam
 from tabbit.debating.feedback import Path
@@ -48,13 +51,14 @@ from tabbit.debating.judges import JUDGE_SCORES
 from tabbit.debating.judges import JudgeId
 from tabbit.debating.judges import JudgeRole
 from tabbit.http.api.schemas.feedback import Comments
-from tabbit.http.api.schemas.feedback import PathInDebate
-from tabbit.http.api.schemas.feedback import path_from_domain
+from tabbit.http.api.schemas.feedback import Giver
+from tabbit.http.api.schemas.feedback import giver_from_domain
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.judge import JudgeScore
 from tabbit.http.views.dependencies import DebateDep
 from tabbit.http.views.dependencies import RoundDep
 from tabbit.http.views.dependencies import TournamentDep
+from tabbit.http.views.formats import describe_results
 from tabbit.http.views.templating import templates
 
 feedback_router: Final = APIRouter(prefix="/tournaments/{slug}")
@@ -89,12 +93,27 @@ class FeedbackExpectationsForm(BaseModel):
 
 
 @final
-class FeedbackForm(BaseModel):
-    """`path` is one of the choices that the page offered, which the form sends back."""
+class OfferedPath(BaseModel):
+    """Who can give feedback on whom, as the page offers it and the form sends it."""
 
     model_config = ConfigDict(extra="forbid")
 
-    path: Json[PathInDebate]
+    giver: Giver
+    judge_id: PositiveInt64
+
+    @classmethod
+    def from_domain(cls, path: Path) -> Self:
+        return cls(giver=giver_from_domain(path.giver), judge_id=path.judge_id)
+
+    def to_domain(self) -> Path:
+        return Path(self.giver.to_domain(), JudgeId(self.judge_id))
+
+
+@final
+class FeedbackForm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    path: Json[OfferedPath]
     score: JudgeScore
     comments: Comments = ""
 
@@ -104,67 +123,78 @@ class FeedbackForm(BaseModel):
 class ShownFromTeam:
     """A team's feedback, with what its IDs stand for.
 
-    `results` has the results of its debate by team ID, if that is a preliminary one
-    with a ballot.
+    `result` says how the team did, or is blank if the debate has no result.
     """
 
-    piece: FeedbackFromTeam
+    piece: Feedback
     debate: DebateDetails
     team: TeamDetails
     judge: Judge
-    results: Mapping[int, Result]
+    judge_role: JudgeRole
+    result: str
 
 
 @final
 @dataclass(frozen=True, slots=True)
 class ShownFromJudge:
-    piece: FeedbackFromJudge
+    piece: Feedback
     debate: DebateDetails
     giver: Judge
+    giver_role: JudgeRole
     judge: Judge
+    judge_role: JudgeRole
 
 
-def show_feedback_from_teams(
-    pieces: Sequence[FeedbackFromTeam],
-    debates: Sequence[DebateDetails],
-    judges: Sequence[Judge],
-) -> list[ShownFromTeam]:
-    debate_of = {details.id: details for details in debates}
-    judge_of = {judge.id: judge for judge in judges}
-    team_of = {team.id: team for details in debates for team in details.teams.values()}
-    results_of = {
-        details.id: details.debate.results()
-        for details in debates
-        if isinstance(details.debate, DecidedPreliminaryDebate)
-    }
-    return [
-        ShownFromTeam(
-            piece=piece,
-            debate=debate_of[piece.debate_id],
-            team=team_of[piece.team_id],
-            judge=judge_of[piece.judge_id],
-            results=results_of.get(piece.debate_id, {}),
-        )
-        for piece in pieces
-    ]
+@final
+@dataclass(frozen=True, slots=True)
+class ShownFeedback:
+    from_teams: Sequence[ShownFromTeam]
+    from_judges: Sequence[ShownFromJudge]
 
-
-def show_feedback_from_judges(
-    pieces: Sequence[FeedbackFromJudge],
-    debates: Sequence[DebateDetails],
-    judges: Sequence[Judge],
-) -> list[ShownFromJudge]:
-    debate_of = {details.id: details for details in debates}
-    judge_of = {judge.id: judge for judge in judges}
-    return [
-        ShownFromJudge(
-            piece=piece,
-            debate=debate_of[piece.debate_id],
-            giver=judge_of[piece.giver_id],
-            judge=judge_of[piece.judge_id],
-        )
-        for piece in pieces
-    ]
+    @classmethod
+    def of(
+        cls,
+        pieces: Sequence[Feedback],
+        debates: Sequence[DebateDetails],
+        judges: Sequence[Judge],
+    ) -> Self:
+        debate_of = {details.id: details for details in debates}
+        judge_of = {judge.id: judge for judge in judges}
+        team_of = {
+            team.id: team for details in debates for team in details.teams.values()
+        }
+        results_of = {
+            details.id: describe_results(details.debate) for details in debates
+        }
+        from_teams = []
+        from_judges = []
+        for piece in pieces:
+            details = debate_of[piece.debate_id]
+            judge_id = piece.path.judge_id
+            match piece.path.giver:
+                case FromTeam(team_id=team_id):
+                    from_team = ShownFromTeam(
+                        piece=piece,
+                        debate=details,
+                        team=team_of[team_id],
+                        judge=judge_of[judge_id],
+                        judge_role=details.judge_roles[judge_id],
+                        result=results_of[details.id].get(team_id, ""),
+                    )
+                    from_teams.append(from_team)
+                case FromJudge(judge_id=giver_id):
+                    from_judge = ShownFromJudge(
+                        piece=piece,
+                        debate=details,
+                        giver=judge_of[giver_id],
+                        giver_role=details.judge_roles[giver_id],
+                        judge=judge_of[judge_id],
+                        judge_role=details.judge_roles[judge_id],
+                    )
+                    from_judges.append(from_judge)
+                case _:  # pragma: no cover
+                    assert_never(piece.path.giver)
+        return cls(from_teams=from_teams, from_judges=from_judges)
 
 
 @final
@@ -218,7 +248,7 @@ class FeedbackToEnter:
 @final
 @dataclass(frozen=True, slots=True)
 class PathChoice:
-    path: PathInDebate
+    path: OfferedPath
     label: str
 
 
@@ -226,15 +256,13 @@ class PathChoice:
 async def feedback_expectations_page(
     request: Request,
     tournament: TournamentDep,
-    session: SessionDep,
 ) -> Response:
-    feedback_expectations = await crud.get_feedback_expectations(session, tournament.id)
     return templates.TemplateResponse(
         request=request,
         name="feedback_expectations.html",
         context={
             "tournament": tournament,
-            "feedback_expectations": feedback_expectations,
+            "feedback_expectations": tournament.feedback_expectations,
             "expectations": list(Expectation),
         },
     )
@@ -247,7 +275,8 @@ async def change_feedback_expectations(
     form: Annotated[FeedbackExpectationsForm, Form()],
     session: SessionDep,
 ) -> Response:
-    await crud.set_feedback_expectations(session, tournament.id, form.to_domain())
+    tournament_patch = TournamentPatch(feedback_expectations=form.to_domain())
+    await tournament_crud.patch_tournament(session, tournament.id, tournament_patch)
     return RedirectResponse(
         request.url_for("feedback_expectations_page", slug=tournament.slug),
         status_code=http.HTTPStatus.SEE_OTHER,
@@ -265,9 +294,9 @@ async def round_feedback_page(
     if len(debates) == 0:
         raise HTTPException(http.HTTPStatus.NOT_FOUND)
 
-    judges = await judge_crud.list_judges_in_tournament(session, tournament.id)
-    from_teams = await crud.list_feedback_from_teams_in_round(session, round_.id)
-    from_judges = await crud.list_feedback_from_judges_in_round(session, round_.id)
+    judges = await judge_crud.list_judges(session, tournament.id)
+    query = ListFeedbackQuery(tournament.id, round_id=round_.id)
+    pieces = await crud.list_feedback(session, query)
     missing = await crud.list_missing_feedback(session, round_.id)
     return templates.TemplateResponse(
         request=request,
@@ -277,8 +306,7 @@ async def round_feedback_page(
             "round": round_,
             "debates": debates,
             "to_enter": FeedbackToEnter.of(missing, debates, judges),
-            "from_teams": show_feedback_from_teams(from_teams, debates, judges),
-            "from_judges": show_feedback_from_judges(from_judges, debates, judges),
+            "given": ShownFeedback.of(pieces, debates, judges),
         },
     )
 
@@ -290,41 +318,44 @@ async def debate_feedback_page(
     debate: DebateDep,
     session: SessionDep,
 ) -> Response:
-    seats = await panel_crud.list_seats(session, debate.round.id)
-    judges = await judge_crud.list_judges_in_tournament(session, tournament.id)
-    from_teams = await crud.list_feedback_from_teams_in_debate(session, debate.id)
-    from_judges = await crud.list_feedback_from_judges_in_debate(session, debate.id)
+    context = await _describe_feedback(session, tournament, debate)
+    return templates.TemplateResponse(
+        request=request,
+        name="debate_feedback.html",
+        context=context,
+    )
+
+
+async def _describe_feedback(
+    session: AsyncSession,
+    tournament: Tournament,
+    debate: DebateDetails,
+) -> dict[str, object]:
+    judges = await judge_crud.list_judges(session, tournament.id)
+    query = ListFeedbackQuery(tournament.id, debate_id=debate.id)
+    pieces = await crud.list_feedback(session, query)
     missing = await crud.list_missing_feedback_in_debate(session, debate.id)
-    taken = await crud.list_paths_in_debate(session, debate.id)
-    roles = {
-        judge_id: seat.role
-        for judge_id, seat in seats.items()
-        if seat.debate_id == debate.id
-    }
+    possible = await crud.list_possible_feedback(session, debate.id)
     panel = [
         (JudgeId(judge.id), f"{judge.name} ({role.value})")
         for role in JudgeRole
         for judge in judges
-        if judge.id in roles and roles[JudgeId(judge.id)] == role
+        if debate.judge_roles.get(JudgeId(judge.id)) == role
     ]
     team_givers = [(FromTeam(team.id), team.name) for team in debate.teams.values()]
     judge_givers = [(FromJudge(judge_id), name) for judge_id, name in panel]
-    given = {piece.path for piece in [*from_teams, *from_judges]}
-    not_given = [path for path in taken if path not in given]
-    return templates.TemplateResponse(
-        request=request,
-        name="debate_feedback.html",
-        context={
-            "tournament": tournament,
-            "details": debate,
-            "from_teams": show_feedback_from_teams(from_teams, [debate], judges),
-            "from_judges": show_feedback_from_judges(from_judges, [debate], judges),
-            "to_enter": FeedbackToEnter.of(missing, [debate], judges),
-            "team_choices": _list_choices(team_givers, panel, not_given),
-            "judge_choices": _list_choices(judge_givers, panel, not_given),
-            "judge_scores": JUDGE_SCORES,
-        },
-    )
+    return {
+        "tournament": tournament,
+        "details": debate,
+        "given": ShownFeedback.of(pieces, [debate], judges),
+        "to_enter": FeedbackToEnter.of(missing, [debate], judges),
+        "team_choices": _list_choices(team_givers, panel, possible),
+        "judge_choices": _list_choices(judge_givers, panel, possible),
+        "judge_scores": JUDGE_SCORES,
+        "refusals": [],
+        "score": "",
+        "comments": "",
+    }
 
 
 @feedback_router.post("/debates/{debate_id:int}/feedback")
@@ -335,81 +366,84 @@ async def add_feedback(
     form: Annotated[FeedbackForm, Form()],
     session: SessionDep,
 ) -> Response:
-    """Save a piece of feedback that the debate does not have, as the page offered."""
-    path = form.path.to_domain()
-    from_teams = await crud.list_feedback_from_teams_in_debate(session, debate.id)
-    from_judges = await crud.list_feedback_from_judges_in_debate(session, debate.id)
-    if any(piece.path == path for piece in [*from_teams, *from_judges]):
-        raise HTTPException(http.HTTPStatus.CONFLICT)
-
-    content = FeedbackContent(score=form.score, comments=form.comments)
+    feedback_create = FeedbackCreate(
+        debate_id=debate.id,
+        path=form.path.to_domain(),
+        score=form.score,
+        comments=form.comments,
+    )
     try:
-        await crud.save_feedback(session, debate.id, path, content)
-    except (
-        TabbitGiverNotInDebateError,
-        TabbitJudgeNotOnDebateError,
-        TabbitFeedbackNotTakenError,
-    ) as exc:
-        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
+        await crud.create_feedback(session, feedback_create)
+    except TabbitGiverNotInDebateError, TabbitJudgeNotOnDebateError:
+        reason = "One of them is not in this debate now."
+    except TabbitFeedbackNotTakenError:
+        reason = "This debate does not take it."
+    except TabbitFeedbackAlreadyGivenError:
+        reason = "It has already been entered."
+    else:
+        return _go_to_debate_feedback(request, tournament.slug, debate)
 
-    return _go_to_debate_feedback(request, tournament.slug, debate)
+    teams = await team_crud.list_teams(session, tournament.id)
+    judges = await judge_crud.list_judges(session, tournament.id)
+    path = _describe_path(feedback_create.path, teams, judges)
+    context = await _describe_feedback(session, tournament, debate)
+    return templates.TemplateResponse(
+        request=request,
+        name="debate_feedback.html",
+        context={
+            **context,
+            "refusals": [f"The feedback from {path} has not been saved. {reason}"],
+            "score": form.score,
+            "comments": form.comments,
+        },
+        status_code=http.HTTPStatus.CONFLICT,
+    )
 
 
-@feedback_router.post(
-    "/debates/{debate_id:int}/feedback-from-teams/{team_id:int}/{judge_id:int}/delete",
-)
-async def remove_feedback_from_team(
+@feedback_router.post("/debates/{debate_id:int}/feedback/{feedback_id:int}/delete")
+async def remove_feedback(
     request: Request,
     tournament: TournamentDep,
     debate: DebateDep,
-    team_id: PositiveInt64,
-    judge_id: PositiveInt64,
+    feedback_id: PositiveInt64,
     session: SessionDep,
 ) -> Response:
-    await crud.delete_feedback_from_team(
-        session,
-        debate.id,
-        team_id=team_id,
-        judge_id=judge_id,
-    )
-    return _go_to_debate_feedback(request, tournament.slug, debate)
+    piece = await crud.get_feedback(session, feedback_id)
+    if piece is None or piece.debate_id != debate.id:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND)
 
-
-@feedback_router.post(
-    "/debates/{debate_id:int}/feedback-from-judges/{giver_id:int}/{judge_id:int}/delete",
-)
-async def remove_feedback_from_judge(
-    request: Request,
-    tournament: TournamentDep,
-    debate: DebateDep,
-    giver_id: PositiveInt64,
-    judge_id: PositiveInt64,
-    session: SessionDep,
-) -> Response:
-    await crud.delete_feedback_from_judge(
-        session,
-        debate.id,
-        giver_id=giver_id,
-        judge_id=judge_id,
-    )
+    await crud.delete_feedback(session, feedback_id)
     return _go_to_debate_feedback(request, tournament.slug, debate)
 
 
 def _list_choices(
-    givers: Sequence[tuple[Giver, str]],
+    givers: Sequence[tuple[feedback.Giver, str]],
     panel: Sequence[tuple[JudgeId, str]],
-    not_given: Collection[Path],
+    possible: Collection[Path],
 ) -> list[PathChoice]:
-    """List the feedback that named givers have still to give on a panel, by name."""
+    """List the feedback that named givers can still give on a panel, by name."""
     return [
         PathChoice(
-            path=path_from_domain(Path(giver, judge_id)),
+            path=OfferedPath.from_domain(Path(giver, judge_id)),
             label=f"{giver_name} on {judge_name}",
         )
         for giver, giver_name in givers
         for judge_id, judge_name in panel
-        if Path(giver, judge_id) in not_given
+        if Path(giver, judge_id) in possible
     ]
+
+
+def _describe_path(path: Path, teams: Sequence[Team], judges: Sequence[Judge]) -> str:
+    team_names = {team.id: team.name for team in teams}
+    judge_names = {JudgeId(judge.id): judge.name for judge in judges}
+    match path.giver:
+        case FromTeam(team_id=team_id):
+            giver_name = team_names.get(team_id, "a deleted team")
+        case FromJudge(judge_id=giver_id):
+            giver_name = judge_names.get(giver_id, "a deleted judge")
+        case _:  # pragma: no cover
+            assert_never(path.giver)
+    return f"{giver_name} on {judge_names.get(path.judge_id, 'a deleted judge')}"
 
 
 def _go_to_debate_feedback(

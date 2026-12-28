@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "macros.html" import uneven_groups_warning with context %}
+{% block title %}Draw for every preliminary round - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Draw for every preliminary round</h1>
+{% for refusal in refusals %}
+<p role="alert">{{ refusal }}</p>
+{% endfor %}
+{% if rounds %}
+<ul>
+    {% for round in rounds %}
+    <li><a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a>: {{ "drawn" if round.progress.is_drawn else "not drawn" }}</li>
+    {% endfor %}
+</ul>
+{% endif %}
+{% for obstacle in obstacles %}
+<p>{{ obstacle }}</p>
+{% endfor %}
+{% if not obstacles %}
+{% if is_drawn %}
+<details>
+    <summary>Delete this draw</summary>
+    <p>This cannot be undone.</p>
+    {% if is_announced %}
+    <p>People have been told about this draw.</p>
+    {% endif %}
+    <form method="post" action="{{ url_for('remove_preliminary_draw', slug=tournament.slug) }}">
+        {% for debate in shown_debates %}
+        <input type="hidden" name="debates" value="{{ debate.model_dump_json() }}">
+        {% endfor %}
+        <button>Delete this draw</button>
+    </form>
+</details>
+{% else %}
+{% if not is_any_team_seeded %}
+<p>No team has a <a href="{{ url_for('teams_page', slug=tournament.slug) }}">seeding group</a>, so the draw will be by lot.</p>
+{% endif %}
+{{ uneven_groups_warning(tournament, uneven_groups) }}
+<form method="post" action="{{ url_for('draw_every_preliminary_round', slug=tournament.slug) }}">
+    <button>Draw every preliminary round</button>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -9,7 +9,11 @@ def test_own_pages_can_make_changes() -> None:
         response = client.post(
             "/api/v1/tournaments",
             headers={"Origin": str(client.base_url)},
-            json={"name": "Manchester IV", "slug": "manchesteriv"},
+            json={
+                "name": "Manchester IV",
+                "slug": "manchesteriv",
+                "format": "british_parliamentary",
+            },
         )
 
     assert response.status_code == http.HTTPStatus.CREATED
@@ -21,7 +25,11 @@ def test_other_website_cannot_make_changes() -> None:
         response = client.post(
             "/",
             headers={"Origin": "https://attacker.example"},
-            data={"name": "Manchester IV", "slug": "manchesteriv"},
+            data={
+                "name": "Manchester IV",
+                "slug": "manchesteriv",
+                "format": "british_parliamentary",
+            },
         )
         tournaments = client.get("/api/v1/tournaments").json()
 

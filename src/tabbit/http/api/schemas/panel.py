@@ -13,6 +13,7 @@ from pydantic import model_validator
 from tabbit.database.schemas import judge as db_schemas
 from tabbit.debating import judges
 from tabbit.debating import panels
+from tabbit.debating.debates import DebateId
 from tabbit.debating.judges import Availability
 from tabbit.debating.judges import ConflictLevel
 from tabbit.debating.judges import JudgeRole
@@ -40,7 +41,7 @@ class Seat(BaseModel):
         return cls(type="seat", debate_id=seat.debate_id, role=seat.role)
 
     def to_domain(self) -> panels.Seat:
-        return panels.Seat(debate_id=panels.DebateId(self.debate_id), role=self.role)
+        return panels.Seat(debate_id=DebateId(self.debate_id), role=self.role)
 
 
 @final
@@ -80,7 +81,7 @@ class AcceptedConflictWithSpeaker(BaseModel):
     reason: ConflictWithSpeakerReason
 
     @classmethod
-    def from_domain(cls, accepted: panels.AcceptedConflictWithSpeaker) -> Self:
+    def from_domain(cls, accepted: judges.AcceptedConflictWithSpeaker) -> Self:
         return cls(
             type="with_speaker",
             speaker_id=accepted.speaker_id,
@@ -88,8 +89,8 @@ class AcceptedConflictWithSpeaker(BaseModel):
             reason=reason_with_speaker_from_domain(accepted.reason),
         )
 
-    def to_domain(self) -> panels.AcceptedConflictWithSpeaker:
-        return panels.AcceptedConflictWithSpeaker(
+    def to_domain(self) -> judges.AcceptedConflictWithSpeaker:
+        return judges.AcceptedConflictWithSpeaker(
             speaker_id=self.speaker_id,
             reason=self.reason.to_domain(),
             level=self.level,
@@ -108,7 +109,7 @@ class AcceptedConflictWithJudge(BaseModel):
     reason: ConflictWithJudgeReason
 
     @classmethod
-    def from_domain(cls, accepted: panels.AcceptedConflictWithJudge) -> Self:
+    def from_domain(cls, accepted: judges.AcceptedConflictWithJudge) -> Self:
         return cls(
             type="with_judge",
             other_judge_id=accepted.other_judge_id,
@@ -116,8 +117,8 @@ class AcceptedConflictWithJudge(BaseModel):
             reason=reason_with_judge_from_domain(accepted.reason),
         )
 
-    def to_domain(self) -> panels.AcceptedConflictWithJudge:
-        return panels.AcceptedConflictWithJudge(
+    def to_domain(self) -> judges.AcceptedConflictWithJudge:
+        return judges.AcceptedConflictWithJudge(
             other_judge_id=judges.JudgeId(self.other_judge_id),
             reason=self.reason.to_domain(),
             level=self.level,
@@ -131,12 +132,12 @@ type AcceptedConflict = Annotated[
 
 
 def accepted_conflict_from_domain(
-    accepted: panels.AcceptedConflict,
+    accepted: judges.AcceptedConflict,
 ) -> AcceptedConflict:
     match accepted:
-        case panels.AcceptedConflictWithSpeaker():
+        case judges.AcceptedConflictWithSpeaker():
             return AcceptedConflictWithSpeaker.from_domain(accepted)
-        case panels.AcceptedConflictWithJudge():
+        case judges.AcceptedConflictWithJudge():
             return AcceptedConflictWithJudge.from_domain(accepted)
         case _:  # pragma: no cover
             assert_never(accepted)
@@ -179,7 +180,6 @@ class JudgeMove(BaseModel):
 
     @model_validator(mode="after")
     def check_debating_rules(self) -> Self:
-        """Build the domain object, which raises an error if a rule is broken."""
         self.to_domain()
         return self
 

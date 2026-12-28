@@ -18,7 +18,9 @@
     {% endif %}
 </p>
 {% elif current.progress.is_drawn %}
-<p><a href="{{ url_for('round_page', slug=tournament.slug, round_id=current.id) }}">Enter the ballots for {{ current.name }}</a>. {{ count(current.progress.missing_ballots, "ballot") }} still to enter.</p>
+<p><a href="{{ url_for('round_page', slug=tournament.slug, round_id=current.id) }}">Enter the results for {{ current.name }}</a>. {{ count(current.progress.to_be_held, "result") }} still to enter.</p>
+{% elif is_drawn_in_advance and current.kind.value == "preliminary" %}
+<p><a href="{{ url_for('preliminary_draw_page', slug=tournament.slug) }}">Draw every preliminary round</a>.</p>
 {% else %}
 <p><a href="{{ url_for('round_page', slug=tournament.slug, round_id=current.id) }}">Draw {{ current.name }}</a>.</p>
 {% endif %}
@@ -40,7 +42,7 @@
                 {% if round.progress.is_finished %}
                 Finished
                 {% elif round.progress.is_drawn %}
-                {{ round.progress.ballots }} of {{ count(round.progress.debates, "ballot") }} entered
+                {{ round.progress.held }} of {{ count(round.progress.held + round.progress.to_be_held, "result") }} entered
                 {% else %}
                 Not drawn
                 {% endif %}
@@ -50,7 +52,7 @@
     </tbody>
 </table>
 {% endif %}
-{% if not is_elimination_round_drawn %}
+{% if can_add_preliminary_round %}
 <form method="post" action="{{ url_for('add_preliminary_round', slug=tournament.slug) }}">
     <input type="hidden" name="sequence" value="{{ next_sequence }}">
     <button>Add Round {{ next_sequence }}</button>
@@ -69,6 +71,9 @@
     </datalist>
     <button>Add elimination round</button>
 </form>
+{% for page in format_pages %}
+<p><a href="{{ url_for(page.route, slug=tournament.slug) }}">{{ page.label }}</a>.</p>
+{% endfor %}
 {% if rounds %}
 <p><a href="{{ url_for('availability_page', slug=tournament.slug, grid='teams') }}">Plan who is available for each round</a>.</p>
 {% endif %}
@@ -82,6 +87,13 @@
 <h2>Judges</h2>
 <p>{{ count(judge_count, "judge") }}. <a href="{{ url_for('judges_page', slug=tournament.slug) }}">See or add judges</a>.</p>
 <p><a href="{{ url_for('feedback_expectations_page', slug=tournament.slug) }}">Choose who gives feedback on whom</a>.</p>
+{% if rounds %}
+<form method="post" action="{{ url_for('change_smallest_panels', slug=tournament.slug) }}">
+    <label for="smallest-panel">Minimum panel size, in every round</label>
+    <input id="smallest-panel" name="smallest_panel" type="number" min="1" step="{{ tournament.format.rules.panel_sizes.step }}" required>
+    <button>Save</button>
+</form>
+{% endif %}
 
 <h2>Rooms</h2>
 <p>{{ count(room_count, "room") }}. <a href="{{ url_for('rooms_page', slug=tournament.slug) }}">See or add rooms</a>.</p>

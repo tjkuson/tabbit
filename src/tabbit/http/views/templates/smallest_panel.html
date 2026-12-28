@@ -1,0 +1,5 @@
+<form method="post" action="{{ url_for('change_smallest_panel', slug=tournament.slug, round_id=round.id) }}">
+    <label for="smallest-panel">Minimum panel size</label>
+    <input id="smallest-panel" name="smallest_panel" type="number" min="1" step="{{ tournament.format.rules.panel_sizes.step }}" value="{{ round.smallest_panel }}" required>
+    <button>Save minimum panel size</button>
+</form>

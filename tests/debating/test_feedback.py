@@ -12,34 +12,19 @@ from tabbit.debating.rounds import Adjudication
 from tabbit.debating.rounds import RoundKind
 
 
-@pytest.mark.parametrize(
-    "debate",
-    [
-        pytest.param(
-            Debate(
-                team_ids=[1, 2, 3, 4],
-                roles={JudgeId(1): JudgeRole.CHAIR, JudgeId(2): JudgeRole.PANELLIST},
-                round_kind=RoundKind.ELIMINATION,
-                adjudication=Adjudication.OPEN,
-                has_ballot=True,
-            ),
-            id="elimination-round",
-        ),
-        pytest.param(
-            Debate(
-                team_ids=[1, 2, 3, 4],
-                roles={JudgeId(1): JudgeRole.TRAINEE},
-                round_kind=RoundKind.PRELIMINARY,
-                adjudication=Adjudication.OPEN,
-                has_ballot=True,
-            ),
-            id="panel-of-one-trainee",
-        ),
-    ],
-)
-def test_no_feedback_is_owed_without_a_preliminary_adjudication(debate: Debate) -> None:
-    """Nobody owes any in an elimination round. A trainee delivers no adjudication."""
-    assert FeedbackExpectations.wudc().owed(debate) == []
+def test_feedback_in_an_elimination_round_is_taken_but_not_owed() -> None:
+    debate = Debate(
+        team_ids=[1],
+        roles={JudgeId(1): JudgeRole.CHAIR},
+        judged_by=[JudgeId(1)],
+        round_kind=RoundKind.ELIMINATION,
+        adjudication=Adjudication.OPEN,
+        is_decided=True,
+    )
+    expectations = FeedbackExpectations.wudc()
+
+    assert expectations.taken(debate) == [Path(FromTeam(1), JudgeId(1))]
+    assert expectations.owed(debate) == []
 
 
 @pytest.mark.parametrize(
@@ -73,10 +58,7 @@ def test_team_gives_feedback_on_a_judge_who_delivered_the_adjudication(
     adjudication: Adjudication,
     taken: list[Path],
 ) -> None:
-    """A trainee delivers none, and nobody does in a closed round.
-
-    Feedback is taken in an elimination round, where none is owed.
-    """
+    """A trainee delivers none, and nobody does in a closed round."""
     debate = Debate(
         team_ids=[1],
         roles={
@@ -84,12 +66,36 @@ def test_team_gives_feedback_on_a_judge_who_delivered_the_adjudication(
             JudgeId(2): JudgeRole.PANELLIST,
             JudgeId(3): JudgeRole.TRAINEE,
         },
-        round_kind=RoundKind.ELIMINATION,
+        judged_by=[JudgeId(1), JudgeId(2), JudgeId(3)],
+        round_kind=RoundKind.PRELIMINARY,
         adjudication=adjudication,
-        has_ballot=False,
+        is_decided=True,
     )
 
     assert FeedbackExpectations.wudc().taken(debate) == taken
+
+
+def test_judge_who_left_before_the_end_has_no_part_in_feedback() -> None:
+    """Judge 2 did not hear the whole debate, or join in deciding it."""
+    debate = Debate(
+        team_ids=[1],
+        roles={
+            JudgeId(1): JudgeRole.CHAIR,
+            JudgeId(2): JudgeRole.PANELLIST,
+            JudgeId(3): JudgeRole.PANELLIST,
+        },
+        judged_by=[JudgeId(1), JudgeId(3)],
+        round_kind=RoundKind.PRELIMINARY,
+        adjudication=Adjudication.OPEN,
+        is_decided=True,
+    )
+
+    assert FeedbackExpectations.wudc().taken(debate) == [
+        Path(FromTeam(1), JudgeId(1)),
+        Path(FromTeam(1), JudgeId(3)),
+        Path(FromJudge(JudgeId(1)), JudgeId(3)),
+        Path(FromJudge(JudgeId(3)), JudgeId(1)),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -156,10 +162,7 @@ def test_feedback_between_judges_follows_the_expectation_for_their_roles(
     judge_role: JudgeRole,
     expectation: Expectation,
 ) -> None:
-    """No two expectations from one role, on one role, or between two roles agree.
-
-    A debate has one chair, so nothing is taken from a chair on a chair.
-    """
+    """A debate has one chair, so nothing is taken from a chair on a chair."""
     expectations = FeedbackExpectations(
         from_teams=Expectation.NOT_TAKEN,
         chair_on_panellist=Expectation.EXPECTED,
@@ -171,14 +174,5 @@ def test_feedback_between_judges_follows_the_expectation_for_their_roles(
         trainee_on_panellist=Expectation.ACCEPTED,
         trainee_on_trainee=Expectation.NOT_TAKEN,
     )
-    debate = Debate(
-        team_ids=[1, 2, 3, 4],
-        roles={JudgeId(1): giver_role, JudgeId(2): judge_role},
-        round_kind=RoundKind.PRELIMINARY,
-        adjudication=Adjudication.OPEN,
-        has_ballot=True,
-    )
 
-    path = Path(FromJudge(JudgeId(1)), JudgeId(2))
-
-    assert expectations.for_path(path, debate) == expectation
+    assert expectations.judge_on_judge(giver_role, judge_role) == expectation

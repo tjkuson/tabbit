@@ -4,9 +4,9 @@ from typing import final
 
 @final
 class Tags(enum.Enum):
-    BALLOT = "ballot"
+    RESULT = "result"
     BREAK = "break"
-    CONFLICT_KIND = "conflict kind"
+    CONFLICT = "conflict"
     DEBATE = "debate"
     FEEDBACK = "feedback"
     INSTITUTION = "institution"
@@ -19,3 +19,4 @@ class Tags(enum.Enum):
     TAG = "tag"
     TEAM = "team"
     TOURNAMENT = "tournament"
+    WSDC = "wsdc"

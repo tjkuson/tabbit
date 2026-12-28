@@ -1,9 +1,12 @@
 import random
+from collections.abc import Collection
 from collections.abc import Mapping
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import final
 
+from tabbit.debating.debates import DebateId
+from tabbit.debating.rounds import DebateStatus
 from tabbit.debating.rounds import TabbitOtherDrawError
 from tabbit.debating.rounds import TabbitRoundFinishedError
 from tabbit.exceptions import TabbitError
@@ -34,10 +37,10 @@ class TabbitDebateHeldError(TabbitError):
 @final
 @dataclass(frozen=True, slots=True)
 class PlacedDebate:
-    """Where a debate is. Once it has a ballot, it has been held and cannot move."""
+    """Where a debate is, which it cannot leave once it has been held."""
 
     room_id: int
-    has_ballot: bool
+    status: DebateStatus
 
 
 @final
@@ -45,54 +48,95 @@ class PlacedDebate:
 class RoomAllocation:
     """The rooms that a round can use, in order of use, and where its debates are.
 
-    Debates and rooms are given by their IDs.
+    Rooms are given by their IDs.
     """
 
     available: Sequence[int]
-    debates: Mapping[int, PlacedDebate]
+    debates: Mapping[DebateId, PlacedDebate]
 
     def spare_rooms(self) -> list[int]:
         used = {debate.room_id for debate in self.debates.values()}
         return [room_id for room_id in self.available if room_id not in used]
 
-    def replace_lost_rooms(self) -> dict[int, int]:
-        """Find the first spare room for each debate whose room is not available.
+    def list_swaps(self, debate_id: DebateId) -> list[DebateId]:
+        if self.debates[debate_id].room_id not in self.available:
+            return []
+        return [
+            other_id
+            for other_id, other in self.debates.items()
+            if other_id != debate_id
+            and other.status != DebateStatus.HELD
+            and other.room_id in self.available
+        ]
+
+    def check_unfinished(self) -> None:
+        """Check that the round could still use another room.
 
         Raises:
-            TabbitRoundFinishedError: If every debate has a ballot.
-            TabbitRoomShortageError: If there are too few spare rooms.
+            TabbitRoundFinishedError: If every debate in it has been held.
         """
-        still_to_hold = {
-            debate_id: debate
-            for debate_id, debate in self.debates.items()
-            if not debate.has_ballot
-        }
-        if len(self.debates) > 0 and len(still_to_hold) == 0:
+        if {debate.status for debate in self.debates.values()} == {DebateStatus.HELD}:
             raise TabbitRoundFinishedError
 
+    def list_debates_without_rooms(self) -> list[DebateId]:
+        """List the debates still to be held in rooms that are not available."""
+        return [
+            debate_id
+            for debate_id, debate in self.debates.items()
+            if debate.status == DebateStatus.TO_BE_HELD
+            and debate.room_id not in self.available
+        ]
+
+    def replace_lost_rooms(
+        self,
+        debate_ids: Collection[DebateId],
+    ) -> dict[DebateId, int]:
+        """Find the first spare room for each of these debates that needs one.
+
+        Once there are none, a debate swaps rooms with one that is forfeited.
+
+        Raises:
+            TabbitRoomShortageError: If there are too few rooms.
+        """
         moving = [
             debate_id
-            for debate_id, debate in still_to_hold.items()
-            if debate.room_id not in self.available
+            for debate_id in self.list_debates_without_rooms()
+            if debate_id in debate_ids
         ]
-        spare = self.spare_rooms()
-        if len(spare) < len(moving):
-            raise TabbitRoomShortageError(len(moving) - len(spare))
+        forfeited = {
+            debate.room_id: debate_id
+            for debate_id, debate in self.debates.items()
+            if debate.status == DebateStatus.FORFEITED
+        }
+        free = [
+            *self.spare_rooms(),
+            *(room_id for room_id in self.available if room_id in forfeited),
+        ]
+        if len(free) < len(moving):
+            raise TabbitRoomShortageError(len(moving) - len(free))
 
-        return dict(zip(moving, spare, strict=False))
+        new_rooms = {}
+        for debate_id, room_id in zip(moving, free, strict=False):
+            new_rooms[debate_id] = room_id
+            if room_id in forfeited:
+                new_rooms[forfeited[room_id]] = self.debates[debate_id].room_id
+        return new_rooms
 
-    def check_moves(self, new_rooms: Mapping[int, int]) -> None:
+    def check_moves(self, new_rooms: Mapping[DebateId, int]) -> None:
         """Check that debates can move to their new rooms, all at the same time.
 
         Raises:
             TabbitOtherDrawError: If a debate that would move is not in the round.
-            TabbitDebateHeldError: If a debate that would move has a ballot.
+            TabbitDebateHeldError: If a debate that would move has been held.
             TabbitRoomUnavailableError: If the round cannot use one of the rooms.
             TabbitRoomTakenError: If two debates would be in the same room.
         """
         if any(debate_id not in self.debates for debate_id in new_rooms):
             raise TabbitOtherDrawError
-        if any(self.debates[debate_id].has_ballot for debate_id in new_rooms):
+        if any(
+            self.debates[debate_id].status == DebateStatus.HELD
+            for debate_id in new_rooms
+        ):
             raise TabbitDebateHeldError
         if any(room_id not in self.available for room_id in new_rooms.values()):
             raise TabbitRoomUnavailableError

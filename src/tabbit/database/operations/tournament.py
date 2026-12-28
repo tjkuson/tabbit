@@ -1,14 +1,17 @@
+from typing import assert_never
 from typing import final
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
-from tabbit.database.schemas.tournament import ListTournamentsQuery
+from tabbit.database.operations.wsdc import check_regulations
 from tabbit.database.schemas.tournament import Tournament
 from tabbit.database.schemas.tournament import TournamentCreate
 from tabbit.database.schemas.tournament import TournamentPatch
-from tabbit.debating.feedback import FeedbackExpectations
+from tabbit.debating import british_parliamentary
+from tabbit.debating import wsdc
+from tabbit.debating.formats import Regulations
 from tabbit.exceptions import TabbitError
 from tabbit.sentinel import Unset
 
@@ -23,11 +26,16 @@ class TabbitTournamentNotFoundError(TabbitError):
     pass
 
 
+@final
+class TabbitSettingNotInFormatError(TabbitError):
+    pass
+
+
 async def create_tournament(
     session: AsyncSession,
     tournament_create: TournamentCreate,
 ) -> Tournament:
-    """Create a tournament, which takes the feedback that the WUDC manual lists.
+    """Create a tournament.
 
     Raises:
         TabbitSlugTakenError: If another tournament has the slug.
@@ -35,17 +43,51 @@ async def create_tournament(
     if await get_tournament_by_slug(session, tournament_create.slug) is not None:
         raise TabbitSlugTakenError(f"The slug {tournament_create.slug} is taken.")
 
-    tournament_model = models.Tournament(
-        name=tournament_create.name,
-        abbreviation=tournament_create.abbreviation,
-        slug=tournament_create.slug,
-        same_institution_rule=tournament_create.same_institution_rule,
-        panel_institution_rule=tournament_create.panel_institution_rule,
-    )
-    tournament_model.set_feedback_expectations(FeedbackExpectations.wudc())
+    tournament_model = _new_model(tournament_create.regulations)
+    tournament_model.name = tournament_create.name
+    tournament_model.abbreviation = tournament_create.abbreviation
+    tournament_model.slug = tournament_create.slug
+    tournament_model.same_institution_rule = tournament_create.same_institution_rule
+    tournament_model.panel_institution_rule = tournament_create.panel_institution_rule
+    tournament_model.set_feedback_expectations(tournament_create.feedback_expectations)
     session.add(tournament_model)
     await session.flush()
     return tournament_model.to_schema()
+
+
+def _new_model(regulations: Regulations) -> models.Tournament:
+    match regulations:
+        case british_parliamentary.Regulations():
+            return models.BritishParliamentaryTournament()
+        case wsdc.Regulations():
+            return models.WsdcTournament(
+                draw_method=regulations.draw_method,
+                ballot_count=regulations.ballot_count,
+            )
+        case _:  # pragma: no cover
+            assert_never(regulations)
+
+
+async def _change_regulations(
+    session: AsyncSession,
+    tournament_model: models.Tournament,
+    draw_method: wsdc.DrawMethod | Unset,
+    ballot_count: wsdc.BallotCount | Unset,
+) -> None:
+    if draw_method is Unset and ballot_count is Unset:
+        return
+    if not isinstance(tournament_model, models.WsdcTournament):
+        raise TabbitSettingNotInFormatError
+
+    current = tournament_model.regulations()
+    regulations = wsdc.Regulations(
+        draw_method=current.draw_method if draw_method is Unset else draw_method,
+        ballot_count=current.ballot_count if ballot_count is Unset else ballot_count,
+    )
+    await check_regulations(session, tournament_model.id, regulations)
+    tournament_model.draw_method = regulations.draw_method
+    tournament_model.ballot_count = regulations.ballot_count
+    await session.flush()
 
 
 async def get_tournament(
@@ -81,11 +123,22 @@ async def patch_tournament(
 
     Raises:
         TabbitSlugTakenError: If another tournament has the new slug.
+        TabbitSettingNotInFormatError: If the format does not have one of the settings.
+        TabbitDrawMethodInUseError: If a preliminary round is drawn, and the others
+            would be drawn in another way.
+        TabbitBallotCountInUseError: If an elimination round is drawn, from teams that
+            were ranked by how ballots are counted now.
     """
     tournament_model = await session.get(models.Tournament, tournament_id)
     if tournament_model is None:
         return None
 
+    await _change_regulations(
+        session,
+        tournament_model,
+        tournament_patch.draw_method,
+        tournament_patch.ballot_count,
+    )
     if tournament_patch.slug is not Unset:
         slug_owner = await get_tournament_by_slug(session, tournament_patch.slug)
         if slug_owner is not None and slug_owner.id != tournament_id:
@@ -101,6 +154,10 @@ async def patch_tournament(
         tournament_model.panel_institution_rule = (
             tournament_patch.panel_institution_rule
         )
+    if tournament_patch.feedback_expectations is not Unset:
+        tournament_model.set_feedback_expectations(
+            tournament_patch.feedback_expectations,
+        )
 
     await session.flush()
     return tournament_model.to_schema()
@@ -108,32 +165,14 @@ async def patch_tournament(
 
 async def list_tournaments(
     session: AsyncSession,
-    list_tournaments_query: ListTournamentsQuery,
+    *,
+    slug: str | None = None,
 ) -> list[Tournament]:
-    query = (
-        select(models.Tournament)
-        .order_by(models.Tournament.id)
-        .offset(list_tournaments_query.offset)
-        .limit(list_tournaments_query.limit)
-    )
-    if list_tournaments_query.name is not None:
-        query = query.filter(
-            models.Tournament.name.icontains(
-                list_tournaments_query.name,
-                autoescape=True,
-            )
-        )
-
-    result = await session.execute(query)
-    tournaments = result.scalars().all()
-    return [tournament.to_schema() for tournament in tournaments]
-
-
-async def list_all_tournaments(session: AsyncSession) -> list[Tournament]:
-    """List every tournament, in the order that they were added."""
-    tournament_models = await session.scalars(
-        select(models.Tournament).order_by(models.Tournament.id),
-    )
+    """List every tournament, or the one with a slug, in the order they were added."""
+    statement = select(models.Tournament).order_by(models.Tournament.id)
+    if slug is not None:
+        statement = statement.where(models.Tournament.slug == slug)
+    tournament_models = await session.scalars(statement)
     return [tournament_model.to_schema() for tournament_model in tournament_models]
 
 

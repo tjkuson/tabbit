@@ -15,6 +15,7 @@ def _add_two_of_each(client: TestClient) -> None:
                 "name": f"{city} Open",
                 "abbreviation": city,
                 "slug": f"open{tournament_id}",
+                "format": "wsdc",
             },
         )
         client.post(
@@ -106,13 +107,20 @@ def _add_two_of_each(client: TestClient) -> None:
                 "name": "Imperial IV",
                 "abbreviation": "IIV",
                 "slug": "imperialiv",
+                "format": "wsdc",
                 "same_institution_rule": "avoid",
                 "panel_institution_rule": "never",
             },
         ),
         (
             "/api/v1/teams",
-            {"name": "Imperial A", "abbreviation": "Imp A", "tournament_id": 1},
+            {
+                "name": "Imperial A",
+                "abbreviation": "Imp A",
+                "tournament_id": 1,
+                "kind": "swing",
+                "seeding_group": "b",
+            },
         ),
         ("/api/v1/institutions", {"name": "Imperial", "tournament_id": 1}),
         ("/api/v1/speakers", {"name": "Ada", "team_id": 1, "institution_id": 1}),
@@ -140,6 +148,8 @@ def _add_two_of_each(client: TestClient) -> None:
                 "tournament_id": 1,
                 "kind": "elimination",
                 "adjudication": "closed",
+                "preparation_choice": "prepared",
+                "smallest_panel": 5,
             },
         ),
         (
@@ -175,7 +185,7 @@ def test_created_resource_can_be_fetched(
         fetched = client.get(created.headers["Location"])
 
     assert created.status_code == http.HTTPStatus.CREATED
-    assert created.json() == {"id": 3} | fields
+    assert created.json().items() >= ({"id": 3} | fields).items()
     assert fetched.json() == created.json()
 
 
@@ -189,6 +199,8 @@ def test_created_resource_can_be_fetched(
         ("/api/v1/tournaments/1", {"panel_institution_rule": "ignore"}),
         ("/api/v1/teams/1", {"name": "Manchester B"}),
         ("/api/v1/teams/1", {"abbreviation": None}),
+        ("/api/v1/teams/1", {"kind": "swing"}),
+        ("/api/v1/teams/1", {"seeding_group": "a"}),
         ("/api/v1/institutions/1", {"name": "Imperial"}),
         ("/api/v1/institutions/1", {}),
         ("/api/v1/speakers/1", {"name": "Ada"}),
@@ -196,7 +208,6 @@ def test_created_resource_can_be_fetched(
         ("/api/v1/judges/1", {"name": "Ada"}),
         ("/api/v1/judges/1", {"institution_id": None}),
         ("/api/v1/judges/1", {"highest_role": "trainee"}),
-        ("/api/v1/judges/1", {"base_score": 8}),
         ("/api/v1/rooms/1", {"name": "Room 3.204"}),
         ("/api/v1/rooms/1", {}),
         ("/api/v1/conflict-kinds/1", {"name": "Former teammate"}),
@@ -204,6 +215,8 @@ def test_created_resource_can_be_fetched(
         ("/api/v1/rounds/1", {"name": "Opening round"}),
         ("/api/v1/rounds/1", {"abbreviation": None}),
         ("/api/v1/rounds/1", {"sequence": 2}),
+        ("/api/v1/rounds/1", {"preparation_choice": "prepared"}),
+        ("/api/v1/rounds/1", {"smallest_panel": 5}),
         ("/api/v1/motions/1", {"text": "This house would stay in Manchester"}),
         ("/api/v1/motions/1", {"infoslide": None}),
         ("/api/v1/tags/1", {"name": "ESL"}),
@@ -244,7 +257,14 @@ def test_only_the_fields_sent_are_changed(
 @pytest.mark.parametrize(
     ("path", "fields"),
     [
-        ("/api/v1/tournaments", {"name": "Imperial IV", "slug": "imperialiv"}),
+        (
+            "/api/v1/tournaments",
+            {
+                "name": "Imperial IV",
+                "slug": "imperialiv",
+                "format": "british_parliamentary",
+            },
+        ),
         ("/api/v1/teams", {"name": "Imperial A", "tournament_id": 1}),
         ("/api/v1/institutions", {"name": "Imperial", "tournament_id": 1}),
         ("/api/v1/speakers", {"name": "Ada", "team_id": 1, "institution_id": None}),
@@ -313,6 +333,7 @@ def test_deleted_resource_stays_deleted(
         ("/api/v1/motions/1", "Motion not found."),
         ("/api/v1/tags/1", "Tag not found."),
         ("/api/v1/break-categories/1", "Break category not found."),
+        ("/api/v1/feedback/1", "Feedback not found."),
     ],
 )
 def test_missing_resource_is_not_found(
@@ -331,77 +352,55 @@ def test_missing_resource_is_not_found(
 @pytest.mark.parametrize(
     "path",
     [
-        "/api/v1/tournaments",
-        "/api/v1/institutions",
-        "/api/v1/teams",
-        "/api/v1/speakers",
-        "/api/v1/judges",
-        "/api/v1/rooms",
-        "/api/v1/conflict-kinds",
-        "/api/v1/rounds",
-        "/api/v1/motions",
-        "/api/v1/tags",
-        "/api/v1/break-categories",
-    ],
-)
-def test_lists_are_paged(path: str) -> None:
-    """A list can be cut short by its limit, and started later by its offset."""
-    with http_client() as client:
-        _add_two_of_each(client)
-        first_page = client.get(path, params={"limit": 1}).json()
-        rest = client.get(path, params={"offset": 1}).json()
-
-    assert [resource["id"] for resource in first_page] == [1]
-    assert [resource["id"] for resource in rest] == [2]
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/api/v1/tournaments?name=zagreb",
-        "/api/v1/institutions?name=zagreb",
+        "/api/v1/tournaments?slug=open2",
         "/api/v1/institutions?tournament_id=2",
-        "/api/v1/teams?name=zagreb",
         "/api/v1/teams?tournament_id=2",
-        "/api/v1/speakers?name=zagreb",
-        "/api/v1/speakers?team_id=2",
         "/api/v1/speakers?tournament_id=2",
-        "/api/v1/judges?name=zagreb",
         "/api/v1/judges?tournament_id=2",
-        "/api/v1/rooms?name=zagreb",
         "/api/v1/rooms?tournament_id=2",
-        "/api/v1/conflict-kinds?name=zagreb",
         "/api/v1/conflict-kinds?tournament_id=2",
-        "/api/v1/rounds?name=zagreb",
         "/api/v1/rounds?tournament_id=2",
-        "/api/v1/motions?text=zagreb",
-        "/api/v1/motions?round_id=2",
-        "/api/v1/tags?name=zagreb",
+        "/api/v1/motions?tournament_id=2",
         "/api/v1/tags?tournament_id=2",
-        "/api/v1/tags?speaker_id=2",
-        "/api/v1/tags?judge_id=2",
         "/api/v1/break-categories?tournament_id=2",
     ],
 )
-def test_lists_are_filtered(path: str) -> None:
-    """Text is found anywhere in a field, ignoring case."""
+def test_lists_leave_out_other_tournaments(path: str) -> None:
+    """Every resource with ID 2 is in the second tournament."""
     with http_client() as client:
         _add_two_of_each(client)
-        client.post("/api/v1/tags/2/speakers", json={"speaker_ids": [2]})
-        client.post("/api/v1/tags/2/judges", json={"judge_ids": [2]})
         found = client.get(path).json()
 
     assert [resource["id"] for resource in found] == [2]
 
 
-def test_search_treats_symbols_as_text() -> None:
-    """A percent sign is not a wildcard."""
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/speakers?tournament_id=1&team_id=3",
+        "/api/v1/motions?tournament_id=1&round_id=3",
+    ],
+)
+def test_lists_are_filtered_in_a_tournament(path: str) -> None:
+    """Resource 3 is in the first tournament, with a team and round of its own."""
     with http_client() as client:
         _add_two_of_each(client)
-        client.post("/api/v1/teams", json={"name": "100% Zagreb", "tournament_id": 1})
-        teams = client.get("/api/v1/teams", params={"name": "%"}).json()
+        client.post("/api/v1/teams", json={"name": "Imperial A", "tournament_id": 1})
+        client.post(
+            "/api/v1/speakers",
+            json={"name": "Ada", "team_id": 3, "institution_id": None},
+        )
+        client.post(
+            "/api/v1/rounds",
+            json={"name": "Round 2", "sequence": 2, "tournament_id": 1},
+        )
+        client.post(
+            "/api/v1/motions",
+            json={"text": "This house would abolish the monarchy", "round_id": 3},
+        )
+        found = client.get(path).json()
 
-    assert [team["name"] for team in teams] == ["100% Zagreb"]
+    assert [resource["id"] for resource in found] == [3]
 
 
 @pytest.mark.parametrize(
@@ -409,7 +408,11 @@ def test_search_treats_symbols_as_text() -> None:
     [
         (
             "/api/v1/tournaments",
-            {"name": "Imperial IV", "slug": "imperialiv"},
+            {
+                "name": "Imperial IV",
+                "slug": "imperialiv",
+                "format": "british_parliamentary",
+            },
             {"slug": "imperialiv"},
             "/problems/slug-taken",
         ),

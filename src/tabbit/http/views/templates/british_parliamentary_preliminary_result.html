@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "macros.html" import ordinal, position_name %}
+{% macro speech_fields(team, sequence, speech) %}
+{% set name = "speeches." ~ team.id ~ "." ~ ordinal(sequence) | lower %}
+<p>
+    <label for="{{ name }}.speaker_id">{{ ordinal(sequence) }} speaker</label>
+    <select id="{{ name }}.speaker_id" name="{{ name }}.speaker_id" required>
+        <option value="">Choose a speaker</option>
+        {% for speaker in team.speakers %}
+        <option value="{{ speaker.id }}"{% if speaker.id | string == speech.speaker_id %} selected{% endif %}>{{ speaker.name }}</option>
+        {% endfor %}
+    </select>
+    <label for="{{ name }}.points">{{ ordinal(sequence) }} speaker's points</label>
+    <input id="{{ name }}.points" name="{{ name }}.points" value="{{ speech.points }}" size="3" inputmode="numeric" autocomplete="off" required>
+</p>
+{% endmacro %}
+{% block title %}Result - {{ debate.round.name }} - {{ tournament.name }}{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', path='vendor/htmx-4.0.2.js') }}" defer></script>
+{% endblock %}
+{% block content %}
+<h1>Result for {{ debate.round.name }} in {{ debate.room.name }}</h1>
+{% set result_page = url_for("british_parliamentary_preliminary_result_page", slug=tournament.slug, debate_id=debate.id) %}
+{% set form_id = "result" %}
+{% include "result_refusal.html" %}
+{% set empty = debate.teams.values() | rejectattr("speakers") | list %}
+{% if empty %}
+<p>Every team needs a speaker before you can save this result:</p>
+<ul>
+    {% for team in empty %}
+    <li><a href="{{ url_for('team_page', slug=tournament.slug, team_id=team.id) }}" target="_blank">Add a speaker to {{ team.name }}</a> (opens in a new tab)</li>
+    {% endfor %}
+</ul>
+{% endif %}
+<form
+    id="result"
+    method="post"
+    action="{{ url_for('save_british_parliamentary_preliminary_result', slug=tournament.slug, debate_id=debate.id) }}"
+    hx-query="{{ url_for('british_parliamentary_preliminary_result_ranking', slug=tournament.slug, debate_id=debate.id) }}"
+    hx-trigger="input delay:200ms"
+    hx-target="#ranking"
+    hx-status:4xx="select:'main > *'"
+    hx-sync="this:replace"
+    hx-validate="false"
+>
+    <input type="hidden" name="revision" value="{{ debate.revision }}">
+    {% for position, team in debate.teams.items() %}
+    <input type="hidden" name="positions.{{ position.value }}" value="{{ team.id }}">
+    <fieldset>
+        <legend>{{ position_name(position) }}: {{ team.name }}</legend>
+        {% for speech in draft.speeches_of(team) %}
+        {{ speech_fields(team, loop.index, speech) }}
+        {% endfor %}
+    </fieldset>
+    {% endfor %}
+    <div id="ranking" role="status">
+        {% include "ranking.html" %}
+        {% if not ranking and refusal is none %}
+        <p>Every speech needs a speaker, and points from {{ allowed_points | min }} to {{ allowed_points | max }}. The ranking will appear here.</p>
+        {% endif %}
+    </div>
+    <button>{{ "Replace the saved result" if comparison and refusal.can_replace else "Save result" }}</button>
+</form>
+{% if debate.has_result %}
+<p><a href="{{ url_for('delete_result_page', slug=tournament.slug, debate_id=debate.id) }}">Delete this result</a>.</p>
+{% endif %}
+{% endblock %}

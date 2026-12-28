@@ -10,7 +10,11 @@ def _draw_round(client: TestClient, *, teams: int) -> None:
     """Draw round 1 with teams of one speaker, who has their team's ID."""
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester IV", "slug": "manchesteriv"},
+        json={
+            "name": "Manchester IV",
+            "slug": "manchesteriv",
+            "format": "british_parliamentary",
+        },
     )
     client.post("/api/v1/institutions", json={"name": "Manchester", "tournament_id": 1})
     client.post(
@@ -60,8 +64,8 @@ def _add_judge(
     ).raise_for_status()
 
 
-def _save_ballot(client: TestClient, *, debate_id: int) -> None:
-    """Save a ballot that ranks a debate's teams by their position."""
+def _save_result(client: TestClient, *, debate_id: int) -> None:
+    """Save a result that ranks a debate's teams by their position."""
     team_ids = client.get(f"/api/v1/debates/{debate_id}").json()["team_ids"]
     points = {
         "opening_government": 80,
@@ -74,8 +78,12 @@ def _save_ballot(client: TestClient, *, debate_id: int) -> None:
         for position, team_id in team_ids.items()
     }
     client.put(
-        f"/api/v1/debates/{debate_id}/ballot",
-        json={"type": "preliminary", "revision": 0, "speeches": speeches},
+        f"/api/v1/debates/{debate_id}/result",
+        json={
+            "type": "british_parliamentary_preliminary",
+            "revision": 0,
+            "speeches": speeches,
+        },
     ).raise_for_status()
 
 
@@ -114,7 +122,7 @@ def test_free_judges_are_proposed_for_a_debate_with_what_there_is_to_know() -> N
         )
         _add_judge(
             client,
-            "Marie Stopes",
+            "Mary Somerville",
             highest_role="chair",
             base_score=7,
             institution_id=None,
@@ -140,8 +148,21 @@ def test_free_judges_are_proposed_for_a_debate_with_what_there_is_to_know() -> N
             base_score=10,
             institution_id=None,
         )
-        client.put("/api/v1/judges/3/speaker-conflicts/2/1").raise_for_status()
-        client.put("/api/v1/rounds/1/judges/5", json={"is_available": False})
+        client.post(
+            "/api/v1/recorded-conflicts",
+            json={
+                "kind_id": 1,
+                "between": {
+                    "type": "judge_and_speaker",
+                    "judge_id": 3,
+                    "speaker_id": 2,
+                },
+            },
+        ).raise_for_status()
+        client.patch(
+            "/api/v1/rounds/1/availability",
+            json={"judges": [{"judge_id": 5, "is_available": False}]},
+        )
         response = client.get("/api/v1/rounds/1/draw/judges/proposal")
         places = client.get("/api/v1/rounds/1/draw/judges").json()
 
@@ -214,7 +235,7 @@ def test_proposed_moves_are_made_when_they_are_sent_back_as_they_are() -> None:
         )
         _add_judge(
             client,
-            "Marie Stopes",
+            "Mary Somerville",
             highest_role="chair",
             base_score=7,
             institution_id=2,
@@ -226,7 +247,17 @@ def test_proposed_moves_are_made_when_they_are_sent_back_as_they_are() -> None:
             base_score=8,
             institution_id=2,
         )
-        client.put("/api/v1/judges/2/speaker-conflicts/2/1").raise_for_status()
+        client.post(
+            "/api/v1/recorded-conflicts",
+            json={
+                "kind_id": 1,
+                "between": {
+                    "type": "judge_and_speaker",
+                    "judge_id": 2,
+                    "speaker_id": 2,
+                },
+            },
+        ).raise_for_status()
         proposal = client.get("/api/v1/rounds/1/draw/judges/proposal").json()
         moved = client.post(
             "/api/v1/rounds/1/draw/judges/proposal",
@@ -270,7 +301,17 @@ def test_proposed_moves_are_made_whatever_order_their_conflicts_are_in() -> None
             base_score=8,
             institution_id=2,
         )
-        client.put("/api/v1/judges/2/speaker-conflicts/2/1").raise_for_status()
+        client.post(
+            "/api/v1/recorded-conflicts",
+            json={
+                "kind_id": 1,
+                "between": {
+                    "type": "judge_and_speaker",
+                    "judge_id": 2,
+                    "speaker_id": 2,
+                },
+            },
+        ).raise_for_status()
         proposal = client.get("/api/v1/rounds/1/draw/judges/proposal").json()
         reordered = [
             {**move, "accepting": list(reversed(move["accepting"]))}
@@ -306,13 +347,13 @@ def test_proposed_moves_are_not_made_once_the_proposal_has_changed() -> None:
         _draw_round(client, teams=4)
         _add_judge(
             client,
-            "Marie Stopes",
+            "Mary Somerville",
             highest_role="chair",
             base_score=7,
             institution_id=None,
         )
         proposal = client.get("/api/v1/rounds/1/draw/judges/proposal").json()
-        _save_ballot(client, debate_id=1)
+        _save_result(client, debate_id=1)
         response = client.post(
             "/api/v1/rounds/1/draw/judges/proposal",
             json={"moves": proposal["moves"]},
@@ -341,7 +382,7 @@ def test_judge_who_would_judge_a_team_again_is_pointed_out() -> None:
         _draw_round(client, teams=4)
         _add_judge(
             client,
-            "Marie Stopes",
+            "Mary Somerville",
             highest_role="chair",
             base_score=8,
             institution_id=None,
@@ -354,10 +395,10 @@ def test_judge_who_would_judge_a_team_again_is_pointed_out() -> None:
             institution_id=None,
         )
         _put_in_the_chair(client, debate_id=1, round_id=1)
-        _save_ballot(client, debate_id=1)
+        _save_result(client, debate_id=1)
         _draw_later_round(client, sequence=2)
         _put_in_the_chair(client, debate_id=2, round_id=2)
-        _save_ballot(client, debate_id=2)
+        _save_result(client, debate_id=2)
         _draw_later_round(client, sequence=3)
         proposal = client.get("/api/v1/rounds/3/draw/judges/proposal").json()
 
@@ -378,12 +419,12 @@ def test_debate_whose_teams_have_done_best_gets_the_strongest_chair() -> None:
     """The team that won a debate in round 1 is in round 2's most important debate."""
     with http_client() as client:
         _draw_round(client, teams=8)
-        _save_ballot(client, debate_id=1)
-        _save_ballot(client, debate_id=2)
+        _save_result(client, debate_id=1)
+        _save_result(client, debate_id=2)
         _draw_later_round(client, sequence=2)
         _add_judge(
             client,
-            "Marie Stopes",
+            "Mary Somerville",
             highest_role="chair",
             base_score=7,
             institution_id=None,
@@ -398,7 +439,9 @@ def test_debate_whose_teams_have_done_best_gets_the_strongest_chair() -> None:
         winner = client.get("/api/v1/debates/1").json()["team_ids"][
             "opening_government"
         ]
-        debates = client.get("/api/v1/debates", params={"round_id": 2}).json()
+        debates = client.get(
+            "/api/v1/debates", params={"tournament_id": 1, "round_id": 2}
+        ).json()
         proposal = client.get("/api/v1/rounds/2/draw/judges/proposal").json()
 
     [top] = [
@@ -429,7 +472,7 @@ def test_judges_are_proposed_by_their_score_in_the_round() -> None:
         )
         client.put("/api/v1/judges/1/score-changes/1", json={"score": 9})
         first_round = client.get("/api/v1/rounds/1/draw/judges/proposal").json()
-        _save_ballot(client, debate_id=1)
+        _save_result(client, debate_id=1)
         _draw_later_round(client, sequence=2)
         second_round = client.get("/api/v1/rounds/2/draw/judges/proposal").json()
 
@@ -482,8 +525,8 @@ def test_debates_of_an_elimination_round_are_as_important_as_each_other() -> Non
     """Team points only decide which debate matters more in a preliminary round."""
     with http_client() as client:
         _draw_round(client, teams=8)
-        _save_ballot(client, debate_id=1)
-        _save_ballot(client, debate_id=2)
+        _save_result(client, debate_id=1)
+        _save_result(client, debate_id=2)
         standings = client.get("/api/v1/tournaments/1/team-standings").json()
         best_first = [standing["team_id"] for standing in standings]
         for name, sequence in [("Open", 1), ("Novice", 2)]:
@@ -515,8 +558,8 @@ def test_debates_of_an_elimination_round_are_as_important_as_each_other() -> Non
                 "kind": "elimination",
             },
         )
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [2]})
-        client.put("/api/v1/break-categories/2/rounds", json={"round_ids": [2]})
+        client.patch("/api/v1/break-categories/1", json={"round_ids": [2]})
+        client.patch("/api/v1/break-categories/2", json={"round_ids": [2]})
         client.post("/api/v1/rounds/2/draw").raise_for_status()
         proposal = client.get("/api/v1/rounds/2/draw/judges/proposal").json()
 
@@ -533,7 +576,11 @@ def test_round_without_a_draw_has_no_proposal() -> None:
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Manchester IV", "slug": "manchesteriv"},
+            json={
+                "name": "Manchester IV",
+                "slug": "manchesteriv",
+                "format": "british_parliamentary",
+            },
         )
         client.post(
             "/api/v1/rounds",

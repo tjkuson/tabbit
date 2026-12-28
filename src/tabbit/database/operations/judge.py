@@ -1,7 +1,9 @@
+from collections.abc import Collection
 from typing import final
 
 from sqlalchemy import exists
 from sqlalchemy import func
+from sqlalchemy import or_
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -16,7 +18,7 @@ from tabbit.database.schemas.judge import Judge
 from tabbit.database.schemas.judge import JudgeCreate
 from tabbit.database.schemas.judge import JudgeDetails
 from tabbit.database.schemas.judge import JudgePatch
-from tabbit.database.schemas.judge import ListJudgesQuery
+from tabbit.debating.judges import TabbitJudgesNotFoundError
 from tabbit.exceptions import TabbitError
 from tabbit.sentinel import Unset
 
@@ -76,21 +78,31 @@ async def delete_judge(
     """Delete a judge.
 
     Raises:
-        TabbitJudgeOnDebateError: If the judge is on a debate.
+        TabbitJudgeOnDebateError: If the judge is on a debate, or a result says that
+            they were absent from one.
     """
     judge_model = await session.get(models.Judge, judge_id)
     if judge_model is None:
         return None
 
-    is_on_debate = await session.scalars(
-        select(exists().where(models.DebateJudge.judge_id == judge_id)),
-    )
-    if is_on_debate.one():
+    if not await is_judge_deletable(session, judge_id):
         raise TabbitJudgeOnDebateError
 
     await session.delete(judge_model)
     await session.flush()
     return judge_id
+
+
+async def is_judge_deletable(session: AsyncSession, judge_id: int) -> bool:
+    is_on_debate = await session.scalars(
+        select(
+            or_(
+                exists().where(models.DebateJudge.judge_id == judge_id),
+                exists().where(models.PanelMember.judge_id == judge_id),
+            ),
+        ),
+    )
+    return not is_on_debate.one()
 
 
 async def patch_judge(
@@ -129,30 +141,6 @@ async def patch_judge(
 
 async def list_judges(
     session: AsyncSession,
-    list_judges_query: ListJudgesQuery,
-) -> list[Judge]:
-    query = (
-        select(models.Judge)
-        .order_by(models.Judge.id)
-        .offset(list_judges_query.offset)
-        .limit(list_judges_query.limit)
-    )
-    if list_judges_query.name is not None:
-        query = query.filter(
-            models.Judge.name.icontains(list_judges_query.name, autoescape=True)
-        )
-    if list_judges_query.tournament_id is not None:
-        query = query.filter(
-            models.Judge.tournament_id == list_judges_query.tournament_id
-        )
-
-    result = await session.execute(query)
-    judges = result.scalars().all()
-    return [judge.to_schema() for judge in judges]
-
-
-async def list_judges_in_tournament(
-    session: AsyncSession,
     tournament_id: int,
 ) -> list[Judge]:
     """List a tournament's judges, in order of name."""
@@ -162,6 +150,27 @@ async def list_judges_in_tournament(
         .order_by(func.lower(models.Judge.name), models.Judge.id),
     )
     return [judge_model.to_schema() for judge_model in judge_models]
+
+
+async def check_judges(
+    session: AsyncSession,
+    tournament_id: int,
+    judge_ids: Collection[int],
+) -> None:
+    """Check that a tournament has these judges.
+
+    Raises:
+        TabbitJudgesNotFoundError: If it does not have one of them.
+    """
+    found_ids = await session.scalars(
+        select(models.Judge.id).where(
+            models.Judge.id.in_(judge_ids),
+            models.Judge.tournament_id == tournament_id,
+        ),
+    )
+    missing_ids = set(judge_ids).difference(found_ids)
+    if missing_ids != set():
+        raise TabbitJudgesNotFoundError(missing_ids)
 
 
 async def get_judge_details(
@@ -204,6 +213,7 @@ def _load_details() -> list[ORMOption]:
         institution_conflicts.joinedload(models.JudgeInstitutionConflict.institution),
         institution_conflicts.joinedload(models.JudgeInstitutionConflict.kind),
         speakers.joinedload(models.Speaker.team),
+        speakers.selectinload(models.Speaker.tags),
         speaker_conflicts.joinedload(models.JudgeSpeakerConflict.kind),
         as_first.joinedload(models.JudgeJudgeConflict.second_judge),
         as_first.joinedload(models.JudgeJudgeConflict.kind),

@@ -8,16 +8,22 @@ from tabbit.testing import http_client
 
 def _add_teams(client: TestClient, *teams: str) -> None:
     """Add a tournament with these teams. Team 1 has speakers 1 and 2, and so on."""
-    client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+    client.post(
+        "/",
+        data={
+            "name": "Manchester IV",
+            "slug": "iv",
+            "rounds": 1,
+            "format": "british_parliamentary",
+        },
+    )
     for team in teams:
         client.post(
             "/tournaments/iv/teams",
             data={
                 "name": team,
-                "first_speaker": "Alan Turing",
-                "first_institution_id": "none",
-                "second_speaker": "Emmeline Pankhurst",
-                "second_institution_id": "none",
+                "speaker_names": ["Alan Turing", "Emmeline Pankhurst"],
+                "institution_ids": ["none", "none"],
             },
         )
 
@@ -30,65 +36,102 @@ def test_refused_team_stays_in_the_form() -> None:
             "/tournaments/iv/teams",
             data={
                 "name": "Manchester A",
-                "first_speaker": "Ada Lovelace",
-                "first_institution_id": "none",
-                "second_speaker": "Marie Stopes",
-                "second_institution_id": "none",
+                "speaker_names": ["Ada Lovelace", "Mary Somerville"],
+                "institution_ids": ["none", "none"],
             },
         )
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert 'There is already a team called "Manchester A"' in response.text
-    assert 'name="first_speaker" value="Ada Lovelace"' in response.text
+    assert 'name="speaker_names" value="Ada Lovelace"' in response.text
 
 
 def test_speakers_can_be_from_different_institutions() -> None:
     """Each speaker's own institution is saved, and it can be corrected later."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         client.post("/tournaments/iv/institutions", data={"names": "Oxford\nZagreb"})
         client.post(
             "/tournaments/iv/teams",
             data={
                 "name": "Composite A",
-                "first_speaker": "Ada Lovelace",
-                "first_institution_id": 1,
-                "second_speaker": "Milka Trnina",
-                "second_institution_id": 2,
+                "speaker_names": ["Ada Lovelace", "Milka Trnina"],
+                "institution_ids": [1, 2],
             },
         )
-        before = client.get("/api/v1/speakers").json()
+        before = client.get("/api/v1/speakers", params={"tournament_id": 1}).json()
         client.post(
             "/tournaments/iv/teams/1/speakers/2",
             data={"name": "Milka Trnina", "institution_id": "none"},
         )
-        after = client.get("/api/v1/speakers").json()
+        after = client.get("/api/v1/speakers", params={"tournament_id": 1}).json()
 
     assert [speaker["institution_id"] for speaker in before] == [1, 2]
     assert [speaker["institution_id"] for speaker in after] == [1, None]
 
 
-def test_institution_has_to_be_chosen() -> None:
-    """Forgetting it is refused, because that would hide the speakers' conflicts."""
+@pytest.mark.parametrize(
+    "speakers",
+    [
+        pytest.param(
+            {
+                "speaker_names": ["Alan Turing", "Emmeline Pankhurst"],
+                "institution_ids": ["none", ""],
+            },
+            id="institution not chosen",
+        ),
+        pytest.param(
+            {
+                "speaker_names": ["Alan Turing", "Emmeline Pankhurst"],
+                "institution_ids": ["none"],
+            },
+            id="institution missing",
+        ),
+        pytest.param(
+            {"speaker_names": ["Alan Turing"], "institution_ids": ["none"]},
+            id="speaker missing",
+        ),
+    ],
+)
+def test_team_needs_every_speaker_and_their_institution(
+    speakers: dict[str, list[str]],
+) -> None:
+    """Forgetting an institution would hide the conflicts of its speaker."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
-        team = {
-            "name": "Manchester A",
-            "first_speaker": "Alan Turing",
-            "first_institution_id": "none",
-            "second_speaker": "Emmeline Pankhurst",
-        }
-        forgotten = client.post(
-            "/tournaments/iv/teams",
-            data=team | {"second_institution_id": ""},
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
         )
-        chosen = client.post(
+        response = client.post(
             "/tournaments/iv/teams",
-            data=team | {"second_institution_id": "none"},
+            data={"name": "Manchester A"} | speakers,
         )
 
-    assert forgotten.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
-    assert "Manchester A" in chosen.text
+    assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
+
+
+def test_team_can_be_made_a_swing_team() -> None:
+    """The list of teams says which ones only make up the numbers."""
+    with http_client() as client:
+        _add_teams(client, "Manchester A", "Zagreb A")
+        client.post("/tournaments/iv/teams/2/kind", data={"kind": "swing"})
+        page = client.get("/tournaments/iv/teams")
+
+    assert "Zagreb A</a> (swing team)" in page.text
+    assert "Manchester A</a> (swing team)" not in page.text
 
 
 def test_team_is_renamed() -> None:
@@ -123,18 +166,26 @@ def test_speakers_can_be_replaced() -> None:
         )
         client.post(
             "/tournaments/iv/teams/1/speakers/2",
-            data={"name": "Marie Stopes", "institution_id": "none"},
+            data={"name": "Mary Somerville", "institution_id": "none"},
         )
         client.post("/tournaments/iv/teams/1/speakers/1/delete")
         response = client.get("/tournaments/iv/teams")
 
-    assert "Marie Stopes, Ada Lovelace" in response.text
+    assert "Mary Somerville, Ada Lovelace" in response.text
 
 
 def test_speaker_conflict_with_an_institution_is_recorded_and_removed() -> None:
     """The team's page lists it for the speaker who has it, until it is removed."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         client.post(
             "/tournaments/iv/institutions",
             data={"names": "Manchester\nImperial"},
@@ -143,10 +194,8 @@ def test_speaker_conflict_with_an_institution_is_recorded_and_removed() -> None:
             "/tournaments/iv/teams",
             data={
                 "name": "Manchester A",
-                "first_speaker": "Alan Turing",
-                "first_institution_id": 1,
-                "second_speaker": "Emmeline Pankhurst",
-                "second_institution_id": 1,
+                "speaker_names": ["Alan Turing", "Emmeline Pankhurst"],
+                "institution_ids": [1, 1],
             },
         )
         client.post(
@@ -158,12 +207,13 @@ def test_speaker_conflict_with_an_institution_is_recorded_and_removed() -> None:
             data={"institution_id": 2, "kind_id": 1},
         )
         removed = client.post(
-            "/tournaments/iv/teams/1/speakers/1/institution-conflicts/2/1/delete",
+            "/tournaments/iv/teams/1/speakers/1/conflicts/1/delete",
         )
 
     conflict = "Every judge from Imperial, or with a conflict with it: Former member"
     assert f"{conflict} (avoid)" in recorded.text
     assert "Remove Former member: Imperial, for Alan Turing" in recorded.text
+    assert removed.status_code == http.HTTPStatus.OK
     assert conflict not in removed.text
 
 
@@ -174,19 +224,17 @@ def test_speaker_conflict_with_an_institution_is_recorded_and_removed() -> None:
             "/tournaments/iv/teams",
             {
                 "name": "Oxford A",
-                "first_speaker": "Marie Stopes",
-                "first_institution_id": "none",
-                "second_speaker": "Ada Lovelace",
-                "second_institution_id": 1,
+                "speaker_names": ["Mary Somerville", "Ada Lovelace"],
+                "institution_ids": ["none", 1],
             },
         ),
         (
             "/tournaments/iv/teams/1/speakers",
-            {"name": "Marie Stopes", "institution_id": 1},
+            {"name": "Mary Somerville", "institution_id": 1},
         ),
         (
             "/tournaments/iv/teams/1/speakers/1",
-            {"name": "Marie Stopes", "institution_id": 1},
+            {"name": "Mary Somerville", "institution_id": 1},
         ),
         (
             "/tournaments/iv/teams/1/speakers/1/institution-conflicts",
@@ -206,7 +254,7 @@ def test_team_form_cannot_choose_an_institution_that_is_gone(
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert "Nothing was changed" in response.text
-    assert "Marie Stopes" not in teams.text
+    assert "Mary Somerville" not in teams.text
 
 
 def test_speaker_is_only_found_on_their_own_team() -> None:
@@ -249,7 +297,12 @@ def test_team_is_only_listed_in_its_own_tournament() -> None:
         _add_teams(client, "Manchester A")
         client.post(
             "/",
-            data={"name": "Zagreb Open", "slug": "zagrebopen", "rounds": 1},
+            data={
+                "name": "Zagreb Open",
+                "slug": "zagrebopen",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
         )
         response = client.get("/tournaments/zagrebopen/teams")
 

@@ -8,17 +8,23 @@ from tabbit.testing import http_client
 
 def _add_teams(client: TestClient, count: int) -> None:
     """Add a tournament with this many teams, and two rooms."""
-    client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+    client.post(
+        "/",
+        data={
+            "name": "Manchester IV",
+            "slug": "iv",
+            "rounds": 1,
+            "format": "british_parliamentary",
+        },
+    )
     client.post("/tournaments/iv/rooms", data={"names": "Simon 3.40\nSimon 3.41"})
     for number in range(count):
         client.post(
             "/tournaments/iv/teams",
             data={
                 "name": f"Team {number}",
-                "first_speaker": "Alan Turing",
-                "first_institution_id": "none",
-                "second_speaker": "Emmeline Pankhurst",
-                "second_institution_id": "none",
+                "speaker_names": ["Alan Turing", "Emmeline Pankhurst"],
+                "institution_ids": ["none", "none"],
             },
         )
 
@@ -50,17 +56,23 @@ def test_earlier_round_has_to_be_finished() -> None:
 
     assert refused.status_code == http.HTTPStatus.CONFLICT
     assert "Draw Round 1" in before_draw.text
-    assert "Enter its 1 missing ballot" in after_draw.text
+    assert "Enter its 1 missing result" in after_draw.text
 
 
-def test_drawn_round_leads_to_its_ballots() -> None:
-    """Drawing a round shows a link to every debate's ballot."""
+def test_drawn_round_leads_to_its_results() -> None:
+    """Drawing a round shows a link to every debate's result."""
     with http_client() as client:
         _add_teams(client, 8)
         response = client.post("/tournaments/iv/rounds/1/draw")
 
-    assert "/tournaments/iv/debates/1/preliminary-ballot" in response.text
-    assert "/tournaments/iv/debates/2/preliminary-ballot" in response.text
+    assert (
+        "/tournaments/iv/debates/1/british-parliamentary-preliminary-result"
+        in response.text
+    )
+    assert (
+        "/tournaments/iv/debates/2/british-parliamentary-preliminary-result"
+        in response.text
+    )
 
 
 def test_drawing_twice_keeps_the_first_draw() -> None:
@@ -70,7 +82,7 @@ def test_drawing_twice_keeps_the_first_draw() -> None:
         first = client.post("/tournaments/iv/rounds/1/draw")
         second = client.post("/tournaments/iv/rounds/1/draw")
 
-    assert "Enter ballot" in first.text
+    assert "Enter result" in first.text
     assert second.text == first.text
 
 
@@ -81,17 +93,20 @@ def test_old_page_cannot_delete_a_newer_draw() -> None:
         client.post("/tournaments/iv/rounds/1/draw")
         client.post(
             "/tournaments/iv/rounds/1/draw/delete",
-            data={"debate_ids": [1]},
+            data={"debates": '{"debate_id": 1, "revision": 0}'},
         )
         client.post("/tournaments/iv/rounds/1/draw")
         refused = client.post(
             "/tournaments/iv/rounds/1/draw/delete",
-            data={"debate_ids": [1]},
+            data={"debates": '{"debate_id": 1, "revision": 0}'},
         )
         response = client.get("/tournaments/iv/rounds/1")
 
     assert refused.status_code == http.HTTPStatus.CONFLICT
-    assert "/tournaments/iv/debates/2/preliminary-ballot" in response.text
+    assert (
+        "/tournaments/iv/debates/2/british-parliamentary-preliminary-result"
+        in response.text
+    )
 
 
 def test_old_page_cannot_delete_a_drawn_round() -> None:
@@ -103,13 +118,24 @@ def test_old_page_cannot_delete_a_drawn_round() -> None:
         response = client.get("/tournaments/iv/rounds/1")
 
     assert refused.status_code == http.HTTPStatus.CONFLICT
-    assert "/tournaments/iv/debates/1/preliminary-ballot" in response.text
+    assert (
+        "/tournaments/iv/debates/1/british-parliamentary-preliminary-result"
+        in response.text
+    )
 
 
 def test_deleting_a_round_warns_about_its_motions_and_score_changes() -> None:
     """The page says how many of each would go with the round, if it has any."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 3})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 3,
+                "format": "british_parliamentary",
+            },
+        )
         client.post(
             "/api/v1/motions",
             json={"round_id": 1, "text": "This house would abolish the monarchy"},
@@ -137,7 +163,15 @@ def test_deleting_a_round_warns_about_its_motions_and_score_changes() -> None:
 def test_sending_the_round_form_twice_adds_one_round() -> None:
     """Pressing the button to add Round 2 twice does not add Round 3."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         client.post("/tournaments/iv/rounds", data={"sequence": 2})
         response = client.post("/tournaments/iv/rounds", data={"sequence": 2})
 
@@ -162,7 +196,15 @@ def test_round_cannot_be_added_before_a_drawn_one() -> None:
 def test_deleted_round_can_be_added_again() -> None:
     """The gap that a round leaves is offered first."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 2})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 2,
+                "format": "british_parliamentary",
+            },
+        )
         response = client.post("/tournaments/iv/rounds/1/delete")
 
     assert "/tournaments/iv/rounds/1" not in response.text
@@ -172,10 +214,23 @@ def test_deleted_round_can_be_added_again() -> None:
 def test_round_is_only_listed_in_its_own_tournament() -> None:
     """The next round to add does not depend on another tournament."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 2})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 2,
+                "format": "british_parliamentary",
+            },
+        )
         response = client.post(
             "/",
-            data={"name": "Zagreb Open", "slug": "zagrebopen", "rounds": 1},
+            data={
+                "name": "Zagreb Open",
+                "slug": "zagrebopen",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
         )
 
     assert "Add Round 2" in response.text

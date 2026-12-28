@@ -1,4 +1,5 @@
 from typing import Annotated
+from typing import Self
 from typing import final
 
 from pydantic import MISSING
@@ -6,14 +7,11 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
 from pydantic import Strict
-from pydantic import StrictBool
 
+from tabbit.database.schemas import judge as db_schemas
 from tabbit.debating.judges import JUDGE_SCORES
-from tabbit.debating.judges import Availability
 from tabbit.debating.judges import JudgeRole
 from tabbit.http.api.schemas.fields import NonBlankStr
-from tabbit.http.api.schemas.fields import Page
-from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 type JudgeScore = Annotated[
@@ -50,9 +48,26 @@ class JudgeCreate(JudgeBase):
 
 @final
 class Judge(JudgeBase):
-    model_config = ConfigDict(from_attributes=True)
-
     id: int = Field(examples=[42])
+    current_score: int = Field(
+        description=(
+            "The judge's score after the last round that changed it, or else their "
+            "base score."
+        ),
+        examples=[7],
+    )
+
+    @classmethod
+    def from_schema(cls, judge: db_schemas.Judge, current_score: int) -> Self:
+        return cls(
+            id=judge.id,
+            tournament_id=judge.tournament_id,
+            institution_id=judge.institution_id,
+            name=judge.name,
+            highest_role=judge.highest_role,
+            base_score=judge.base_score,
+            current_score=current_score,
+        )
 
 
 @final
@@ -72,40 +87,6 @@ class JudgePatch(BaseModel):
 
 
 @final
-class ListJudgesQuery(Page):
-    name: str | None = Field(
-        default=None,
-        description="Only names that contain this text, ignoring case.",
-    )
-    tournament_id: PositiveInt64 | None = None
-
-
-@final
-class JudgeAvailability(BaseModel):
-    judge_id: int = Field(examples=[42])
-    availability: Availability = Field(examples=[Availability.AVAILABLE])
-    score: int = Field(
-        description=(
-            "The judge's score in the round. It is their score after the latest "
-            "earlier round that changed it, or else their base score."
-        ),
-        examples=[7],
-    )
-
-
-@final
-class LatestScore(BaseModel):
-    judge_id: int = Field(examples=[42])
-    score: int = Field(
-        description=(
-            "The judge's score after the last round that changed it, or else their "
-            "base score."
-        ),
-        examples=[7],
-    )
-
-
-@final
 class ScoreAfterRound(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -121,15 +102,3 @@ class ScoreChange(BaseModel):
         examples=[3],
     )
     score: int = Field(examples=[7])
-
-
-@final
-class JudgeAvailabilityChange(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    is_available: StrictBool = Field(
-        description=(
-            "Whether the judge is to be available for the round. A judge who is "
-            "not in the judge break still cannot judge an elimination round."
-        ),
-    )

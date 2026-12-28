@@ -9,7 +9,11 @@ def _draw_two_debates(client: TestClient) -> None:
     """Draw a round with two debates and three rooms, where room 3 is spare."""
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester IV", "slug": "manchesteriv"},
+        json={
+            "name": "Manchester IV",
+            "slug": "manchesteriv",
+            "format": "british_parliamentary",
+        },
     )
     for team_id in range(1, 9):
         client.post(
@@ -29,8 +33,8 @@ def _draw_two_debates(client: TestClient) -> None:
     client.post("/api/v1/rounds/1/draw").raise_for_status()
 
 
-def _save_first_ballot(client: TestClient) -> None:
-    """Save a ballot for debate 1 that ranks the teams by their position."""
+def _save_first_result(client: TestClient) -> None:
+    """Save a result for debate 1 that ranks the teams by their position."""
     team_ids = client.get("/api/v1/debates/1").json()["team_ids"]
     points = {
         "opening_government": 80,
@@ -43,8 +47,12 @@ def _save_first_ballot(client: TestClient) -> None:
         for position, team_id in team_ids.items()
     }
     client.put(
-        "/api/v1/debates/1/ballot",
-        json={"type": "preliminary", "revision": 0, "speeches": speeches},
+        "/api/v1/debates/1/result",
+        json={
+            "type": "british_parliamentary_preliminary",
+            "revision": 0,
+            "speeches": speeches,
+        },
     ).raise_for_status()
 
 
@@ -52,14 +60,16 @@ def test_debate_moves_to_a_spare_room() -> None:
     """Moving a debate to a spare room leaves the others alone."""
     with http_client() as client:
         _draw_two_debates(client)
-        [_, other] = client.get("/api/v1/debates").json()
+        [_, other] = client.get("/api/v1/debates", params={"tournament_id": 1}).json()
         response = client.patch(
             "/api/v1/rounds/1/draw/rooms",
             json={"moves": [{"debate_id": 1, "room_id": 3}]},
         )
-        [moved, other_after] = client.get("/api/v1/debates").json()
+        saved = client.get("/api/v1/debates", params={"tournament_id": 1}).json()
 
-    assert response.status_code == http.HTTPStatus.NO_CONTENT
+    [moved, other_after] = response.json()
+    assert response.status_code == http.HTTPStatus.OK
+    assert saved == [moved, other_after]
     assert moved["room_id"] == 3
     assert other_after == other
 
@@ -68,7 +78,9 @@ def test_two_debates_swap_rooms() -> None:
     """Debates move at the same time, so each can take the room the other leaves."""
     with http_client() as client:
         _draw_two_debates(client)
-        [first, second] = client.get("/api/v1/debates").json()
+        [first, second] = client.get(
+            "/api/v1/debates", params={"tournament_id": 1}
+        ).json()
         client.patch(
             "/api/v1/rounds/1/draw/rooms",
             json={
@@ -78,7 +90,9 @@ def test_two_debates_swap_rooms() -> None:
                 ],
             },
         )
-        [first_after, second_after] = client.get("/api/v1/debates").json()
+        [first_after, second_after] = client.get(
+            "/api/v1/debates", params={"tournament_id": 1}
+        ).json()
 
     assert first_after["room_id"] == second["room_id"]
     assert second_after["room_id"] == first["room_id"]
@@ -88,12 +102,12 @@ def test_debate_cannot_move_to_a_room_with_a_debate_in_it() -> None:
     """A debate is not moved out of its room unless the request says so."""
     with http_client() as client:
         _draw_two_debates(client)
-        before = client.get("/api/v1/debates").json()
+        before = client.get("/api/v1/debates", params={"tournament_id": 1}).json()
         response = client.patch(
             "/api/v1/rounds/1/draw/rooms",
             json={"moves": [{"debate_id": 1, "room_id": before[1]["room_id"]}]},
         )
-        after = client.get("/api/v1/debates").json()
+        after = client.get("/api/v1/debates", params={"tournament_id": 1}).json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json()["type"] == "/problems/room-taken"
@@ -104,9 +118,9 @@ def test_debate_cannot_move_to_an_unavailable_room() -> None:
     """A room that the round cannot use is refused, even if it is empty."""
     with http_client() as client:
         _draw_two_debates(client)
-        client.put(
-            "/api/v1/rounds/1/rooms/3",
-            json={"is_available": False},
+        client.patch(
+            "/api/v1/rounds/1/availability",
+            json={"rooms": [{"room_id": 3, "is_available": False}]},
         )
         response = client.patch(
             "/api/v1/rounds/1/draw/rooms",
@@ -123,7 +137,11 @@ def test_debate_cannot_move_to_another_tournament() -> None:
         _draw_two_debates(client)
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Zagreb Open", "slug": "zagrebopen"},
+            json={
+                "name": "Zagreb Open",
+                "slug": "zagrebopen",
+                "format": "british_parliamentary",
+            },
         )
         client.post("/api/v1/rooms", json={"name": "Room 1", "tournament_id": 2})
         response = client.patch(
@@ -146,11 +164,11 @@ def test_room_with_a_debate_cannot_be_deleted() -> None:
     assert spare.status_code == http.HTTPStatus.NO_CONTENT
 
 
-def test_debate_with_a_ballot_does_not_move() -> None:
+def test_debate_with_a_result_does_not_move() -> None:
     """A debate that has been held stays where it was."""
     with http_client() as client:
         _draw_two_debates(client)
-        _save_first_ballot(client)
+        _save_first_result(client)
         response = client.patch(
             "/api/v1/rounds/1/draw/rooms",
             json={"moves": [{"debate_id": 1, "room_id": 3}]},
@@ -196,7 +214,11 @@ def test_round_without_a_draw_has_no_debate_rooms() -> None:
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Manchester IV", "slug": "manchesteriv"},
+            json={
+                "name": "Manchester IV",
+                "slug": "manchesteriv",
+                "format": "british_parliamentary",
+            },
         )
         client.post(
             "/api/v1/rounds",

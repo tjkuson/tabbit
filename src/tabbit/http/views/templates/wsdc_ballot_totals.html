@@ -1,0 +1,27 @@
+{% if judge.id in checked.ballots %}
+{% set of_judge = checked.ballots[judge.id] %}
+<table>
+    <caption>Totals of {{ judge.name }}</caption>
+    <thead>
+        <tr>
+            <th scope="col">Team</th>
+            {% for speech in speeches %}
+            <th scope="col">{{ speech.label | capitalize }}</th>
+            {% endfor %}
+            <th scope="col">Total</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for team in debate.teams.values() %}
+        <tr>
+            <th scope="row">{{ team.name }}</th>
+            {% for speech in of_judge.speeches[team.id].values() %}
+            <td>{{ "%g" % speech.total if speech.total is defined }}</td>
+            {% endfor %}
+            <td>{{ "%g" % of_judge.team_marks[team.id].total if team.id in of_judge.team_marks }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+<p>Votes for: {{ debate.teams[of_judge.outcome.vote].name if of_judge.outcome.vote is defined }}</p>
+{% endif %}

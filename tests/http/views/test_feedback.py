@@ -11,17 +11,23 @@ def _hold_debate(client: TestClient) -> None:
 
     Manchester A, which is team 1, comes first.
     """
-    client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 2})
+    client.post(
+        "/",
+        data={
+            "name": "Manchester IV",
+            "slug": "iv",
+            "rounds": 2,
+            "format": "british_parliamentary",
+        },
+    )
     client.post("/tournaments/iv/rooms", data={"names": "Room 3.204"})
     for team in ("Manchester A", "Imperial A", "Oxford A", "Zagreb A"):
         client.post(
             "/tournaments/iv/teams",
             data={
                 "name": team,
-                "first_speaker": "Ada Lovelace",
-                "first_institution_id": "none",
-                "second_speaker": "Alan Turing",
-                "second_institution_id": "none",
+                "speaker_names": ["Ada Lovelace", "Alan Turing"],
+                "institution_ids": ["none", "none"],
             },
         )
     client.post("/tournaments/iv/rounds/1/draw").raise_for_status()
@@ -57,19 +63,23 @@ def _hold_debate(client: TestClient) -> None:
         position: speeches_of[team_id] for position, team_id in team_ids.items()
     }
     client.put(
-        "/api/v1/debates/1/ballot",
-        json={"type": "preliminary", "revision": 0, "speeches": speeches},
+        "/api/v1/debates/1/result",
+        json={
+            "type": "british_parliamentary_preliminary",
+            "revision": 0,
+            "speeches": speeches,
+        },
     ).raise_for_status()
 
 
-def test_feedback_is_entered_for_a_debate_and_shown_with_the_rank_of_its_team() -> None:
+def test_feedback_is_entered_and_shown_with_the_result_of_its_team() -> None:
     """The pages of its debate, its round, and both of its judges show it."""
     with http_client() as client:
         _hold_debate(client)
         debate_page = client.post(
             "/tournaments/iv/debates/1/feedback",
             data={
-                "path": '{"type":"team","team_id":1,"judge_id":1}',
+                "path": '{"giver":{"type":"team","team_id":1},"judge_id":1}',
                 "score": 8,
                 "comments": "Clear.",
             },
@@ -77,7 +87,7 @@ def test_feedback_is_entered_for_a_debate_and_shown_with_the_rank_of_its_team() 
         client.post(
             "/tournaments/iv/debates/1/feedback",
             data={
-                "path": '{"type":"judge","giver_id":2,"judge_id":1}',
+                "path": '{"giver":{"type":"judge","judge_id":2},"judge_id":1}',
                 "score": 7,
             },
         )
@@ -87,7 +97,7 @@ def test_feedback_is_entered_for_a_debate_and_shown_with_the_rank_of_its_team() 
 
     chair = '<a href="http://testserver/tournaments/iv/judges/1">Emmeline Pankhurst</a>'
     from_team = (
-        "<td>Manchester A</td> <td>1st</td> "
+        "<td>Manchester A</td> <td>1st, 170 points</td> "
         f"<td>{chair} (chair)</td> <td>8</td> <td>Clear.</td>"
     )
     from_judge = (
@@ -113,8 +123,9 @@ def test_debate_page_offers_the_feedback_that_the_tournament_takes() -> None:
         page = client.get("/tournaments/iv/debates/1/feedback")
 
     assert (
-        '<option value="{&#34;type&#34;:&#34;team&#34;,&#34;team_id&#34;:1,'
-        '&#34;judge_id&#34;:1}">Manchester A on Emmeline Pankhurst (chair)</option>'
+        '<option value="{&#34;giver&#34;:{&#34;type&#34;:&#34;team&#34;,'
+        '&#34;team_id&#34;:1},&#34;judge_id&#34;:1}">'
+        "Manchester A on Emmeline Pankhurst (chair)</option>"
     ) in page.text
     assert ">Manchester A on Dorothy Hodgkin (panellist)</option>" in page.text
     assert "Manchester A on Rosalind Franklin (trainee)" not in page.text
@@ -122,23 +133,31 @@ def test_debate_page_offers_the_feedback_that_the_tournament_takes() -> None:
 
 
 def test_feedback_that_has_been_entered_is_not_offered_or_overwritten() -> None:
-    """The second form is from a page that was opened before the first was sent."""
+    """The second form is from a page that was opened before the first was sent.
+
+    What was typed into it stays there.
+    """
     with http_client() as client:
         _hold_debate(client)
-        path = '{"type":"team","team_id":1,"judge_id":1}'
+        path = '{"giver":{"type":"team","team_id":1},"judge_id":1}'
         page = client.post(
             "/tournaments/iv/debates/1/feedback",
             data={"path": path, "score": 8, "comments": "Clear."},
         )
         again = client.post(
             "/tournaments/iv/debates/1/feedback",
-            data={"path": path, "score": 3},
+            data={"path": path, "score": 3, "comments": "Missed the extension."},
         )
-        saved = client.get("/api/v1/debates/1/feedback-from-teams/1/1").json()
+        saved = client.get("/api/v1/feedback/1").json()
 
     assert ">Manchester A on Emmeline Pankhurst (chair)</option>" not in page.text
     assert ">Manchester A on Dorothy Hodgkin (panellist)</option>" in page.text
     assert again.status_code == http.HTTPStatus.CONFLICT
+    assert (
+        "The feedback from Manchester A on Emmeline Pankhurst has not been saved. "
+        "It has already been entered."
+    ) in again.text
+    assert ">Missed the extension.</textarea>" in again.text
     assert (saved["score"], saved["comments"]) == (8, "Clear.")
 
 
@@ -148,7 +167,10 @@ def test_feedback_that_is_no_longer_taken_is_marked_and_left_out_of_the_mean() -
         _hold_debate(client)
         client.post(
             "/tournaments/iv/debates/1/feedback",
-            data={"path": '{"type":"team","team_id":1,"judge_id":2}', "score": 8},
+            data={
+                "path": '{"giver":{"type":"team","team_id":1},"judge_id":2}',
+                "score": 8,
+            },
         )
         client.post("/tournaments/iv/debates/1/judges/2/role", data={"role": "trainee"})
         debate_page = client.get("/tournaments/iv/debates/1/feedback")
@@ -165,7 +187,10 @@ def test_judge_with_feedback_is_not_taken_off_their_debate_from_a_page() -> None
         _hold_debate(client)
         client.post(
             "/tournaments/iv/debates/1/feedback",
-            data={"path": '{"type":"judge","giver_id":2,"judge_id":1}', "score": 7},
+            data={
+                "path": '{"giver":{"type":"judge","judge_id":2},"judge_id":1}',
+                "score": 7,
+            },
         )
         page = client.get("/tournaments/iv/rounds/1/draw/judges")
         response = client.post("/tournaments/iv/debates/1/judges/2/delete")
@@ -197,12 +222,15 @@ def test_round_and_debate_list_the_feedback_that_is_still_to_enter() -> None:
         _hold_debate(client)
         client.post(
             "/tournaments/iv/debates/1/feedback",
-            data={"path": '{"type":"team","team_id":1,"judge_id":1}', "score": 8},
+            data={
+                "path": '{"giver":{"type":"team","team_id":1},"judge_id":1}',
+                "score": 8,
+            },
         )
         debate_page = client.post(
             "/tournaments/iv/debates/1/feedback",
             data={
-                "path": '{"type":"judge","giver_id":1,"judge_id":2}',
+                "path": '{"giver":{"type":"judge","judge_id":1},"judge_id":2}',
                 "score": 7,
             },
         )
@@ -227,9 +255,9 @@ def test_judges_page_shows_the_mean_of_the_feedback_on_each_judge() -> None:
     with http_client() as client:
         _hold_debate(client)
         for path, score in (
-            ('{"type":"team","team_id":1,"judge_id":1}', 8),
-            ('{"type":"team","team_id":2,"judge_id":1}', 5),
-            ('{"type":"judge","giver_id":2,"judge_id":1}', 7),
+            ('{"giver":{"type":"team","team_id":1},"judge_id":1}', 8),
+            ('{"giver":{"type":"team","team_id":2},"judge_id":1}', 5),
+            ('{"giver":{"type":"judge","judge_id":2},"judge_id":1}', 7),
         ):
             client.post(
                 "/tournaments/iv/debates/1/feedback",
@@ -243,25 +271,21 @@ def test_judges_page_shows_the_mean_of_the_feedback_on_each_judge() -> None:
 
 
 @pytest.mark.parametrize(
-    ("path", "delete_url"),
+    "path",
     [
         pytest.param(
-            '{"type":"team","team_id":1,"judge_id":1}',
-            "/tournaments/iv/debates/1/feedback-from-teams/1/1/delete",
+            '{"giver":{"type":"team","team_id":1},"judge_id":1}',
             id="from-team",
         ),
         pytest.param(
-            '{"type":"judge","giver_id":2,"judge_id":1}',
-            "/tournaments/iv/debates/1/feedback-from-judges/2/1/delete",
+            '{"giver":{"type":"judge","judge_id":2},"judge_id":1}',
             id="from-judge",
         ),
     ],
 )
-def test_feedback_is_deleted_from_the_page_of_its_debate(
-    path: str,
-    delete_url: str,
-) -> None:
+def test_feedback_is_deleted_from_the_page_of_its_debate(path: str) -> None:
     """The page offers to delete each piece of feedback that it lists."""
+    delete_url = "/tournaments/iv/debates/1/feedback/1/delete"
     with http_client() as client:
         _hold_debate(client)
         added = client.post(
@@ -275,19 +299,38 @@ def test_feedback_is_deleted_from_the_page_of_its_debate(
     assert "on Emmeline Pankhurst (chair): 8" not in deleted.text
 
 
+def test_feedback_is_only_deleted_from_the_page_of_its_own_debate() -> None:
+    """Debate 2 is in round 2, and the feedback is in debate 1."""
+    with http_client() as client:
+        _hold_debate(client)
+        client.post("/tournaments/iv/rounds/2/draw").raise_for_status()
+        client.post(
+            "/tournaments/iv/debates/1/feedback",
+            data={
+                "path": '{"giver":{"type":"team","team_id":1},"judge_id":1}',
+                "score": 8,
+            },
+        )
+        response = client.post("/tournaments/iv/debates/2/feedback/1/delete")
+        kept = client.get("/api/v1/feedback/1")
+
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert kept.status_code == http.HTTPStatus.OK
+
+
 @pytest.mark.parametrize(
     "path",
     [
         pytest.param(
-            '{"type":"judge","giver_id":1,"judge_id":2}',
+            '{"giver":{"type":"judge","judge_id":1},"judge_id":2}',
             id="on-judge-who-left-the-debate",
         ),
         pytest.param(
-            '{"type":"judge","giver_id":2,"judge_id":1}',
+            '{"giver":{"type":"judge","judge_id":2},"judge_id":1}',
             id="from-judge-who-left-the-debate",
         ),
         pytest.param(
-            '{"type":"team","team_id":1,"judge_id":3}',
+            '{"giver":{"type":"team","team_id":1},"judge_id":3}',
             id="from-team-on-trainee",
         ),
     ],
@@ -304,18 +347,24 @@ def test_page_saves_only_the_feedback_that_it_offers(path: str) -> None:
             "/tournaments/iv/debates/1/feedback",
             data={"path": path, "score": 8},
         )
-        from_teams = client.get("/api/v1/debates/1/feedback-from-teams").json()
-        from_judges = client.get("/api/v1/debates/1/feedback-from-judges").json()
+        feedback = client.get("/api/v1/feedback", params={"tournament_id": 1}).json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert from_teams == []
-    assert from_judges == []
+    assert feedback == []
 
 
 def test_round_is_closed_from_its_page_before_it_is_drawn() -> None:
     """A tournament knows which of its rounds are closed before they are held."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         page = client.post(
             "/tournaments/iv/rounds/1/adjudication",
             data={"adjudication": "closed"},
@@ -327,7 +376,15 @@ def test_round_is_closed_from_its_page_before_it_is_drawn() -> None:
 def test_round_has_no_feedback_page_until_it_is_drawn() -> None:
     """Round 1 has no debates to give feedback in."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         response = client.get("/tournaments/iv/rounds/1/feedback")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
@@ -336,7 +393,15 @@ def test_round_has_no_feedback_page_until_it_is_drawn() -> None:
 def test_expectations_are_changed_from_their_page() -> None:
     """The page shows the expectations as the API gives them."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         expectations = {
             "from_teams": "accepted",
             "chair_on_panellist": "expected",
@@ -349,7 +414,7 @@ def test_expectations_are_changed_from_their_page() -> None:
             "trainee_on_trainee": "expected",
         }
         page = client.post("/tournaments/iv/feedback-expectations", data=expectations)
-        saved = client.get("/api/v1/tournaments/1/feedback-expectations").json()
+        tournament = client.get("/api/v1/tournaments/1").json()
 
-    assert saved == expectations
+    assert tournament["feedback_expectations"] == expectations
     assert page.text.count('<option value="accepted" selected>') == 4

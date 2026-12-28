@@ -27,15 +27,6 @@ class RoomPatch:
 
 @final
 @dataclass(frozen=True, slots=True)
-class ListRoomsQuery:
-    offset: int
-    limit: int
-    name: str | None = None
-    tournament_id: int | None = None
-
-
-@final
-@dataclass(frozen=True, slots=True)
 class RoomAvailability:
     room: Room
     is_available: bool

@@ -29,9 +29,7 @@ class MotionPatch:
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ListMotionsQuery:
-    offset: int
-    limit: int
-    round_id: int | None = None
-    text: str | None = None
+    tournament_id: int
+    round_id: int | None

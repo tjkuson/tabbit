@@ -90,7 +90,8 @@ async def get_session(
     A request that can make changes takes the write lock before it reads anything,
     so that whatever it checks is still true when it saves.
     """
-    begin = "BEGIN" if request.method == http.HTTPMethod.GET else "BEGIN IMMEDIATE"
+    is_read_only = request.method in [http.HTTPMethod.GET, "QUERY"]
+    begin = "BEGIN" if is_read_only else "BEGIN IMMEDIATE"
     async with AsyncSession(engine) as session, session.begin():
         await session.execute(text(begin))
         yield session

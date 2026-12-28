@@ -1,13 +1,16 @@
 from collections.abc import Collection
 from typing import final
 
-from sqlalchemy import exists
+from sqlalchemy import func
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from tabbit.database import models
+from tabbit.database.operations.formats import operations_of
 from tabbit.database.operations.institution import TabbitInstitutionNotFoundError
 from tabbit.database.operations.institution import is_institution_missing
+from tabbit.database.operations.tag import check_tags
 from tabbit.database.operations.team import TabbitTeamNotFoundError
 from tabbit.database.schemas.speaker import ListSpeakersQuery
 from tabbit.database.schemas.speaker import Speaker
@@ -39,6 +42,7 @@ async def create_speaker(
         TabbitTeamNotFoundError: If the team does not exist.
         TabbitInstitutionNotFoundError: If the institution is not in the team's
             tournament.
+        TabbitTagsNotFoundError: If a tag is not in the team's tournament.
     """
     team_model = await session.get(models.Team, speaker_create.team_id)
     if team_model is None:
@@ -49,12 +53,14 @@ async def create_speaker(
         speaker_create.institution_id,
     ):
         raise TabbitInstitutionNotFoundError
+    await check_tags(session, team_model.tournament_id, speaker_create.tag_ids)
 
     speaker_model = models.Speaker(
         tournament_id=team_model.tournament_id,
         team_id=team_model.id,
         institution_id=speaker_create.institution_id,
         name=speaker_create.name,
+        tags=[models.SpeakerTag(tag_id=tag_id) for tag_id in speaker_create.tag_ids],
     )
     session.add(speaker_model)
     await session.flush()
@@ -65,7 +71,11 @@ async def get_speaker(
     session: AsyncSession,
     speaker_id: int,
 ) -> Speaker | None:
-    speaker_model = await session.get(models.Speaker, speaker_id)
+    speaker_model = await session.get(
+        models.Speaker,
+        speaker_id,
+        options=[selectinload(models.Speaker.tags)],
+    )
     if speaker_model is None:
         return None
     else:
@@ -85,20 +95,22 @@ async def delete_speaker(
     if speaker_model is None:
         return None
 
-    has_spoken = await session.scalars(
-        select(
-            exists().where(
-                models.Speech.team_id == speaker_model.team_id,
-                models.Speech.speaker_id == speaker_id,
-            ),
-        ),
-    )
-    if has_spoken.one():
+    if speaker_id in await list_speakers_in_results(session, speaker_model.team_id):
         raise TabbitSpeakerHasSpokenError
 
     await session.delete(speaker_model)
     await session.flush()
     return speaker_id
+
+
+async def list_speakers_in_results(session: AsyncSession, team_id: int) -> set[int]:
+    team_model = await session.get_one(models.Team, team_id)
+    tournament_model = await session.get_one(
+        models.Tournament,
+        team_model.tournament_id,
+    )
+    operations = operations_of(tournament_model.format)
+    return await operations.list_speakers_in_results(session, team_id)
 
 
 async def patch_speaker(
@@ -111,8 +123,13 @@ async def patch_speaker(
     Raises:
         TabbitInstitutionNotFoundError: If the institution is not in the speaker's
             tournament.
+        TabbitTagsNotFoundError: If a tag is not in the speaker's tournament.
     """
-    speaker_model = await session.get(models.Speaker, speaker_id)
+    speaker_model = await session.get(
+        models.Speaker,
+        speaker_id,
+        options=[selectinload(models.Speaker.tags)],
+    )
     if speaker_model is None:
         return None
 
@@ -126,6 +143,11 @@ async def patch_speaker(
         speaker_model.institution_id = speaker_patch.institution_id
     if speaker_patch.name is not Unset:
         speaker_model.name = speaker_patch.name
+    if speaker_patch.tag_ids is not Unset:
+        await check_tags(session, speaker_model.tournament_id, speaker_patch.tag_ids)
+        speaker_model.tags = [
+            models.SpeakerTag(tag_id=tag_id) for tag_id in speaker_patch.tag_ids
+        ]
 
     await session.flush()
     return speaker_model.to_schema()
@@ -135,23 +157,18 @@ async def list_speakers(
     session: AsyncSession,
     list_speakers_query: ListSpeakersQuery,
 ) -> list[Speaker]:
+    """List a tournament's speakers, in order of name."""
     query = (
         select(models.Speaker)
-        .order_by(models.Speaker.id)
-        .offset(list_speakers_query.offset)
-        .limit(list_speakers_query.limit)
+        .where(models.Speaker.tournament_id == list_speakers_query.tournament_id)
+        .order_by(func.lower(models.Speaker.name), models.Speaker.id)
+        .options(selectinload(models.Speaker.tags))
     )
-    if list_speakers_query.name is not None:
-        query = query.filter(
-            models.Speaker.name.icontains(list_speakers_query.name, autoescape=True)
-        )
     if list_speakers_query.team_id is not None:
-        query = query.filter(models.Speaker.team_id == list_speakers_query.team_id)
-    if list_speakers_query.tournament_id is not None:
-        query = query.filter(
-            models.Speaker.tournament_id == list_speakers_query.tournament_id,
-        )
+        query = query.where(models.Speaker.team_id == list_speakers_query.team_id)
+    if list_speakers_query.tag_id is not None:
+        has_tag = models.SpeakerTag.tag_id == list_speakers_query.tag_id
+        query = query.where(models.Speaker.tags.any(has_tag))
 
-    result = await session.execute(query)
-    speakers = result.scalars().all()
-    return [speaker.to_schema() for speaker in speakers]
+    speaker_models = await session.scalars(query)
+    return [speaker_model.to_schema() for speaker_model in speaker_models]

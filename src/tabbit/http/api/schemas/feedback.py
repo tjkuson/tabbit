@@ -4,6 +4,7 @@ from typing import Self
 from typing import assert_never
 from typing import final
 
+from pydantic import MISSING
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
@@ -13,7 +14,7 @@ from tabbit.database.schemas import feedback as db_schemas
 from tabbit.debating import feedback
 from tabbit.debating.feedback import Expectation
 from tabbit.debating.judges import JudgeId
-from tabbit.debating.judges import JudgeRole
+from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.fields import StrictPositiveInt64
 from tabbit.http.api.schemas.judge import StrictJudgeScore
 
@@ -21,133 +22,131 @@ type Comments = Annotated[str, StringConstraints(strip_whitespace=True)]
 
 
 @final
-class FeedbackContent(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    score: StrictJudgeScore = Field(examples=[7])
-    comments: Comments = Field(default="", examples=["Weighed the closing half well."])
-
-    def to_schema(self) -> db_schemas.FeedbackContent:
-        return db_schemas.FeedbackContent(score=self.score, comments=self.comments)
-
-
-@final
-class FeedbackFromTeam(BaseModel):
-    debate_id: int = Field(examples=[42])
-    round_id: int = Field(examples=[3])
-    team_id: int = Field(examples=[17])
-    judge_id: int = Field(
-        description="The ID of the judge whom the feedback is on.",
-        examples=[8],
-    )
-    judge_role: JudgeRole = Field(examples=[JudgeRole.CHAIR])
-    is_taken: bool = Field(
-        description=(
-            "Whether the tournament takes this feedback as the debate is now. "
-            "Feedback that is not taken is left out of the judge's feedback scores."
-        ),
-    )
-    score: int = Field(examples=[7])
-    comments: str = Field(examples=["Weighed the closing half well."])
-
-    @classmethod
-    def from_schema(cls, piece: db_schemas.FeedbackFromTeam) -> Self:
-        return cls(
-            debate_id=piece.debate_id,
-            round_id=piece.round_id,
-            team_id=piece.team_id,
-            judge_id=piece.judge_id,
-            judge_role=piece.judge_role,
-            is_taken=piece.is_taken,
-            score=piece.score,
-            comments=piece.comments,
-        )
-
-
-@final
-class FeedbackFromJudge(BaseModel):
-    debate_id: int = Field(examples=[42])
-    round_id: int = Field(examples=[3])
-    giver_id: int = Field(
-        description="The ID of the judge who gave the feedback.",
-        examples=[9],
-    )
-    giver_role: JudgeRole = Field(examples=[JudgeRole.PANELLIST])
-    judge_id: int = Field(
-        description="The ID of the judge whom the feedback is on.",
-        examples=[8],
-    )
-    judge_role: JudgeRole = Field(examples=[JudgeRole.CHAIR])
-    is_taken: bool = Field(
-        description=(
-            "Whether the tournament takes this feedback as the debate is now. "
-            "Feedback that is not taken is left out of the judge's feedback scores."
-        ),
-    )
-    score: int = Field(examples=[7])
-    comments: str = Field(examples=["Gave every judge time to speak."])
-
-    @classmethod
-    def from_schema(cls, piece: db_schemas.FeedbackFromJudge) -> Self:
-        return cls(
-            debate_id=piece.debate_id,
-            round_id=piece.round_id,
-            giver_id=piece.giver_id,
-            giver_role=piece.giver_role,
-            judge_id=piece.judge_id,
-            judge_role=piece.judge_role,
-            is_taken=piece.is_taken,
-            score=piece.score,
-            comments=piece.comments,
-        )
-
-
-@final
-class PathFromTeam(BaseModel):
+class TeamGiver(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     type: Literal["team"]
     team_id: StrictPositiveInt64 = Field(examples=[17])
-    judge_id: StrictPositiveInt64 = Field(examples=[8])
 
-    def to_domain(self) -> feedback.Path:
-        return feedback.Path(feedback.FromTeam(self.team_id), JudgeId(self.judge_id))
+    def to_domain(self) -> feedback.FromTeam:
+        return feedback.FromTeam(self.team_id)
 
 
 @final
-class PathFromJudge(BaseModel):
+class JudgeGiver(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     type: Literal["judge"]
-    giver_id: StrictPositiveInt64 = Field(
-        description="The ID of the judge who can give the feedback.",
-        examples=[9],
-    )
+    judge_id: StrictPositiveInt64 = Field(examples=[9])
+
+    def to_domain(self) -> feedback.FromJudge:
+        return feedback.FromJudge(JudgeId(self.judge_id))
+
+
+type Giver = Annotated[TeamGiver | JudgeGiver, Field(discriminator="type")]
+
+
+def giver_from_domain(giver: feedback.Giver) -> Giver:
+    match giver:
+        case feedback.FromTeam(team_id=team_id):
+            return TeamGiver(type="team", team_id=team_id)
+        case feedback.FromJudge(judge_id=judge_id):
+            return JudgeGiver(type="judge", judge_id=judge_id)
+        case _:  # pragma: no cover
+            assert_never(giver)
+
+
+class FeedbackBase(BaseModel):
+    debate_id: StrictPositiveInt64 = Field(examples=[42])
+    giver: Giver
     judge_id: StrictPositiveInt64 = Field(
         description="The ID of the judge whom the feedback is on.",
         examples=[8],
     )
-
-    def to_domain(self) -> feedback.Path:
-        giver = feedback.FromJudge(JudgeId(self.giver_id))
-        return feedback.Path(giver, JudgeId(self.judge_id))
+    score: StrictJudgeScore = Field(examples=[7])
 
 
-type PathInDebate = Annotated[PathFromTeam | PathFromJudge, Field(discriminator="type")]
+@final
+class FeedbackCreate(FeedbackBase):
+    model_config = ConfigDict(extra="forbid")
+
+    comments: Comments = Field(default="", examples=["Weighed the closing half well."])
+
+    def to_schema(self) -> db_schemas.FeedbackCreate:
+        return db_schemas.FeedbackCreate(
+            debate_id=self.debate_id,
+            path=feedback.Path(self.giver.to_domain(), JudgeId(self.judge_id)),
+            score=self.score,
+            comments=self.comments,
+        )
 
 
-def path_from_domain(path: feedback.Path) -> PathInDebate:
-    match path.giver:
-        case feedback.FromTeam(team_id=team_id):
-            return PathFromTeam(type="team", team_id=team_id, judge_id=path.judge_id)
-        case feedback.FromJudge(judge_id=giver_id):
-            return PathFromJudge(
-                type="judge",
-                giver_id=giver_id,
-                judge_id=path.judge_id,
-            )
-        case _:  # pragma: no cover
-            assert_never(path.giver)
+@final
+class Feedback(FeedbackBase):
+    id: int = Field(examples=[42])
+    round_id: int = Field(examples=[3])
+    is_taken: bool = Field(
+        description=(
+            "Whether the tournament takes this feedback, as the debate is now. It "
+            "stops doing so if the judge or the giver is absent from the debate, for "
+            "example."
+        ),
+    )
+    comments: str = Field(examples=["Weighed the closing half well."])
+
+    @classmethod
+    def from_schema(cls, piece: db_schemas.Feedback) -> Self:
+        return cls(
+            id=piece.id,
+            round_id=piece.round_id,
+            debate_id=piece.debate_id,
+            giver=giver_from_domain(piece.path.giver),
+            judge_id=piece.path.judge_id,
+            is_taken=piece.is_taken,
+            score=piece.score,
+            comments=piece.comments,
+        )
+
+
+@final
+class FeedbackPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    score: StrictJudgeScore | MISSING = Field(default=MISSING, examples=[7])
+    comments: Comments | MISSING = Field(
+        default=MISSING,
+        examples=["Weighed the closing half well."],
+    )
+
+
+@final
+class ListFeedbackQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tournament_id: PositiveInt64
+    round_id: PositiveInt64 | None = None
+    debate_id: PositiveInt64 | None = None
+    judge_id: PositiveInt64 | None = Field(
+        default=None,
+        description="The ID of the judge whom the feedback is on.",
+    )
+    from_team_id: PositiveInt64 | None = Field(
+        default=None,
+        description="The ID of a team that gave the feedback.",
+    )
+    from_judge_id: PositiveInt64 | None = Field(
+        default=None,
+        description="The ID of a judge who gave the feedback.",
+    )
+
+
+@final
+class PossibleFeedback(BaseModel):
+    giver: Giver
+    judge_id: int = Field(
+        description="The ID of the judge whom the feedback would be on.",
+        examples=[8],
+    )
 
 
 @final
@@ -198,15 +197,6 @@ def missing_feedback_from_schema(
             )
         case _:  # pragma: no cover
             assert_never(missing.owed)
-
-
-@final
-class FeedbackScores(BaseModel):
-    """The scores of the feedback on a judge that the tournament takes."""
-
-    judge_id: int = Field(examples=[8])
-    from_teams: list[int] = Field(examples=[[7, 8]])
-    from_judges: list[int] = Field(examples=[[6]])
 
 
 @final

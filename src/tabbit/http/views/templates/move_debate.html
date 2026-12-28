@@ -3,8 +3,8 @@
 {% block content %}
 <h1>Move the debate in {{ debate.room.name }}</h1>
 <p>{{ debate.teams.values() | map(attribute="name") | join(", ") }}</p>
-{% if debate.has_ballot %}
-<p>This debate has a ballot, so it keeps its room.</p>
+{% if debate.has_result %}
+<p>This debate is over, so it keeps its room.</p>
 {% elif not spare_rooms and not swaps %}
 <p>There is no other room for {{ debate.round.name }}. <a href="{{ url_for('rooms_page', slug=tournament.slug) }}">Add a room</a>, or <a href="{{ url_for('availability_page', slug=tournament.slug, grid='rooms') }}">make one available</a>.</p>
 {% else %}

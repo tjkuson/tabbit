@@ -2,7 +2,6 @@ import http
 import logging
 from typing import Annotated
 from typing import Final
-from typing import assert_never
 from typing import final
 
 from fastapi import APIRouter
@@ -16,17 +15,15 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 
 from tabbit.database.operations import break_category as break_category_crud
+from tabbit.database.operations import speaker as speaker_crud
 from tabbit.database.operations import tag as crud
 from tabbit.database.operations import team as team_crud
-from tabbit.database.operations.speaker import TabbitSpeakersNotFoundError
 from tabbit.database.operations.tag import TabbitTagInUseError
 from tabbit.database.operations.tag import TabbitTagNameTakenError
+from tabbit.database.schemas.speaker import SpeakerPatch
 from tabbit.database.schemas.tag import Tag
 from tabbit.database.schemas.tag import TagCreate
 from tabbit.database.session import SessionDep
-from tabbit.debating.breaks import Eligibility
-from tabbit.debating.breaks import EveryTeam
-from tabbit.debating.breaks import TagRule
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.views.dependencies import TournamentDep
@@ -72,15 +69,13 @@ async def tags_page(
     tournament: TournamentDep,
     session: SessionDep,
 ) -> Response:
-    tags = await crud.list_tags_in_tournament(session, tournament.id)
+    tags = await crud.list_tags(session, tournament.id)
     teams = await team_crud.list_team_details(session, tournament.id)
-    categories = await break_category_crud.list_break_categories_in_tournament(
+    categories = await break_category_crud.list_break_categories(
         session,
         tournament.id,
     )
-    speakers_with = {}
-    for tag in tags:
-        speakers_with[tag.id] = await crud.list_speakers_for_tag(session, tag.id)
+    speakers = [speaker for team in teams for speaker in team.speakers]
     return templates.TemplateResponse(
         request=request,
         name="tags.html",
@@ -89,27 +84,20 @@ async def tags_page(
             "tags": tags,
             "teams": teams,
             "team_names": {team.id: team.name for team in teams},
-            "speakers_with": speakers_with,
+            "speakers_with": {
+                tag.id: [speaker for speaker in speakers if tag.id in speaker.tag_ids]
+                for tag in tags
+            },
             "categories_counting": {
                 tag.id: [
                     category
                     for category in categories
-                    if _counts_tag(category.eligibility, tag)
+                    if tag.id in category.eligibility.tag_ids
                 ]
                 for tag in tags
             },
         },
     )
-
-
-def _counts_tag(eligibility: Eligibility, tag: Tag) -> bool:
-    match eligibility:
-        case EveryTeam():
-            return False
-        case TagRule():
-            return tag.id in eligibility.tag_ids
-        case _:  # pragma: no cover
-            assert_never(eligibility)
 
 
 @tags_router.post("")
@@ -160,10 +148,12 @@ async def give_tag(
     form: Annotated[TaggedSpeakerForm, Form()],
     session: SessionDep,
 ) -> Response:
-    try:
-        await crud.add_speakers_to_tag(session, tag.id, {form.speaker_id})
-    except TabbitSpeakersNotFoundError as exc:
-        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
+    speaker = await speaker_crud.get_speaker(session, form.speaker_id)
+    if speaker is None or speaker.tournament_id != tournament.id:
+        raise HTTPException(http.HTTPStatus.CONFLICT)
+
+    speaker_patch = SpeakerPatch(tag_ids=speaker.tag_ids | {tag.id})
+    await speaker_crud.patch_speaker(session, speaker.id, speaker_patch)
 
     return RedirectResponse(
         request.url_for("tags_page", slug=tournament.slug),
@@ -179,7 +169,12 @@ async def take_tag(
     speaker_id: PositiveInt64,
     session: SessionDep,
 ) -> Response:
-    await crud.remove_speaker_from_tag(session, tag.id, speaker_id)
+    speaker = await speaker_crud.get_speaker(session, speaker_id)
+    if speaker is None or speaker.tournament_id != tournament.id:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND)
+
+    speaker_patch = SpeakerPatch(tag_ids=speaker.tag_ids - {tag.id})
+    await speaker_crud.patch_speaker(session, speaker.id, speaker_patch)
     return RedirectResponse(
         request.url_for("tags_page", slug=tournament.slug),
         status_code=http.HTTPStatus.SEE_OTHER,

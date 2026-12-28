@@ -6,25 +6,43 @@ from tabbit.testing import http_client
 def test_institutions_are_added_once() -> None:
     """A column copied from a list of teams repeats each one, in differing capitals."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         client.post("/tournaments/iv/institutions", data={"names": "Zagreb"})
         client.post(
             "/tournaments/iv/institutions",
             data={"names": "ZAGREB\r\n\r\n Manchester \r\nmanchester\r\nOxford"},
         )
-        institutions = client.get("/api/v1/institutions").json()
+        institutions = client.get(
+            "/api/v1/institutions", params={"tournament_id": 1}
+        ).json()
 
     assert [institution["name"] for institution in institutions] == [
-        "Zagreb",
         "Manchester",
         "Oxford",
+        "Zagreb",
     ]
 
 
 def test_institution_is_renamed() -> None:
     """The list shows the new name, and refuses one that is taken."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         client.post("/tournaments/iv/institutions", data={"names": "Mancester\nOxford"})
         renamed = client.post(
             "/tournaments/iv/institutions/1",
@@ -40,10 +58,23 @@ def test_institution_is_renamed() -> None:
 def test_institution_is_only_deleted_from_its_own_tournament() -> None:
     """Another tournament's page cannot delete it."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         client.post(
             "/",
-            data={"name": "Zagreb Open", "slug": "zagrebopen", "rounds": 1},
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
+        client.post(
+            "/",
+            data={
+                "name": "Zagreb Open",
+                "slug": "zagrebopen",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
         )
         client.post("/tournaments/iv/institutions", data={"names": "Oxford"})
         refused = client.post("/tournaments/zagrebopen/institutions/1/delete")
@@ -56,7 +87,15 @@ def test_institution_is_only_deleted_from_its_own_tournament() -> None:
 def test_only_an_unused_institution_can_be_deleted() -> None:
     """An institution that a speaker or judge has a link to cannot be deleted."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         client.post(
             "/tournaments/iv/institutions",
             data={"names": "Imperial\nManchester\nOxford\nZagreb\nCambridge"},
@@ -65,16 +104,14 @@ def test_only_an_unused_institution_can_be_deleted() -> None:
             "/tournaments/iv/teams",
             data={
                 "name": "Imperial A",
-                "first_speaker": "Ada Lovelace",
-                "first_institution_id": 1,
-                "second_speaker": "Alan Turing",
-                "second_institution_id": 1,
+                "speaker_names": ["Ada Lovelace", "Alan Turing"],
+                "institution_ids": [1, 1],
             },
         )
         client.post(
             "/tournaments/iv/judges",
             data={
-                "name": "Marie Stopes",
+                "name": "Mary Somerville",
                 "institution_id": 2,
                 "highest_role": "chair",
                 "base_score": 8,

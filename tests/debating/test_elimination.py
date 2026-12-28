@@ -1,6 +1,7 @@
 import pytest
 
-from tabbit.debating.elimination import BreakSize
+from tabbit.debating.elimination import Bracket
+from tabbit.debating.elimination import BracketKind
 from tabbit.debating.elimination import SeededDebate
 from tabbit.debating.elimination import SeededRound
 from tabbit.debating.elimination import TabbitBreakSizeError
@@ -8,7 +9,7 @@ from tabbit.debating.elimination import TabbitBreakSizeError
 
 def test_break_of_48_is_drawn_as_the_wudc_constitution_gives_it() -> None:
     """By section 39, seeds 17 to 48 debate first, and the rest meet who advances."""
-    assert BreakSize(48, teams_per_debate=4).rounds() == [
+    assert Bracket.of(BracketKind.TWO_OF_FOUR, 48).rounds == [
         SeededRound(
             debates=[
                 SeededDebate(seeds=[17, 32, 33, 48], advancing_from=[]),
@@ -58,27 +59,9 @@ def test_break_of_48_is_drawn_as_the_wudc_constitution_gives_it() -> None:
     ]
 
 
-def test_best_eight_of_a_break_of_24_miss_its_first_round() -> None:
-    """These are the partial octo-finals and the quarter-finals of the EUDC rules."""
-    rounds = BreakSize(24, teams_per_debate=4).rounds()
-
-    assert rounds[0].debates == [
-        SeededDebate(seeds=[9, 16, 17, 24], advancing_from=[]),
-        SeededDebate(seeds=[10, 15, 18, 23], advancing_from=[]),
-        SeededDebate(seeds=[11, 14, 19, 22], advancing_from=[]),
-        SeededDebate(seeds=[12, 13, 20, 21], advancing_from=[]),
-    ]
-    assert rounds[1].debates == [
-        SeededDebate(seeds=[1, 8], advancing_from=[1]),
-        SeededDebate(seeds=[2, 7], advancing_from=[2]),
-        SeededDebate(seeds=[3, 6], advancing_from=[3]),
-        SeededDebate(seeds=[4, 5], advancing_from=[4]),
-    ]
-
-
 def test_break_of_16_has_every_team_in_its_first_round() -> None:
     """These are the quarter-finals that section 40 of the WUDC constitution gives."""
-    rounds = BreakSize(16, teams_per_debate=4).rounds()
+    rounds = Bracket.of(BracketKind.TWO_OF_FOUR, 16).rounds
 
     assert rounds[0].debates == [
         SeededDebate(seeds=[1, 8, 9, 16], advancing_from=[]),
@@ -88,17 +71,63 @@ def test_break_of_16_has_every_team_in_its_first_round() -> None:
     ]
 
 
-@pytest.mark.parametrize("teams_per_debate", [1, 3])
-def test_break_cannot_have_one_team_or_three_in_a_debate(teams_per_debate: int) -> None:
-    """A debate has two teams, four, eight, and so on, so that seeds fold in halves."""
-    with pytest.raises(TabbitBreakSizeError):
-        BreakSize(12, teams_per_debate=teams_per_debate)
-
-
 @pytest.mark.parametrize(
-    ("size", "round_count"),
-    [(4, 1), (6, 2), (16, 3), (24, 4), (48, 5)],
+    ("kind", "size"),
+    [
+        pytest.param(BracketKind.TWO_OF_FOUR, 20, id="two of four advance"),
+        pytest.param(BracketKind.ONE_OF_TWO, 1, id="one of two advances"),
+    ],
 )
-def test_larger_break_has_more_rounds(size: int, round_count: int) -> None:
-    """A round that only some of the teams are in counts as a round."""
-    assert len(BreakSize(size, teams_per_debate=4).rounds()) == round_count
+def test_break_of_a_size_that_cannot_be_drawn_is_refused(
+    kind: BracketKind,
+    size: int,
+) -> None:
+    """A break where two teams of four advance doubles from four, or has half as many again."""
+    with pytest.raises(TabbitBreakSizeError):
+        Bracket.of(kind, size)
+
+
+def test_break_of_24_is_drawn_as_the_wsdc_rules_give_it() -> None:
+    """By rule 7.5, the best eight teams wait for the octo-finals.
+
+    The first seed then meets whoever wins the debate between seeds 16 and 17.
+    """
+    first_round, second_round, *_ = Bracket.of(BracketKind.ONE_OF_TWO, 24).rounds
+
+    assert first_round == SeededRound(
+        debates=[
+            SeededDebate(seeds=[9, 24], advancing_from=[]),
+            SeededDebate(seeds=[10, 23], advancing_from=[]),
+            SeededDebate(seeds=[11, 22], advancing_from=[]),
+            SeededDebate(seeds=[12, 21], advancing_from=[]),
+            SeededDebate(seeds=[13, 20], advancing_from=[]),
+            SeededDebate(seeds=[14, 19], advancing_from=[]),
+            SeededDebate(seeds=[15, 18], advancing_from=[]),
+            SeededDebate(seeds=[16, 17], advancing_from=[]),
+        ],
+        advancing_per_debate=1,
+    )
+    assert second_round == SeededRound(
+        debates=[
+            SeededDebate(seeds=[1], advancing_from=[8]),
+            SeededDebate(seeds=[2], advancing_from=[7]),
+            SeededDebate(seeds=[3], advancing_from=[6]),
+            SeededDebate(seeds=[4], advancing_from=[5]),
+            SeededDebate(seeds=[5], advancing_from=[4]),
+            SeededDebate(seeds=[6], advancing_from=[3]),
+            SeededDebate(seeds=[7], advancing_from=[2]),
+            SeededDebate(seeds=[8], advancing_from=[1]),
+        ],
+        advancing_per_debate=1,
+    )
+
+
+def test_break_of_5_has_one_debate_before_its_semi_finals() -> None:
+    """Seeds 2 and 3 both miss it, and meet in a semi-final."""
+    first_round, semi_finals, _ = Bracket.of(BracketKind.ONE_OF_TWO, 5).rounds
+
+    assert first_round.debates == [SeededDebate(seeds=[4, 5], advancing_from=[])]
+    assert semi_finals.debates == [
+        SeededDebate(seeds=[1], advancing_from=[1]),
+        SeededDebate(seeds=[2, 3], advancing_from=[]),
+    ]

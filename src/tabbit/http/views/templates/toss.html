@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Toss - {{ debate.round.name }} - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Toss for {{ debate.round.name }} in {{ debate.room.name }}</h1>
+{% for refusal in refusals %}
+<p role="alert">This has not been saved. {{ refusal }}</p>
+{% endfor %}
+<form method="post" action="{{ url_for('save_toss', slug=tournament.slug, debate_id=debate.id) }}">
+    <input type="hidden" name="revision" value="{{ debate.revision }}">
+    <fieldset>
+        <legend>{{ first_side.value | replace("_", " ") | capitalize }}</legend>
+        {% for position, team in debate.teams.items() %}
+        <p>
+            <input id="team-{{ team.id }}" type="radio" name="first_team_id" value="{{ team.id }}"{% if position == first_side %} checked{% endif %} required>
+            <label for="team-{{ team.id }}">{{ team.name }}</label>
+        </p>
+        {% endfor %}
+    </fieldset>
+    <button>Save toss</button>
+</form>
+{% endblock %}

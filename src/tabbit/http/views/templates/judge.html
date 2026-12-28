@@ -36,19 +36,19 @@
 </form>
 {% endif %}
 
-{% if from_teams %}
+{% if received.from_teams %}
 <h2>Feedback from teams</h2>
-{{ feedback_from_teams_table(tournament, from_teams) }}
+{{ feedback_from_teams_table(tournament, received.from_teams) }}
 {% endif %}
 
-{% if from_judges %}
+{% if received.from_judges %}
 <h2>Feedback from judges</h2>
-{{ feedback_from_judges_table(tournament, from_judges) }}
+{{ feedback_from_judges_table(tournament, received.from_judges) }}
 {% endif %}
 
-{% if given %}
+{% if given.from_judges %}
 <h2>Feedback given</h2>
-{{ feedback_from_judges_table(tournament, given) }}
+{{ feedback_from_judges_table(tournament, given.from_judges) }}
 {% endif %}
 
 <h2>Conflicts</h2>
@@ -61,7 +61,7 @@
     {% endif %}
     {% for conflict in judge.institution_conflicts %}
     <li>
-        <form method="post" action="{{ url_for('remove_judge_institution_conflict', slug=tournament.slug, judge_id=judge.id, institution_id=conflict.institution.id, kind_id=conflict.kind.id) }}">
+        <form method="post" action="{{ url_for('remove_conflict_of_judge', slug=tournament.slug, judge_id=judge.id, conflict_id=conflict.id) }}">
             Every speaker from {{ conflict.institution.name }}, or with a conflict with it: {{ conflict.kind.name }} ({{ conflict.kind.level.value }})
             <button>Remove {{ conflict.kind.name }}: {{ conflict.institution.name }}</button>
         </form>
@@ -69,7 +69,7 @@
     {% endfor %}
     {% for conflict in judge.speaker_conflicts %}
     <li>
-        <form method="post" action="{{ url_for('remove_judge_speaker_conflict', slug=tournament.slug, judge_id=judge.id, speaker_id=conflict.speaker.id, kind_id=conflict.kind.id) }}">
+        <form method="post" action="{{ url_for('remove_conflict_of_judge', slug=tournament.slug, judge_id=judge.id, conflict_id=conflict.id) }}">
             {{ conflict.speaker.name }} ({{ conflict.team.name }}): {{ conflict.kind.name }} ({{ conflict.kind.level.value }})
             <button>Remove {{ conflict.kind.name }}: {{ conflict.speaker.name }} ({{ conflict.team.name }})</button>
         </form>
@@ -77,7 +77,7 @@
     {% endfor %}
     {% for conflict in judge.judge_conflicts %}
     <li>
-        <form method="post" action="{{ url_for('remove_judge_judge_conflict', slug=tournament.slug, judge_id=judge.id, other_judge_id=conflict.judge.id, kind_id=conflict.kind.id) }}">
+        <form method="post" action="{{ url_for('remove_conflict_of_judge', slug=tournament.slug, judge_id=judge.id, conflict_id=conflict.id) }}">
             {{ conflict.judge.name }} (judge): {{ conflict.kind.name }} ({{ conflict.kind.level.value }})
             <button>Remove {{ conflict.kind.name }}: {{ conflict.judge.name }} (judge)</button>
         </form>
@@ -138,11 +138,11 @@
 <p>To record a conflict, <a href="{{ url_for('conflicts_page', slug=tournament.slug) }}">add a kind of conflict</a> first.</p>
 {% endif %}
 
-{% if rounds_judged %}
+{% if rounds_placed %}
 <h2>Debates</h2>
 <p>{{ judge.name }} is on a debate in each of these rounds, so cannot be deleted.</p>
 <ul>
-    {% for round in rounds_judged %}
+    {% for round in rounds_placed %}
     <li><a href="{{ url_for('panels_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a></li>
     {% endfor %}
 </ul>

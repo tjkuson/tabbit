@@ -6,7 +6,6 @@ from pydantic import ConfigDict
 from pydantic import Field
 
 from tabbit.http.api.schemas.fields import NonBlankStr
-from tabbit.http.api.schemas.fields import Page
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
@@ -51,9 +50,8 @@ class MotionPatch(BaseModel):
 
 
 @final
-class ListMotionsQuery(Page):
+class ListMotionsQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tournament_id: PositiveInt64
     round_id: PositiveInt64 | None = None
-    text: str | None = Field(
-        default=None,
-        description="Only motions that contain this text, ignoring case.",
-    )

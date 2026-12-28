@@ -27,7 +27,10 @@ def test_institution_is_kept_for_its_own_members(
     """Nobody can be from another tournament's institution, or lose their own."""
     with http_client() as client:
         for tournament_id, slug in [(1, "manchesteriv"), (2, "zagrebopen")]:
-            client.post("/api/v1/tournaments", json={"name": "Open", "slug": slug})
+            client.post(
+                "/api/v1/tournaments",
+                json={"name": "Open", "slug": slug, "format": "british_parliamentary"},
+            )
             client.post(
                 "/api/v1/institutions",
                 json={"name": "Imperial", "tournament_id": tournament_id},
@@ -59,7 +62,10 @@ def test_institution_is_kept_for_its_own_members(
 def test_institution_is_not_added_twice(name: str, same_name: str) -> None:
     """Two ways of writing one name would hide the conflicts between its members."""
     with http_client() as client:
-        client.post("/api/v1/tournaments", json={"name": "LSE Open", "slug": "lse"})
+        client.post(
+            "/api/v1/tournaments",
+            json={"name": "LSE Open", "slug": "lse", "format": "british_parliamentary"},
+        )
         client.post("/api/v1/institutions", json={"name": name, "tournament_id": 1})
         client.post("/api/v1/institutions", json={"name": "Oxford", "tournament_id": 1})
         repeated = client.post(
@@ -77,7 +83,14 @@ def test_institution_is_not_added_twice(name: str, same_name: str) -> None:
 def test_renamed_institution_gives_up_its_old_name() -> None:
     """The old name is free for another institution, and the new one is taken."""
     with http_client() as client:
-        client.post("/api/v1/tournaments", json={"name": "Manchester IV", "slug": "iv"})
+        client.post(
+            "/api/v1/tournaments",
+            json={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "format": "british_parliamentary",
+            },
+        )
         client.post("/api/v1/institutions", json={"name": "Oxford", "tournament_id": 1})
         client.patch("/api/v1/institutions/1", json={"name": "Imperial"})
         old_name = client.post(
@@ -91,14 +104,3 @@ def test_renamed_institution_gives_up_its_old_name() -> None:
 
     assert old_name.status_code == http.HTTPStatus.CREATED
     assert new_name.status_code == http.HTTPStatus.CONFLICT
-
-
-def test_institution_is_found_whatever_the_capitals() -> None:
-    """A search works for names with accents too."""
-    with http_client() as client:
-        client.post("/api/v1/tournaments", json={"name": "Poznań Open", "slug": "poz"})
-        client.post("/api/v1/institutions", json={"name": "Poznań", "tournament_id": 1})
-        client.post("/api/v1/institutions", json={"name": "Oxford", "tournament_id": 1})
-        found = client.get("/api/v1/institutions", params={"name": "ZNAŃ"}).json()
-
-    assert [institution["name"] for institution in found] == ["Poznań"]

@@ -12,7 +12,11 @@ def _draw_one_debate(client: TestClient) -> None:
     """Draw a round with one debate, in which each team has one speaker."""
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester IV", "slug": "manchesteriv"},
+        json={
+            "name": "Manchester IV",
+            "slug": "manchesteriv",
+            "format": "british_parliamentary",
+        },
     )
     client.post("/api/v1/institutions", json={"name": "Manchester", "tournament_id": 1})
     client.post("/api/v1/institutions", json={"name": "Imperial", "tournament_id": 1})
@@ -47,7 +51,11 @@ def _draw_two_debates(client: TestClient) -> None:
     """Draw a round with two debates. Nobody in them has an institution."""
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester IV", "slug": "manchesteriv"},
+        json={
+            "name": "Manchester IV",
+            "slug": "manchesteriv",
+            "format": "british_parliamentary",
+        },
     )
     for team_id in range(1, 9):
         client.post(
@@ -111,9 +119,35 @@ def _put_on_debate_with_conflicts(client: TestClient) -> httpx2.Response:
 
     The judge has to be from Manchester, as speaker 1 is.
     """
-    client.put("/api/v1/judges/1/institution-conflicts/2/1").raise_for_status()
-    client.put("/api/v1/judges/1/speaker-conflicts/3/1").raise_for_status()
-    client.put("/api/v1/speakers/4/institution-conflicts/1/1").raise_for_status()
+    client.post(
+        "/api/v1/recorded-conflicts",
+        json={
+            "kind_id": 1,
+            "between": {
+                "type": "judge_and_institution",
+                "judge_id": 1,
+                "institution_id": 2,
+            },
+        },
+    ).raise_for_status()
+    client.post(
+        "/api/v1/recorded-conflicts",
+        json={
+            "kind_id": 1,
+            "between": {"type": "judge_and_speaker", "judge_id": 1, "speaker_id": 3},
+        },
+    ).raise_for_status()
+    client.post(
+        "/api/v1/recorded-conflicts",
+        json={
+            "kind_id": 1,
+            "between": {
+                "type": "speaker_and_institution",
+                "speaker_id": 4,
+                "institution_id": 1,
+            },
+        },
+    ).raise_for_status()
     return client.patch(
         "/api/v1/rounds/1/draw/judges",
         json={
@@ -164,7 +198,13 @@ def _put_on_debate_with_conflicts(client: TestClient) -> httpx2.Response:
 
 def _put_judges_with_a_conflict_on_debate(client: TestClient) -> None:
     """Make judge 1 the chair of debate 1, then judge 2 a panellist on it."""
-    client.put("/api/v1/judges/1/judge-conflicts/2/1").raise_for_status()
+    client.post(
+        "/api/v1/recorded-conflicts",
+        json={
+            "kind_id": 1,
+            "between": {"type": "judge_and_judge", "judge_ids": [1, 2]},
+        },
+    ).raise_for_status()
     _put_on_debate(client, judge_id=1, debate_id=1, role="chair").raise_for_status()
     client.patch(
         "/api/v1/rounds/1/draw/judges",
@@ -192,8 +232,8 @@ def _put_judges_with_a_conflict_on_debate(client: TestClient) -> None:
     ).raise_for_status()
 
 
-def _save_ballot(client: TestClient) -> None:
-    """Save a ballot for debate 1 that ranks the teams by their position."""
+def _save_result(client: TestClient) -> None:
+    """Save a result for debate 1 that ranks the teams by their position."""
     team_ids = client.get("/api/v1/debates/1").json()["team_ids"]
     points = {
         "opening_government": 80,
@@ -206,8 +246,12 @@ def _save_ballot(client: TestClient) -> None:
         for position, team_id in team_ids.items()
     }
     client.put(
-        "/api/v1/debates/1/ballot",
-        json={"type": "preliminary", "revision": 0, "speeches": speeches},
+        "/api/v1/debates/1/result",
+        json={
+            "type": "british_parliamentary_preliminary",
+            "revision": 0,
+            "speeches": speeches,
+        },
     ).raise_for_status()
 
 
@@ -216,8 +260,11 @@ def test_judges_are_listed_with_their_places_and_conflicts() -> None:
     with http_client() as client:
         _draw_one_debate(client)
         _add_judge(client, "Emmeline Pankhurst", institution_id=1)
-        _add_judge(client, "Marie Stopes", institution_id=None)
-        client.put("/api/v1/rounds/1/judges/2", json={"is_available": False})
+        _add_judge(client, "Mary Somerville", institution_id=None)
+        client.patch(
+            "/api/v1/rounds/1/availability",
+            json={"judges": [{"judge_id": 2, "is_available": False}]},
+        )
         moved = _put_on_debate_with_conflicts(client)
         listed = client.get("/api/v1/rounds/1/draw/judges")
 
@@ -291,7 +338,7 @@ def test_two_judges_swap_debates() -> None:
     with http_client() as client:
         _draw_two_debates(client)
         _add_judge(client, "Emmeline Pankhurst", institution_id=None)
-        _add_judge(client, "Marie Stopes", institution_id=None)
+        _add_judge(client, "Mary Somerville", institution_id=None)
         _put_on_debate(client, judge_id=1, debate_id=1, role="chair").raise_for_status()
         _put_on_debate(client, judge_id=2, debate_id=2, role="chair").raise_for_status()
         first = {"type": "seat", "debate_id": 1, "role": "chair"}
@@ -316,7 +363,7 @@ def test_panellist_takes_over_from_the_chair_in_one_request() -> None:
     with http_client() as client:
         _draw_one_debate(client)
         _add_judge(client, "Emmeline Pankhurst", institution_id=None)
-        _add_judge(client, "Marie Stopes", institution_id=None)
+        _add_judge(client, "Mary Somerville", institution_id=None)
         _put_on_debate(
             client,
             judge_id=1,
@@ -347,7 +394,7 @@ def test_judge_has_a_place_in_each_round() -> None:
         _draw_one_debate(client)
         _add_judge(client, "Emmeline Pankhurst", institution_id=None)
         _put_on_debate(client, judge_id=1, debate_id=1, role="chair").raise_for_status()
-        _save_ballot(client)
+        _save_result(client)
         client.post(
             "/api/v1/rounds",
             json={"name": "Round 2", "sequence": 2, "tournament_id": 1},
@@ -376,6 +423,25 @@ def test_judge_has_a_place_in_each_round() -> None:
     assert in_second_round["place"] == unplaced
 
 
+def test_judge_has_a_score_in_each_round() -> None:
+    """A score that changes after round 1 is not the one that they had in it."""
+    with http_client() as client:
+        _draw_one_debate(client)
+        _add_judge(client, "Emmeline Pankhurst", institution_id=None)
+        _save_result(client)
+        client.put("/api/v1/judges/1/score-changes/1", json={"score": 3})
+        client.post(
+            "/api/v1/rounds",
+            json={"name": "Round 2", "sequence": 2, "tournament_id": 1},
+        )
+        client.post("/api/v1/rounds/2/draw").raise_for_status()
+        [in_first_round] = client.get("/api/v1/rounds/1/draw/judges").json()
+        [in_second_round] = client.get("/api/v1/rounds/2/draw/judges").json()
+
+    assert in_first_round["score"] == 8
+    assert in_second_round["score"] == 3
+
+
 def test_move_from_where_the_judge_no_longer_is_changes_nothing() -> None:
     """An out-of-date page cannot undo a move that somebody else has made."""
     with http_client() as client:
@@ -397,7 +463,7 @@ def test_no_judge_moves_if_one_of_them_cannot() -> None:
     with http_client() as client:
         _draw_one_debate(client)
         _add_judge(client, "Emmeline Pankhurst", institution_id=None)
-        _add_judge(client, "Marie Stopes", institution_id=None)
+        _add_judge(client, "Mary Somerville", institution_id=None)
         chair = {"type": "seat", "debate_id": 1, "role": "chair"}
         response = client.patch(
             "/api/v1/rounds/1/draw/judges",
@@ -429,7 +495,17 @@ def test_judge_joins_a_debate_only_if_every_conflict_is_accepted() -> None:
     with http_client() as client:
         _draw_one_debate(client)
         _add_judge(client, "Emmeline Pankhurst", institution_id=1)
-        client.put("/api/v1/judges/1/speaker-conflicts/3/1").raise_for_status()
+        client.post(
+            "/api/v1/recorded-conflicts",
+            json={
+                "kind_id": 1,
+                "between": {
+                    "type": "judge_and_speaker",
+                    "judge_id": 1,
+                    "speaker_id": 3,
+                },
+            },
+        ).raise_for_status()
         same_institution = {
             "type": "with_speaker",
             "speaker_id": 1,
@@ -549,9 +625,9 @@ def test_recorded_conflict_that_was_accepted_can_be_deleted() -> None:
         _draw_one_debate(client)
         _add_judge(client, "Emmeline Pankhurst", institution_id=1)
         _put_on_debate_with_conflicts(client).raise_for_status()
-        with_institution = client.delete("/api/v1/judges/1/institution-conflicts/2/1")
-        with_speaker = client.delete("/api/v1/judges/1/speaker-conflicts/3/1")
-        of_speaker = client.delete("/api/v1/speakers/4/institution-conflicts/1/1")
+        with_institution = client.delete("/api/v1/recorded-conflicts/1")
+        with_speaker = client.delete("/api/v1/recorded-conflicts/2")
+        of_speaker = client.delete("/api/v1/recorded-conflicts/3")
         [judge] = client.get("/api/v1/rounds/1/draw/judges").json()
 
     assert with_institution.status_code == http.HTTPStatus.NO_CONTENT
@@ -565,8 +641,14 @@ def test_judge_joins_a_judge_they_have_a_conflict_with_only_if_it_is_accepted() 
     with http_client() as client:
         _draw_one_debate(client)
         _add_judge(client, "Emmeline Pankhurst", institution_id=None)
-        _add_judge(client, "Marie Stopes", institution_id=None)
-        client.put("/api/v1/judges/1/judge-conflicts/2/1").raise_for_status()
+        _add_judge(client, "Mary Somerville", institution_id=None)
+        client.post(
+            "/api/v1/recorded-conflicts",
+            json={
+                "kind_id": 1,
+                "between": {"type": "judge_and_judge", "judge_ids": [1, 2]},
+            },
+        ).raise_for_status()
         _put_on_debate(client, judge_id=1, debate_id=1, role="chair").raise_for_status()
         response = _put_on_debate(client, judge_id=2, debate_id=1, role="panellist")
         places = client.get("/api/v1/rounds/1/draw/judges").json()
@@ -590,7 +672,7 @@ def test_conflict_between_judges_is_accepted_for_both_of_them() -> None:
     with http_client() as client:
         _draw_one_debate(client)
         _add_judge(client, "Emmeline Pankhurst", institution_id=None)
-        _add_judge(client, "Marie Stopes", institution_id=None)
+        _add_judge(client, "Mary Somerville", institution_id=None)
         _put_judges_with_a_conflict_on_debate(client)
         chair, panellist = client.get("/api/v1/rounds/1/draw/judges").json()
 
@@ -622,8 +704,14 @@ def test_judges_with_a_conflict_join_a_debate_in_one_request() -> None:
     with http_client() as client:
         _draw_one_debate(client)
         _add_judge(client, "Emmeline Pankhurst", institution_id=None)
-        _add_judge(client, "Marie Stopes", institution_id=None)
-        client.put("/api/v1/judges/1/judge-conflicts/2/1").raise_for_status()
+        _add_judge(client, "Mary Somerville", institution_id=None)
+        client.post(
+            "/api/v1/recorded-conflicts",
+            json={
+                "kind_id": 1,
+                "between": {"type": "judge_and_judge", "judge_ids": [1, 2]},
+            },
+        ).raise_for_status()
         response = client.patch(
             "/api/v1/rounds/1/draw/judges",
             json={
@@ -695,7 +783,7 @@ def test_judges_who_share_an_institution_sit_together_once_it_is_accepted() -> N
             json={"name": "Manchester", "tournament_id": 1},
         )
         _add_judge(client, "Emmeline Pankhurst", institution_id=1)
-        _add_judge(client, "Marie Stopes", institution_id=1)
+        _add_judge(client, "Mary Somerville", institution_id=1)
         _put_on_debate(client, judge_id=1, debate_id=1, role="chair").raise_for_status()
         refused = _put_on_debate(client, judge_id=2, debate_id=1, role="panellist")
         accepted = client.patch(
@@ -746,7 +834,7 @@ def test_judge_whose_conflict_with_another_judge_was_accepted_can_leave() -> Non
     with http_client() as client:
         _draw_one_debate(client)
         _add_judge(client, "Emmeline Pankhurst", institution_id=None)
-        _add_judge(client, "Marie Stopes", institution_id=None)
+        _add_judge(client, "Mary Somerville", institution_id=None)
         _put_judges_with_a_conflict_on_debate(client)
         response = client.patch(
             "/api/v1/rounds/1/draw/judges",
@@ -773,9 +861,9 @@ def test_conflict_between_judges_that_was_accepted_can_be_deleted() -> None:
     with http_client() as client:
         _draw_one_debate(client)
         _add_judge(client, "Emmeline Pankhurst", institution_id=None)
-        _add_judge(client, "Marie Stopes", institution_id=None)
+        _add_judge(client, "Mary Somerville", institution_id=None)
         _put_judges_with_a_conflict_on_debate(client)
-        response = client.delete("/api/v1/judges/2/judge-conflicts/1/1")
+        response = client.delete("/api/v1/recorded-conflicts/1")
         places = client.get("/api/v1/rounds/1/draw/judges").json()
 
     assert response.status_code == http.HTTPStatus.NO_CONTENT
@@ -787,9 +875,9 @@ def test_unavailable_judge_cannot_join_a_debate_that_is_still_to_be_held() -> No
     with http_client() as client:
         _draw_one_debate(client)
         _add_judge(client, "Emmeline Pankhurst", institution_id=None)
-        client.put(
-            "/api/v1/rounds/1/judges/1",
-            json={"is_available": False},
+        client.patch(
+            "/api/v1/rounds/1/availability",
+            json={"judges": [{"judge_id": 1, "is_available": False}]},
         ).raise_for_status()
         response = _put_on_debate(client, judge_id=1, debate_id=1, role="chair")
 
@@ -803,11 +891,11 @@ def test_unavailable_judge_can_join_a_debate_that_has_been_held() -> None:
     with http_client() as client:
         _draw_one_debate(client)
         _add_judge(client, "Emmeline Pankhurst", institution_id=None)
-        client.put(
-            "/api/v1/rounds/1/judges/1",
-            json={"is_available": False},
+        client.patch(
+            "/api/v1/rounds/1/availability",
+            json={"judges": [{"judge_id": 1, "is_available": False}]},
         ).raise_for_status()
-        _save_ballot(client)
+        _save_result(client)
         response = _put_on_debate(client, judge_id=1, debate_id=1, role="chair")
 
     [judge] = response.json()
@@ -824,9 +912,9 @@ def test_judge_who_is_unavailable_for_another_round_can_join_a_debate() -> None:
             "/api/v1/rounds",
             json={"name": "Round 2", "sequence": 2, "tournament_id": 1},
         )
-        client.put(
-            "/api/v1/rounds/2/judges/1",
-            json={"is_available": False},
+        client.patch(
+            "/api/v1/rounds/2/availability",
+            json={"judges": [{"judge_id": 1, "is_available": False}]},
         ).raise_for_status()
         response = _put_on_debate(client, judge_id=1, debate_id=1, role="chair")
 
@@ -841,7 +929,11 @@ def test_judge_from_another_tournament_cannot_join_a_debate() -> None:
         _draw_one_debate(client)
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Imperial IV", "slug": "imperialiv"},
+            json={
+                "name": "Imperial IV",
+                "slug": "imperialiv",
+                "format": "british_parliamentary",
+            },
         )
         client.post(
             "/api/v1/judges",
@@ -981,8 +1073,28 @@ def test_conflict_recorded_after_the_judge_was_placed_stands_out() -> None:
         _draw_one_debate(client)
         _add_judge(client, "Emmeline Pankhurst", institution_id=None)
         _put_on_debate(client, judge_id=1, debate_id=1, role="chair").raise_for_status()
-        client.put("/api/v1/judges/1/speaker-conflicts/3/1").raise_for_status()
-        client.put("/api/v1/judges/1/speaker-conflicts/4/1").raise_for_status()
+        client.post(
+            "/api/v1/recorded-conflicts",
+            json={
+                "kind_id": 1,
+                "between": {
+                    "type": "judge_and_speaker",
+                    "judge_id": 1,
+                    "speaker_id": 3,
+                },
+            },
+        ).raise_for_status()
+        client.post(
+            "/api/v1/recorded-conflicts",
+            json={
+                "kind_id": 1,
+                "between": {
+                    "type": "judge_and_speaker",
+                    "judge_id": 1,
+                    "speaker_id": 4,
+                },
+            },
+        ).raise_for_status()
         [before] = client.get("/api/v1/rounds/1/draw/judges").json()
         with_third_speaker = {
             "type": "with_speaker",
@@ -1003,7 +1115,7 @@ def test_conflict_recorded_after_the_judge_was_placed_stands_out() -> None:
     unaccepted = [conflict["speaker_id"] for conflict in after["unaccepted_conflicts"]]
     assert unaccepted_before == [3, 4]
     assert before["accepted_conflicts"] == []
-    assert response.status_code == http.HTTPStatus.NO_CONTENT
+    assert response.status_code == http.HTTPStatus.OK
     assert accepted == [3]
     assert unaccepted == [4]
 
@@ -1013,7 +1125,7 @@ def test_conflict_between_seated_judges_is_accepted_through_either_seat() -> Non
     with http_client() as client:
         _draw_one_debate(client)
         _add_judge(client, "Emmeline Pankhurst", institution_id=None)
-        _add_judge(client, "Marie Stopes", institution_id=None)
+        _add_judge(client, "Mary Somerville", institution_id=None)
         _put_on_debate(client, judge_id=1, debate_id=1, role="chair").raise_for_status()
         _put_on_debate(
             client,
@@ -1021,7 +1133,13 @@ def test_conflict_between_seated_judges_is_accepted_through_either_seat() -> Non
             debate_id=1,
             role="panellist",
         ).raise_for_status()
-        client.put("/api/v1/judges/1/judge-conflicts/2/1").raise_for_status()
+        client.post(
+            "/api/v1/recorded-conflicts",
+            json={
+                "kind_id": 1,
+                "between": {"type": "judge_and_judge", "judge_ids": [1, 2]},
+            },
+        ).raise_for_status()
         before = client.get("/api/v1/rounds/1/draw/judges").json()
         response = client.post(
             "/api/v1/debates/1/judges/2/accepted-conflicts",
@@ -1049,7 +1167,7 @@ def test_conflict_between_seated_judges_is_accepted_through_either_seat() -> Non
         for conflict in judge["accepted_conflicts"]
     ]
     assert unaccepted_before == [2, 1]
-    assert response.status_code == http.HTTPStatus.NO_CONTENT
+    assert response.status_code == http.HTTPStatus.OK
     assert accepted == [2, 1]
     assert [judge["unaccepted_conflicts"] for judge in after] == [[], []]
 
@@ -1219,7 +1337,11 @@ def test_round_without_a_draw_has_no_judge_places() -> None:
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Manchester IV", "slug": "manchesteriv"},
+            json={
+                "name": "Manchester IV",
+                "slug": "manchesteriv",
+                "format": "british_parliamentary",
+            },
         )
         client.post(
             "/api/v1/rounds",

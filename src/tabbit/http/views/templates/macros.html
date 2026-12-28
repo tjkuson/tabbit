@@ -1,18 +1,39 @@
 {% macro count(number, noun) %}{{ number }} {{ noun }}{{ "" if number == 1 else "s" }}{% endmacro %}
 
-{% macro missing_ballots(tournament, preliminary_rounds) %}
+{% macro missing_results(tournament, preliminary_rounds) %}
 {% for round in preliminary_rounds if round.progress.is_drawn and not round.progress.is_finished %}
-<p><a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a> is missing {{ count(round.progress.missing_ballots, "ballot") }}.</p>
+<p><a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a> is missing {{ count(round.progress.to_be_held, "result") }}.</p>
+{% endfor %}
+{% endmacro %}
+
+{% macro uneven_groups_warning(tournament, uneven_groups) %}
+{% if uneven_groups %}
+<p>
+    The <a href="{{ url_for('teams_page', slug=tournament.slug) }}">seeding groups</a> are uneven, though each should have about a quarter of the teams:
+    {% for group, size in uneven_groups.items() %}{{ "and " if loop.last }}{{ size }} in {{ group.value | capitalize }}{{ "." if loop.last else ", " }}{% endfor %}
+</p>
+{% endif %}
+{% endmacro %}
+
+{% macro result_links(pages, tournament, debate_id) %}
+{% for page in pages %}
+<a href="{{ url_for(page.route, slug=tournament.slug, debate_id=debate_id) }}">{{ page.label }}</a>{{ "" if loop.last else " or" }}
 {% endfor %}
 {% endmacro %}
 
 {% macro position_name(position) %}{{ position.value | replace("_", " ") | capitalize }}{% endmacro %}
 
-{% macro rank(result) %}{{ {1: "1st", 2: "2nd", 3: "3rd", 4: "4th"}[result.rank] }}{% endmacro %}
+{% macro teams_by_position(teams) %}
+<ul>
+    {% for position, team in teams.items() %}
+    <li>{{ position_name(position) }}: {{ team.name }}{% if caller is defined %}{{ caller(team) }}{% endif %}</li>
+    {% endfor %}
+</ul>
+{% endmacro %}
 
-{% macro ordinal(sequence) %}{{ {1: "First", 2: "Second"}[sequence] }}{% endmacro %}
+{% macro swing_mark(team) %}{% if team.kind.value == "swing" %} (swing team){% endif %}{% endmacro %}
 
-{% macro team_result(team, result) %}{{ team.name }}: {{ rank(result) }}, {{ result.speaker_points }} points{% endmacro %}
+{% macro ordinal(sequence) %}{{ {1: "First", 2: "Second", 3: "Third"}[sequence] }}{% endmacro %}
 
 {% macro round_delete_warning(motion_count, score_change_count, otherwise) -%}
 {% if motion_count > 0 or score_change_count > 0 -%}
@@ -41,24 +62,48 @@ This also deletes
 </form>
 {% endmacro %}
 
+{% macro room_shortage(slug, missing_rooms) %}
+<p role="alert">Every debate needs a room, so {{ missing_rooms }} more must be available first. <a href="{{ url_for('rooms_page', slug=slug) }}">Add a room</a>, or <a href="{{ url_for('availability_page', slug=slug, grid='rooms') }}">make one available</a>.</p>
+{% endmacro %}
+
+{% macro debate_in_words(place, debate) %}
+<ul>
+    <li>{{ place }}</li>
+    {% for position, name in debate.team_names.items() %}
+    <li>{{ position_name(position) }}: {{ name }}</li>
+    {% endfor %}
+    {% for name in debate.judge_names %}
+    <li>Judge: {{ name }}</li>
+    {% endfor %}
+</ul>
+{% endmacro %}
+
 {% macro changes_to_announce(changes) %}
-{% if changes.moved_debates %}
+{% if changes.changed_debates or changes.called_off_debates or changes.unannounced_debates %}
 <table>
     <thead>
         <tr>
-            <th scope="col">Announced room</th>
-            <th scope="col">New room</th>
-            <th scope="col">Teams</th>
-            <th scope="col">Judges</th>
+            <th scope="col">Announced</th>
+            <th scope="col">Now</th>
         </tr>
     </thead>
     <tbody>
-        {% for debate in changes.moved_debates %}
+        {% for debate in changes.changed_debates %}
         <tr>
-            <td>{{ debate.announced_room_name }}</td>
-            <td>{{ debate.room_name }}</td>
-            <td>{{ debate.team_names | join(", ") }}</td>
-            <td>{{ debate.judge_names | join(", ") }}</td>
+            <td>{{ debate_in_words(debate.announced.room_name, debate.announced) }}</td>
+            <td>{{ debate_in_words(debate.now.room_name, debate.now) }}</td>
+        </tr>
+        {% endfor %}
+        {% for debate in changes.called_off_debates %}
+        <tr>
+            <td>{{ debate_in_words(debate.announced.room_name, debate.announced) }}</td>
+            <td>{{ debate_in_words("Called off", debate.now) }}</td>
+        </tr>
+        {% endfor %}
+        {% for debate in changes.unannounced_debates %}
+        <tr>
+            <td>Not announced</td>
+            <td>{{ debate_in_words(debate.room_name, debate) }}</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -171,7 +216,7 @@ This also deletes
 </p>
 <p>
     <label for="size">Teams that break</label>
-    <input id="size" name="size" type="number" min="4" value="{{ fields.size }}" required>
+    <input id="size" name="size" type="number" min="2" max="1024" value="{{ fields.size }}" required>
 </p>
 <p>
     <label for="eligible-teams">Eligible teams</label>
@@ -225,7 +270,7 @@ This also deletes
             <th scope="col">Round</th>
             <th scope="col">Room</th>
             <th scope="col">From</th>
-            <th scope="col">Rank</th>
+            <th scope="col">Result</th>
             <th scope="col">On</th>
             <th scope="col">Score</th>
             <th scope="col">Comments</th>
@@ -237,8 +282,8 @@ This also deletes
             <td>{{ shown.debate.round.name }}</td>
             <td><a href="{{ url_for('debate_feedback_page', slug=tournament.slug, debate_id=shown.debate.id) }}">{{ shown.debate.room.name }}</a></td>
             <td>{{ shown.team.name }}</td>
-            <td>{% if shown.team.id in shown.results %}{{ rank(shown.results[shown.team.id]) }}{% endif %}</td>
-            <td><a href="{{ url_for('judge_page', slug=tournament.slug, judge_id=shown.judge.id) }}">{{ shown.judge.name }}</a> ({{ shown.piece.judge_role.value }})</td>
+            <td>{{ shown.result }}</td>
+            <td><a href="{{ url_for('judge_page', slug=tournament.slug, judge_id=shown.judge.id) }}">{{ shown.judge.name }}</a> ({{ shown.judge_role.value }})</td>
             <td>{{ feedback_score(shown.piece) }}</td>
             <td>{{ shown.piece.comments }}</td>
         </tr>
@@ -264,8 +309,8 @@ This also deletes
         <tr>
             <td>{{ shown.debate.round.name }}</td>
             <td><a href="{{ url_for('debate_feedback_page', slug=tournament.slug, debate_id=shown.debate.id) }}">{{ shown.debate.room.name }}</a></td>
-            <td><a href="{{ url_for('judge_page', slug=tournament.slug, judge_id=shown.giver.id) }}">{{ shown.giver.name }}</a> ({{ shown.piece.giver_role.value }})</td>
-            <td><a href="{{ url_for('judge_page', slug=tournament.slug, judge_id=shown.judge.id) }}">{{ shown.judge.name }}</a> ({{ shown.piece.judge_role.value }})</td>
+            <td><a href="{{ url_for('judge_page', slug=tournament.slug, judge_id=shown.giver.id) }}">{{ shown.giver.name }}</a> ({{ shown.giver_role.value }})</td>
+            <td><a href="{{ url_for('judge_page', slug=tournament.slug, judge_id=shown.judge.id) }}">{{ shown.judge.name }}</a> ({{ shown.judge_role.value }})</td>
             <td>{{ feedback_score(shown.piece) }}</td>
             <td>{{ shown.piece.comments }}</td>
         </tr>

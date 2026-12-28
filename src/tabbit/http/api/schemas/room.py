@@ -4,12 +4,9 @@ from pydantic import MISSING
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
-from pydantic import StrictBool
 from pydantic import field_validator
 
 from tabbit.http.api.schemas.fields import NonBlankStr
-from tabbit.http.api.schemas.fields import Page
-from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
@@ -35,28 +32,6 @@ class RoomPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: NonBlankStr | MISSING = Field(default=MISSING, examples=["Room 3.204"])
-
-
-@final
-class ListRoomsQuery(Page):
-    name: str | None = Field(
-        default=None,
-        description="Only names that contain this text, ignoring case.",
-    )
-    tournament_id: PositiveInt64 | None = None
-
-
-@final
-class RoomAvailability(BaseModel):
-    room_id: int = Field(examples=[42])
-    is_available: bool
-
-
-@final
-class RoomAvailabilityChange(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    is_available: StrictBool
 
 
 @final

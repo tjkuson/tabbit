@@ -1,34 +1,41 @@
-import asyncio
 import secrets
+from collections.abc import Collection
+from collections.abc import Mapping
+from collections.abc import Sequence
 from typing import assert_never
 from typing import final
 
-from sqlalchemy import and_
 from sqlalchemy import delete
 from sqlalchemy import exists
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from tabbit.database import models
 from tabbit.database.operations.breaks import TabbitPreliminaryRoundUnfinishedError
+from tabbit.database.operations.breaks import list_overtaken_breaks
 from tabbit.database.operations.breaks import plan_round
+from tabbit.database.operations.debate import list_debates_in_rounds
+from tabbit.database.operations.draw_schedule import is_drawn_in_advance
+from tabbit.database.operations.formats import operations_of
 from tabbit.database.operations.room_allocation import list_room_availability
+from tabbit.database.operations.round import TabbitLaterRoundDrawnError
 from tabbit.database.operations.round import TabbitRoundDrawnError
 from tabbit.database.operations.round import is_any_preliminary_round_unfinished
+from tabbit.database.operations.round import is_later_round_drawn
 from tabbit.database.operations.round import is_round_drawn
 from tabbit.database.operations.team_availability import list_team_availability
-from tabbit.database.schemas.debate import Debate
-from tabbit.debating import british_parliamentary
+from tabbit.database.schemas.debate import DebateDetails
+from tabbit.debating.debates import PreliminaryDebate
 from tabbit.debating.elimination import list_undrawn_debates
 from tabbit.debating.rooms import give_out_rooms
 from tabbit.debating.rooms import take_first_rooms
 from tabbit.debating.rounds import RoundKind
+from tabbit.debating.rounds import TabbitDrawnInAdvanceError
 from tabbit.exceptions import TabbitError
 
 
 @final
-class TabbitRoundHasBallotsError(TabbitError):
+class TabbitRoundHasResultsError(TabbitError):
     pass
 
 
@@ -37,26 +44,45 @@ class TabbitRoundHasJudgesError(TabbitError):
     pass
 
 
+@final
+class TabbitBreaksOutOfDateError(TabbitError):
+    def __init__(self, category_ids: Sequence[int]) -> None:
+        super().__init__(f"The breaks of {category_ids} do not follow the standings.")
+        self.category_ids = category_ids
+
+
 async def create_draw(
     session: AsyncSession,
     round_id: int,
-) -> list[Debate] | None:
+    *,
+    kept_breaks: Mapping[int, list[int]],
+) -> list[DebateDetails] | None:
     """Draw a round's debates.
+
+    `kept_breaks` has the breaks that stand, though they do not follow the standings.
+    It gives the teams in each from the first seed, by the ID of its category.
 
     Raises:
         TabbitRoundDrawnError: If the round already has debates.
+        TabbitDrawnInAdvanceError: If the round is preliminary, and the tournament
+            draws all of those at once.
         TabbitRoundUnfinishedError: If the round is preliminary, and an earlier
-            round has not been drawn or is missing a ballot.
+            round has not been drawn or is missing a result. A seeded round of a
+            WSDC tournament can be drawn without the results.
         TabbitPreliminaryRoundUnfinishedError: If the round is an elimination round,
-            and a preliminary round has not been drawn or is missing a ballot.
+            and a preliminary round has not been drawn or is missing a result.
         TabbitRoundWithoutCategoryError: If the round is an elimination round that
             no category has.
         TabbitBreakRoundNotReadyError: If a category that has the round cannot be
             drawn yet.
         TabbitTeamInMultipleDebatesError: If a team would debate for more than one
             category.
+        TabbitBreaksOutOfDateError: If the round is the first of a category whose
+            break does not follow the standings, and is not one of `kept_breaks`.
         TabbitTeamCountError: If the round is preliminary, and it would have no
             teams or some debates would be short of teams.
+        TabbitTeamsUnseededError: If the round is seeded, and only some of the teams
+            are.
         TabbitRoomShortageError: If there are fewer available rooms than debates.
     """
     round_model = await session.get(models.Round, round_id)
@@ -69,37 +95,54 @@ async def create_draw(
         case RoundKind.PRELIMINARY:
             debate_models = await _draw_preliminary_round(session, round_model)
         case RoundKind.ELIMINATION:
-            debate_models = await _draw_elimination_round(session, round_model)
+            debate_models = await _draw_elimination_round(
+                session,
+                round_model,
+                kept_breaks,
+            )
         case _:  # pragma: no cover
             assert_never(round_model.kind)
     session.add_all(debate_models)
     await session.flush()
-    return [debate_model.to_schema() for debate_model in debate_models]
+    return await list_debates_in_rounds(session, [round_id])
 
 
 async def _draw_preliminary_round(
     session: AsyncSession,
     round_model: models.Round,
 ) -> list[models.Debate]:
-    every_history = await _histories(session, round_model)
-    teams = await list_team_availability(session, round_model.id)
-    histories = {
-        entry.team.id: every_history[entry.team.id]
-        for entry in teams
-        if entry.is_available
-    }
+    availability = await list_team_availability(session, round_model.id)
+    teams = [entry.team for entry in availability]
+    available_ids = [entry.team.id for entry in availability if entry.is_available]
+    operations = operations_of(round_model.format)
+    debates = await operations.draw_preliminary_round(
+        session,
+        round_model,
+        teams,
+        available_ids,
+    )
+    available_rooms = await list_available_rooms(session, round_model.id)
+    return put_in_rooms(round_model, debates, available_rooms)
+
+
+def put_in_rooms(
+    round_model: models.Round,
+    debates: Collection[PreliminaryDebate],
+    available_rooms: Sequence[int],
+) -> list[models.Debate]:
+    """Give a preliminary round's new debates their rooms, by lot."""
     room_ids = give_out_rooms(
-        british_parliamentary.Turnout(len(histories)).full_debates,
-        await _list_available_rooms(session, round_model.id),
+        len(debates),
+        available_rooms,
         secrets.SystemRandom(),
     )
-    debates = await asyncio.to_thread(
-        british_parliamentary.draw,
-        histories,
-        secrets.randbelow,
-    )
     return [
-        models.Debate.from_domain(round_model, debate, room_id)
+        models.Debate.from_draw(
+            round_model,
+            room_id,
+            debate.positions,
+            break_debate=None,
+        )
         for debate, room_id in zip(debates, room_ids, strict=True)
     ]
 
@@ -107,6 +150,7 @@ async def _draw_preliminary_round(
 async def _draw_elimination_round(
     session: AsyncSession,
     round_model: models.Round,
+    kept_breaks: Mapping[int, list[int]],
 ) -> list[models.Debate]:
     if await is_any_preliminary_round_unfinished(session, round_model.tournament_id):
         raise TabbitPreliminaryRoundUnfinishedError
@@ -114,104 +158,115 @@ async def _draw_elimination_round(
     planned = await plan_round(session, round_model.id)
     plans = {entry.category.id: entry.plan for entry in planned}
     to_draw = list_undrawn_debates(plans)
-    available_rooms = await _list_available_rooms(session, round_model.id)
+    overtaken = await list_overtaken_breaks(session, plans)
+    out_of_date = [
+        category_id
+        for category_id, made in overtaken.items()
+        if kept_breaks.get(category_id) != [team.id for team in made.teams]
+    ]
+    if len(out_of_date) > 0:
+        raise TabbitBreaksOutOfDateError(out_of_date)
+
+    available_rooms = await list_available_rooms(session, round_model.id)
     room_ids = take_first_rooms(len(to_draw), available_rooms)
-    rng = secrets.SystemRandom()
+    operations = operations_of(round_model.format)
     return [
-        models.Debate.from_break(
+        models.Debate.from_draw(
             round_model,
-            debate.category_id,
-            debate.number,
-            british_parliamentary.UndecidedEliminationDebate(
-                seating=british_parliamentary.Seating.by_lot(debate.team_ids, rng),
+            room_id,
+            operations.positions_for_elimination(debate.team_ids),
+            break_debate=models.BreakDebate(
+                break_category_id=debate.category_id,
+                number=debate.number,
                 advancing_count=debate.advancing_count,
             ),
-            room_id,
         )
         for debate, room_id in zip(to_draw, room_ids, strict=True)
     ]
 
 
-async def _list_available_rooms(session: AsyncSession, round_id: int) -> list[int]:
+async def list_available_rooms(session: AsyncSession, round_id: int) -> list[int]:
     availability = await list_room_availability(session, round_id)
     return [entry.room.id for entry in availability if entry.is_available]
 
 
-async def _histories(
-    session: AsyncSession,
-    round_model: models.Round,
-) -> dict[int, british_parliamentary.TeamHistory]:
-    team_ids = await session.scalars(
-        select(models.Team.id).where(
-            models.Team.tournament_id == round_model.tournament_id,
-        ),
-    )
-    is_earlier = and_(
-        models.Round.tournament_id == round_model.tournament_id,
-        models.Round.kind == RoundKind.PRELIMINARY,
-        models.Round.sequence < round_model.sequence,
-    )
-    earlier_round_ids = await session.scalars(select(models.Round.id).where(is_earlier))
-    debates_by_round: dict[int, list[british_parliamentary.PreliminaryDebate]] = {
-        earlier_round_id: [] for earlier_round_id in earlier_round_ids
-    }
-    earlier_debates = await session.scalars(
-        select(models.Debate)
-        .join(models.Round)
-        .where(is_earlier)
-        .options(
-            selectinload(models.Debate.teams).selectinload(models.DebateTeam.speeches),
-        ),
-    )
-    for debate_model in earlier_debates:
-        debate = debate_model.to_preliminary()
-        debates_by_round[debate_model.round_id].append(debate)
+async def delete_draw(session: AsyncSession, round_id: int) -> int | None:
+    """Delete every debate in a round, unless it has none.
 
-    return british_parliamentary.team_histories(
-        team_ids.all(),
-        debates_by_round.values(),
-    )
-
-
-async def delete_draw(
-    session: AsyncSession,
-    round_id: int,
-) -> int | None:
-    """Delete every debate in a round.
-
-    Raises:
-        TabbitRoundHasBallotsError: If any of the debates has a ballot.
-        TabbitRoundHasJudgesError: If any of the debates has a judge on it.
+    Raises what `check_draw_deletion` does.
     """
-    round_model = await session.get(models.Round, round_id)
-    if round_model is None:
+    if not await is_round_drawn(session, round_id):
         return None
 
-    if await _has_ballots(session, round_id):
-        raise TabbitRoundHasBallotsError(f"Round {round_id} has ballots.")
-    if await _has_judges(session, round_id):
-        raise TabbitRoundHasJudgesError
-
-    await session.execute(
-        delete(models.Debate).where(models.Debate.round_id == round_id),
-    )
+    await check_draw_deletion(session, round_id)
+    await delete_debates(session, [round_id])
     return round_id
 
 
-async def _has_ballots(session: AsyncSession, round_id: int) -> bool:
+async def check_draw_deletion(session: AsyncSession, round_id: int) -> None:
+    """Check that the debates of a round can be deleted.
+
+    Raises:
+        TabbitRoundHasResultsError: If any of the debates has a result.
+        TabbitRoundHasJudgesError: If any of the debates has a judge on it.
+        TabbitDrawnInAdvanceError: If the round is preliminary, and the tournament
+            draws all of those at once.
+        TabbitLaterRoundDrawnError: If the round is preliminary, and a later round
+            has debates.
+    """
+    await check_nothing_entered(session, [round_id])
+    round_model = await session.get_one(models.Round, round_id)
+    match round_model.kind:
+        case RoundKind.PRELIMINARY:
+            if await is_drawn_in_advance(session, round_model.tournament_id):
+                raise TabbitDrawnInAdvanceError
+            if await is_later_round_drawn(
+                session,
+                round_model.tournament_id,
+                round_model.kind,
+                round_model.sequence,
+            ):
+                raise TabbitLaterRoundDrawnError
+        case RoundKind.ELIMINATION:
+            pass
+        case _:  # pragma: no cover
+            assert_never(round_model.kind)
+
+
+async def check_nothing_entered(
+    session: AsyncSession,
+    round_ids: Collection[int],
+) -> None:
+    """Check that the debates of these rounds have no results and no judges.
+
+    Raises:
+        TabbitRoundHasResultsError: If any of the debates has a result.
+        TabbitRoundHasJudgesError: If any of the debates has a judge on it.
+    """
     is_any_saved = await session.scalars(
         select(
             exists().where(
-                models.Debate.round_id == round_id,
-                models.Debate.ballot_revision > 0,
+                models.Debate.round_id.in_(round_ids),
+                models.Debate.result.has(),
             ),
         ),
     )
-    return is_any_saved.one()
-
-
-async def _has_judges(session: AsyncSession, round_id: int) -> bool:
+    if is_any_saved.one():
+        raise TabbitRoundHasResultsError
     is_any_placed = await session.scalars(
-        select(exists().where(models.DebateJudge.round_id == round_id)),
+        select(exists().where(models.DebateJudge.round_id.in_(round_ids))),
     )
-    return is_any_placed.one()
+    if is_any_placed.one():
+        raise TabbitRoundHasJudgesError
+
+
+async def delete_debates(session: AsyncSession, round_ids: Collection[int]) -> None:
+    """Delete the debates of these rounds, and forget that they were announced."""
+    await session.execute(
+        delete(models.AnnouncedDraw).where(
+            models.AnnouncedDraw.round_id.in_(round_ids)
+        ),
+    )
+    await session.execute(
+        delete(models.Debate).where(models.Debate.round_id.in_(round_ids)),
+    )

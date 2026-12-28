@@ -39,7 +39,7 @@ from tabbit.database.operations.breaks import TabbitPreliminaryRoundUnfinishedEr
 from tabbit.database.operations.breaks import TabbitTeamInDrawnBreakError
 from tabbit.database.operations.round import TabbitRoundDrawnError
 from tabbit.database.operations.tag import TabbitTagsNotFoundError
-from tabbit.database.operations.team import TabbitTeamNotFoundError
+from tabbit.database.operations.team import TabbitTeamsNotFoundError
 from tabbit.database.schemas.break_category import BreakCategory
 from tabbit.database.schemas.break_category import BreakCategoryCreate
 from tabbit.database.schemas.break_category import BreakCategoryPatch
@@ -62,15 +62,20 @@ from tabbit.debating.breaks import TabbitBreakNotFromStandingsError
 from tabbit.debating.breaks import TabbitTagRuleError
 from tabbit.debating.breaks import TabbitTooFewContendersError
 from tabbit.debating.breaks import TagRule
-from tabbit.debating.british_parliamentary import break_size
+from tabbit.debating.breaks import TooManySubstitutes
+from tabbit.debating.breaks import Withdrew
 from tabbit.debating.elimination import TabbitBreakSizeError
+from tabbit.debating.formats import Format
 from tabbit.debating.judges import TabbitJudgesNotFoundError
 from tabbit.debating.rounds import RoundKind
+from tabbit.http.api.schemas.fields import BreakSize
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.views.dependencies import InstitutionsDep
 from tabbit.http.views.dependencies import RoundsDep
 from tabbit.http.views.dependencies import TournamentDep
+from tabbit.http.views.formats import describe_break_sizes
+from tabbit.http.views.formats import describe_scores
 from tabbit.http.views.templating import templates
 
 breaks_router: Final = APIRouter(prefix="/tournaments/{slug}")
@@ -89,7 +94,7 @@ class BreakCategoryForm(BaseModel):
 
     name: NonBlankStr
     sequence: PositiveInt64
-    size: PositiveInt64
+    size: BreakSize
     multiple_breaks: MultipleBreaks
     eligible_teams: Literal["every_team"] | Speakers
     tag_ids: list[PositiveInt64] = []
@@ -109,7 +114,7 @@ class BreakCategoryForm(BaseModel):
         return cls(
             name=category.name,
             sequence=category.sequence,
-            size=category.size.team_count,
+            size=category.bracket.team_count,
             multiple_breaks=category.multiple_breaks,
             eligible_teams=eligible_teams,
             tag_ids=tag_ids,
@@ -184,7 +189,7 @@ async def breaks_page(
     tournament: TournamentDep,
     session: SessionDep,
 ) -> Response:
-    categories = await crud.list_break_categories_in_tournament(session, tournament.id)
+    categories = await crud.list_break_categories(session, tournament.id)
     context = await _breaks_context(session, tournament, categories)
     sequences = [category.sequence for category in categories]
     return templates.TemplateResponse(
@@ -217,7 +222,7 @@ async def add_break_category(
             tournament_id=tournament.id,
             name=form.name,
             sequence=form.sequence,
-            size=break_size(form.size),
+            size=form.size,
             multiple_breaks=form.multiple_breaks,
             eligibility=form.to_eligibility(),
         )
@@ -230,7 +235,7 @@ async def add_break_category(
         TabbitBreakCategoryNameTakenError,
         TabbitBreakCategorySequenceTakenError,
     ) as exc:
-        categories = await crud.list_break_categories_in_tournament(
+        categories = await crud.list_break_categories(
             session,
             tournament.id,
         )
@@ -240,7 +245,7 @@ async def add_break_category(
             name="breaks.html",
             context={
                 **context,
-                "refusal": _describe_refusal(exc, form),
+                "refusal": _describe_refusal(exc, form, tournament.format),
                 "fields": form.model_dump(mode="json"),
             },
             status_code=http.HTTPStatus.CONFLICT,
@@ -285,7 +290,7 @@ async def change_break_category(
         category_patch = BreakCategoryPatch(
             name=form.name,
             sequence=form.sequence,
-            size=break_size(form.size),
+            size=form.size,
             multiple_breaks=form.multiple_breaks,
             eligibility=form.to_eligibility(),
         )
@@ -305,7 +310,7 @@ async def change_break_category(
             name="break_category.html",
             context={
                 **context,
-                "refusal": _describe_refusal(exc, form),
+                "refusal": _describe_refusal(exc, form, tournament.format),
                 "fields": form.model_dump(mode="json"),
             },
             status_code=http.HTTPStatus.CONFLICT,
@@ -341,7 +346,8 @@ async def choose_break_rounds(
     session: SessionDep,
 ) -> Response:
     try:
-        await crud.set_break_rounds(session, category.id, set(form.round_ids))
+        category_patch = BreakCategoryPatch(round_ids=frozenset(form.round_ids))
+        await crud.patch_break_category(session, category.id, category_patch)
     except (
         TabbitBreakDrawnError,
         TabbitRoundsNotFoundError,
@@ -360,9 +366,11 @@ async def exclude_team(
     form: Annotated[ExcludedTeamForm, Form()],
     session: SessionDep,
 ) -> Response:
+    excluded_team_ids = category.excluded_team_ids | {form.team_id}
+    category_patch = BreakCategoryPatch(excluded_team_ids=excluded_team_ids)
     try:
-        await crud.exclude_team(session, category.id, form.team_id)
-    except TabbitTeamNotFoundError as exc:
+        await crud.patch_break_category(session, category.id, category_patch)
+    except TabbitTeamsNotFoundError as exc:
         raise HTTPException(http.HTTPStatus.CONFLICT) from exc
 
     return _redirect_to_category(request, tournament, category)
@@ -376,7 +384,9 @@ async def include_team(
     team_id: PositiveInt64,
     session: SessionDep,
 ) -> Response:
-    await crud.include_team(session, category.id, team_id)
+    excluded_team_ids = category.excluded_team_ids - {team_id}
+    category_patch = BreakCategoryPatch(excluded_team_ids=excluded_team_ids)
+    await crud.patch_break_category(session, category.id, category_patch)
     return _redirect_to_category(request, tournament, category)
 
 
@@ -437,7 +447,7 @@ async def judge_break_page(
     institutions: InstitutionsDep,
     session: SessionDep,
 ) -> Response:
-    judges = await judge_crud.list_judges_in_tournament(session, tournament.id)
+    judges = await judge_crud.list_judges(session, tournament.id)
     breaking = await judge_break_crud.list_breaking_judges(session, tournament.id)
     scores = await score_crud.list_scores_after_preliminary_rounds(
         session,
@@ -487,15 +497,13 @@ def _describe_refusal(
     | TabbitBreakCategorySequenceTakenError
     | TabbitBreakMadeError,
     form: BreakCategoryForm,
+    format_: Format,
 ) -> str:
     match exc:
         case TabbitTagRuleError():
             return "Tick at least one tag for a rule about tags."
         case TabbitBreakSizeError():
-            return (
-                f"A break cannot be of {form.size} teams. It has to be 4 or 6 times "
-                "a power of 2, such as 8, 16, 24, or 48."
-            )
+            return describe_break_sizes(form.size, format_.rules.bracket_kind)
         case TabbitBreakCategoryNameTakenError():
             return f'There is already a break category called "{form.name}".'
         case TabbitBreakCategorySequenceTakenError():
@@ -547,7 +555,7 @@ async def _breaks_context(
     tournament: Tournament,
     categories: Sequence[BreakCategory],
 ) -> dict[str, object]:
-    tags = await tag_crud.list_tags_in_tournament(session, tournament.id)
+    tags = await tag_crud.list_tags(session, tournament.id)
     breaking_judges = await judge_break_crud.list_breaking_judges(
         session,
         tournament.id,
@@ -593,6 +601,10 @@ def _describe_prospect(prospect: Prospect, category_names: Mapping[int, str]) ->
             return "No, excluded"
         case BreaksEarlier():
             return f"No, breaks in {category_names[prospect.category_id]}"
+        case TooManySubstitutes():
+            return "No, too many substitute speeches"
+        case Withdrew():
+            return "No, withdrew from the tournament"
         case _:  # pragma: no cover
             assert_never(prospect)
 
@@ -603,11 +615,9 @@ async def _category_context(
     rounds: list[RoundDetails],
     category: BreakCategory,
 ) -> dict[str, object]:
-    tags = await tag_crud.list_tags_in_tournament(session, tournament.id)
+    tags = await tag_crud.list_tags(session, tournament.id)
     teams = await team_crud.list_team_details(session, tournament.id)
-    excluded = await crud.list_excluded_teams(session, category.id)
-    break_rounds = await crud.list_break_rounds(session, category.id)
-    categories = await crud.list_break_categories_in_tournament(session, tournament.id)
+    categories = await crud.list_break_categories(session, tournament.id)
     eligible = await breaks_crud.list_eligible_teams(session, category.id)
     made = await breaks_crud.get_break(session, category.id)
     is_drawn = await crud.is_break_drawn(session, category.id)
@@ -621,17 +631,16 @@ async def _category_context(
             seeded = made.teams
             are_ties_decided = True
         case MadeBreak() | BreakNotMade():
-            seeded = [entry.team for entry in contenders[: category.size.team_count]]
+            seeded = [entry.team for entry in contenders[: category.bracket.team_count]]
             are_ties_decided = False
         case _:  # pragma: no cover
             assert_never(made)
     rank_of = {entry.team.id: entry.standing.rank for entry in contenders}
     category_names = {other.id: other.name for other in categories}
-    break_round_ids = {round_.id for round_ in break_rounds}
     drawn_rounds = [
         round_
         for round_ in rounds
-        if round_.id in break_round_ids and round_.progress.is_drawn
+        if round_.id in category.round_ids and round_.progress.is_drawn
     ]
     last_drawn = max((round_.sequence for round_ in drawn_rounds), default=0)
     return {
@@ -639,7 +648,7 @@ async def _category_context(
         "category": category,
         "tags": tags,
         "teams": teams,
-        "excluded": excluded,
+        "excluded": [team for team in teams if team.id in category.excluded_team_ids],
         "drawn_rounds": drawn_rounds,
         "rounds_to_choose": [
             round_
@@ -654,9 +663,11 @@ async def _category_context(
             if round_.kind == RoundKind.PRELIMINARY and not round_.progress.is_finished
         ],
         "is_waiting_for_earlier_break": is_waiting_for_earlier_break,
-        "break_round_ids": break_round_ids,
-        "break_round_count": len(category.size.rounds()),
+        "break_round_count": len(category.bracket.rounds),
         "eligible": eligible,
+        "scores": {
+            entry.team.id: describe_scores(entry.standing) for entry in eligible
+        },
         "can_break": {
             entry.team.id: _describe_prospect(entry.prospect, category_names)
             for entry in eligible

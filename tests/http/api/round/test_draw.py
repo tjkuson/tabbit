@@ -1,6 +1,5 @@
 import http
 
-import pytest
 from fastapi.testclient import TestClient
 
 from tabbit.testing import http_client
@@ -10,7 +9,11 @@ def _create_round(client: TestClient, *, teams: int) -> int:
     """Create a round in a new tournament with these teams and two rooms."""
     response = client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester IV", "slug": "manchesteriv"},
+        json={
+            "name": "Manchester IV",
+            "slug": "manchesteriv",
+            "format": "british_parliamentary",
+        },
     )
     tournament_id = response.json()["id"]
     for number in range(teams):
@@ -42,7 +45,11 @@ def test_draw_has_every_team_in_its_tournament() -> None:
         round_id = _create_round(client, teams=4)
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Zagreb Open", "slug": "zagrebopen"},
+            json={
+                "name": "Zagreb Open",
+                "slug": "zagrebopen",
+                "format": "british_parliamentary",
+            },
         )
         client.post("/api/v1/teams", json={"name": "Zagreb A", "tournament_id": 2})
         response = client.post(f"/api/v1/rounds/{round_id}/draw")
@@ -57,7 +64,9 @@ def test_draw_is_saved() -> None:
     with http_client() as client:
         round_id = _create_round(client, teams=8)
         drawn = client.post(f"/api/v1/rounds/{round_id}/draw").json()
-        saved = client.get("/api/v1/debates", params={"round_id": round_id}).json()
+        saved = client.get(
+            "/api/v1/debates", params={"tournament_id": 1, "round_id": round_id}
+        ).json()
 
     assert saved == drawn
 
@@ -67,7 +76,7 @@ def test_round_with_too_few_teams_is_not_drawn() -> None:
     with http_client() as client:
         round_id = _create_round(client, teams=5)
         response = client.post(f"/api/v1/rounds/{round_id}/draw")
-        debates = client.get("/api/v1/debates").json()
+        debates = client.get("/api/v1/debates", params={"tournament_id": 1}).json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.headers["content-type"] == "application/problem+json"
@@ -87,7 +96,7 @@ def test_drawn_round_cannot_be_deleted() -> None:
         round_id = _create_round(client, teams=4)
         drawn = client.post(f"/api/v1/rounds/{round_id}/draw").json()
         response = client.delete(f"/api/v1/rounds/{round_id}")
-        debates = client.get("/api/v1/debates").json()
+        debates = client.get("/api/v1/debates", params={"tournament_id": 1}).json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json()["type"] == "/problems/round-drawn"
@@ -100,7 +109,7 @@ def test_round_is_drawn_once() -> None:
         round_id = _create_round(client, teams=4)
         first = client.post(f"/api/v1/rounds/{round_id}/draw").json()
         response = client.post(f"/api/v1/rounds/{round_id}/draw")
-        debates = client.get("/api/v1/debates").json()
+        debates = client.get("/api/v1/debates", params={"tournament_id": 1}).json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json()["type"] == "/problems/round-drawn"
@@ -128,7 +137,11 @@ def test_next_round_is_drawn_from_the_results() -> None:
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Manchester IV", "slug": "manchesteriv"},
+            json={
+                "name": "Manchester IV",
+                "slug": "manchesteriv",
+                "format": "british_parliamentary",
+            },
         )
         speaker_ids: dict[int, list[int]] = {}
         for team_name in team_names:
@@ -168,8 +181,12 @@ def test_next_round_is_drawn_from_the_results() -> None:
                 for position, team_id in debate["team_ids"].items()
             }
             client.put(
-                f"/api/v1/debates/{debate['id']}/ballot",
-                json={"type": "preliminary", "revision": 0, "speeches": speeches},
+                f"/api/v1/debates/{debate['id']}/result",
+                json={
+                    "type": "british_parliamentary_preliminary",
+                    "revision": 0,
+                    "speeches": speeches,
+                },
             )
         second_round = client.post("/api/v1/rounds/2/draw").json()
 
@@ -198,9 +215,9 @@ def test_next_round_does_not_wait_for_an_elimination_round() -> None:
             )
         [debate] = client.post(f"/api/v1/rounds/{round_id}/draw").json()
         client.put(
-            f"/api/v1/debates/{debate['id']}/ballot",
+            f"/api/v1/debates/{debate['id']}/result",
             json={
-                "type": "preliminary",
+                "type": "british_parliamentary_preliminary",
                 "revision": 0,
                 "speeches": {
                     position: [
@@ -229,8 +246,8 @@ def test_next_round_does_not_wait_for_an_elimination_round() -> None:
     assert response.status_code == http.HTTPStatus.CREATED
 
 
-def test_next_round_waits_for_every_ballot() -> None:
-    """A round is not drawn while an earlier round is missing ballots."""
+def test_next_round_waits_for_every_result() -> None:
+    """A round is not drawn while an earlier round is missing results."""
     with http_client() as client:
         round_id = _create_round(client, teams=4)
         client.post(f"/api/v1/rounds/{round_id}/draw")
@@ -244,7 +261,9 @@ def test_next_round_waits_for_every_ballot() -> None:
         )
         next_round_id = response.json()["id"]
         response = client.post(f"/api/v1/rounds/{next_round_id}/draw")
-        debates = client.get("/api/v1/debates", params={"round_id": next_round_id})
+        debates = client.get(
+            "/api/v1/debates", params={"tournament_id": 1, "round_id": next_round_id}
+        )
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json()["type"] == "/problems/earlier-round-unfinished"
@@ -265,7 +284,7 @@ def test_round_cannot_be_created_before_a_drawn_round() -> None:
                 "tournament_id": 1,
             },
         )
-        rounds = client.get("/api/v1/rounds").json()
+        rounds = client.get("/api/v1/rounds", params={"tournament_id": 1}).json()
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json()["type"] == "/problems/later-round-drawn"
@@ -280,7 +299,11 @@ def test_draw_in_another_tournament_does_not_stop_a_round() -> None:
         client.post(f"/api/v1/rounds/{round_id}/draw")
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Zagreb Open", "slug": "zagrebopen"},
+            json={
+                "name": "Zagreb Open",
+                "slug": "zagrebopen",
+                "format": "british_parliamentary",
+            },
         )
         response = client.post(
             "/api/v1/rounds",
@@ -343,11 +366,9 @@ def test_round_cannot_move_before_a_drawn_round() -> None:
     assert later_round["sequence"] == 3
 
 
-@pytest.mark.parametrize("method", [http.HTTPMethod.POST, http.HTTPMethod.DELETE])
-def test_missing_round_has_no_draw(method: http.HTTPMethod) -> None:
-    """A round that does not exist cannot be drawn, or have its draw deleted."""
+def test_missing_round_cannot_be_drawn() -> None:
     with http_client() as client:
-        response = client.request(method, "/api/v1/rounds/1/draw")
+        response = client.post("/api/v1/rounds/1/draw")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND
     assert response.json()["detail"] == "Round not found."
@@ -359,7 +380,7 @@ def test_deleted_draw_can_be_drawn_again() -> None:
         round_id = _create_round(client, teams=8)
         client.post(f"/api/v1/rounds/{round_id}/draw")
         deleted = client.delete(f"/api/v1/rounds/{round_id}/draw")
-        debates = client.get("/api/v1/debates").json()
+        debates = client.get("/api/v1/debates", params={"tournament_id": 1}).json()
         redrawn = client.post(f"/api/v1/rounds/{round_id}/draw")
 
     assert deleted.status_code == http.HTTPStatus.NO_CONTENT
@@ -373,7 +394,11 @@ def test_deleting_draw_keeps_other_rounds() -> None:
         _create_round(client, teams=4)
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Zagreb Open", "slug": "zagrebopen"},
+            json={
+                "name": "Zagreb Open",
+                "slug": "zagrebopen",
+                "format": "british_parliamentary",
+            },
         )
         for name in ("Zagreb A", "Zagreb B", "Zagreb C", "Zagreb D"):
             client.post("/api/v1/teams", json={"name": name, "tournament_id": 2})
@@ -389,7 +414,7 @@ def test_deleting_draw_keeps_other_rounds() -> None:
         client.post("/api/v1/rounds/1/draw")
         other_draw = client.post("/api/v1/rounds/2/draw").json()
         client.delete("/api/v1/rounds/1/draw")
-        debates = client.get("/api/v1/debates").json()
+        debates = client.get("/api/v1/debates", params={"tournament_id": 2}).json()
 
     assert debates == other_draw
 

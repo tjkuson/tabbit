@@ -8,7 +8,10 @@ from tabbit.testing import http_client
 
 def _add_people(client: TestClient) -> None:
     """Add two judges, and speakers from Manchester and Zagreb."""
-    client.post("/api/v1/tournaments", json={"name": "Manchester IV", "slug": "iv"})
+    client.post(
+        "/api/v1/tournaments",
+        json={"name": "Manchester IV", "slug": "iv", "format": "british_parliamentary"},
+    )
     client.post("/api/v1/teams", json={"name": "Composite A", "tournament_id": 1})
     client.post("/api/v1/institutions", json={"name": "Manchester", "tournament_id": 1})
     client.post(
@@ -33,7 +36,7 @@ def _add_people(client: TestClient) -> None:
     client.post(
         "/api/v1/judges",
         json={
-            "name": "Marie Stopes",
+            "name": "Mary Somerville",
             "tournament_id": 1,
             "institution_id": None,
             "highest_role": "chair",
@@ -50,8 +53,28 @@ def test_conflicts_say_where_they_come_from() -> None:
     """A director can tell which record or rule to change."""
     with http_client() as client:
         _add_people(client)
-        client.put("/api/v1/judges/1/institution-conflicts/2/1")
-        client.put("/api/v1/judges/1/speaker-conflicts/2/1")
+        client.post(
+            "/api/v1/recorded-conflicts",
+            json={
+                "kind_id": 1,
+                "between": {
+                    "type": "judge_and_institution",
+                    "judge_id": 1,
+                    "institution_id": 2,
+                },
+            },
+        )
+        client.post(
+            "/api/v1/recorded-conflicts",
+            json={
+                "kind_id": 1,
+                "between": {
+                    "type": "judge_and_speaker",
+                    "judge_id": 1,
+                    "speaker_id": 2,
+                },
+            },
+        )
         conflicts = client.get("/api/v1/tournaments/1/conflicts").json()
 
     assert conflicts == [
@@ -90,12 +113,20 @@ def test_speaker_who_left_an_institution_has_a_conflict_with_its_judges() -> Non
     """The speaker is from another institution now, so the rule does not cover it."""
     with http_client() as client:
         _add_people(client)
-        client.put("/api/v1/speakers/2/institution-conflicts/1/1")
-        recorded = client.get("/api/v1/speakers/2/institution-conflicts").json()
+        client.post(
+            "/api/v1/recorded-conflicts",
+            json={
+                "kind_id": 1,
+                "between": {
+                    "type": "speaker_and_institution",
+                    "speaker_id": 2,
+                    "institution_id": 1,
+                },
+            },
+        )
         conflicts = client.get("/api/v1/tournaments/1/conflicts").json()
 
     _, with_former_member = conflicts
-    assert recorded == [{"institution_id": 1, "kind_id": 1}]
     assert with_former_member == {
         "type": "with_speaker",
         "judge_id": 1,
@@ -114,20 +145,27 @@ def test_conflict_between_two_judges_belongs_to_both() -> None:
     """It is recorded once, whichever of the two it is recorded for."""
     with http_client() as client:
         _add_people(client)
-        recorded = client.put("/api/v1/judges/2/judge-conflicts/1/1")
-        recorded_again = client.put("/api/v1/judges/1/judge-conflicts/2/1")
-        of_first = client.get("/api/v1/judges/1/judge-conflicts").json()
-        of_second = client.get("/api/v1/judges/2/judge-conflicts").json()
+        recorded = client.post(
+            "/api/v1/recorded-conflicts",
+            json={
+                "kind_id": 1,
+                "between": {"type": "judge_and_judge", "judge_ids": [2, 1]},
+            },
+        )
+        recorded_again = client.post(
+            "/api/v1/recorded-conflicts",
+            json={
+                "kind_id": 1,
+                "between": {"type": "judge_and_judge", "judge_ids": [1, 2]},
+            },
+        )
         conflicts = client.get("/api/v1/tournaments/1/conflicts").json()
-        client.delete("/api/v1/judges/1/judge-conflicts/2/1")
-        left = client.get("/api/v1/judges/2/judge-conflicts").json()
 
     reason = {"type": "judge_judge_conflict", "kind_id": 1}
     _, first_with_second, second_with_first = conflicts
     assert recorded.status_code == http.HTTPStatus.CREATED
-    assert recorded_again.status_code == http.HTTPStatus.NO_CONTENT
-    assert of_first == [{"judge_id": 2, "kind_id": 1}]
-    assert of_second == [{"judge_id": 1, "kind_id": 1}]
+    assert recorded_again.status_code == http.HTTPStatus.CONFLICT
+    assert recorded_again.json()["type"] == "/problems/conflict-already-recorded"
     assert first_with_second == {
         "type": "with_judge",
         "judge_id": 1,
@@ -142,17 +180,23 @@ def test_conflict_between_two_judges_belongs_to_both() -> None:
         "level": "never",
         "reason": reason,
     }
-    assert left == []
 
 
 def test_judge_has_no_conflict_with_themselves() -> None:
     """A judge's conflicts with judges are with the other judges."""
     with http_client() as client:
         _add_people(client)
-        response = client.put("/api/v1/judges/1/judge-conflicts/1/1")
+        response = client.post(
+            "/api/v1/recorded-conflicts",
+            json={
+                "kind_id": 1,
+                "between": {"type": "judge_and_judge", "judge_ids": [1, 1]},
+            },
+        )
 
-    assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json()["type"] == "/problems/same-judge"
+    [error] = response.json()["errors"]
+    assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
+    assert error["loc"] == ["body", "between", "judge_and_judge"]
 
 
 def test_tournament_can_relax_the_same_institution_rule() -> None:
@@ -171,7 +215,17 @@ def test_judges_who_share_an_institution_have_a_conflict_with_each_other() -> No
     """One is from it and the other coached it. A tournament can ignore the conflict."""
     with http_client() as client:
         _add_people(client)
-        client.put("/api/v1/judges/2/institution-conflicts/1/1")
+        client.post(
+            "/api/v1/recorded-conflicts",
+            json={
+                "kind_id": 1,
+                "between": {
+                    "type": "judge_and_institution",
+                    "judge_id": 2,
+                    "institution_id": 1,
+                },
+            },
+        )
         before = client.get("/api/v1/tournaments/1/conflicts").json()
         client.patch("/api/v1/tournaments/1", json={"panel_institution_rule": "ignore"})
         after = client.get("/api/v1/tournaments/1/conflicts").json()
@@ -199,7 +253,17 @@ def test_correcting_an_institution_keeps_recorded_conflicts() -> None:
     """Only the conflict that came from the wrong institution goes away."""
     with http_client() as client:
         _add_people(client)
-        client.put("/api/v1/judges/1/speaker-conflicts/2/1")
+        client.post(
+            "/api/v1/recorded-conflicts",
+            json={
+                "kind_id": 1,
+                "between": {
+                    "type": "judge_and_speaker",
+                    "judge_id": 1,
+                    "speaker_id": 2,
+                },
+            },
+        )
         before = client.get("/api/v1/tournaments/1/conflicts").json()
         client.patch("/api/v1/judges/1", json={"institution_id": None})
         after = client.get("/api/v1/tournaments/1/conflicts").json()
@@ -213,14 +277,7 @@ def test_correcting_an_institution_keeps_recorded_conflicts() -> None:
     ]
 
 
-@pytest.mark.parametrize(
-    ("path", "other"),
-    [
-        ("/api/v1/judges/1/institution-conflicts", {"institution_id": 2}),
-        ("/api/v1/judges/1/speaker-conflicts", {"speaker_id": 2}),
-    ],
-)
-def test_judge_can_have_two_kinds_of_conflict(path: str, other: dict[str, int]) -> None:
+def test_judge_can_have_two_kinds_of_conflict() -> None:
     """Recording a lesser conflict does not replace a more serious one."""
     with http_client() as client:
         _add_people(client)
@@ -228,49 +285,116 @@ def test_judge_can_have_two_kinds_of_conflict(path: str, other: dict[str, int]) 
             "/api/v1/conflict-kinds",
             json={"name": "Former teammate", "level": "avoid", "tournament_id": 1},
         )
-        client.put(f"{path}/2/1")
-        client.put(f"{path}/2/2")
-        both = client.get(path).json()
+        with_speaker = {"type": "judge_and_speaker", "judge_id": 1, "speaker_id": 2}
+        for kind_id in (1, 2):
+            client.post(
+                "/api/v1/recorded-conflicts",
+                json={"kind_id": kind_id, "between": with_speaker},
+            ).raise_for_status()
         conflicts = client.get("/api/v1/tournaments/1/conflicts").json()
-        client.delete(f"{path}/2/2")
-        one = client.get(path).json()
 
     _, coach, teammate = conflicts
-    assert both == [other | {"kind_id": 1}, other | {"kind_id": 2}]
     assert (coach["reason"]["kind_id"], coach["level"]) == (1, "never")
     assert (teammate["reason"]["kind_id"], teammate["level"]) == (2, "avoid")
-    assert one == [other | {"kind_id": 1}]
 
 
 @pytest.mark.parametrize(
-    "path",
+    "between",
     [
-        "/api/v1/judges/1/institution-conflicts/2/1",
-        "/api/v1/judges/1/speaker-conflicts/2/1",
-        "/api/v1/judges/1/judge-conflicts/2/1",
-        "/api/v1/speakers/1/institution-conflicts/2/1",
+        pytest.param(
+            {"type": "judge_and_institution", "judge_id": 1, "institution_id": 2},
+            id="judge-and-institution",
+        ),
+        pytest.param(
+            {"type": "judge_and_speaker", "judge_id": 1, "speaker_id": 2},
+            id="judge-and-speaker",
+        ),
+        pytest.param(
+            {"type": "judge_and_judge", "judge_ids": [1, 2]},
+            id="judge-and-judge",
+        ),
+        pytest.param(
+            {"type": "speaker_and_institution", "speaker_id": 1, "institution_id": 2},
+            id="speaker-and-institution",
+        ),
     ],
 )
-def test_conflict_is_recorded_and_removed_once(path: str) -> None:
-    """Saying it twice does no harm, and then there is only one to remove."""
+def test_conflict_is_recorded_until_it_is_removed(
+    between: dict[str, str | int],
+) -> None:
+    """It can be recorded once, and removed once."""
     with http_client() as client:
         _add_people(client)
-        recorded = client.put(path)
-        recorded_again = client.put(path)
-        removed = client.delete(path)
-        removed_again = client.delete(path)
+        conflict = {"kind_id": 1, "between": between}
+        recorded = client.post("/api/v1/recorded-conflicts", json=conflict)
+        location = recorded.headers["Location"]
+        recorded_again = client.post("/api/v1/recorded-conflicts", json=conflict)
+        saved = client.get(location)
+        removed = client.delete(location)
+        gone = client.get(location)
+        removed_again = client.delete(location)
 
     assert recorded.status_code == http.HTTPStatus.CREATED
-    assert recorded_again.status_code == http.HTTPStatus.NO_CONTENT
+    assert recorded.json() == {"id": 1, "tournament_id": 1} | conflict
+    assert saved.json() == recorded.json()
+    assert recorded_again.status_code == http.HTTPStatus.CONFLICT
+    assert recorded_again.json()["type"] == "/problems/conflict-already-recorded"
     assert removed.status_code == http.HTTPStatus.NO_CONTENT
+    assert gone.status_code == http.HTTPStatus.NOT_FOUND
     assert removed_again.status_code == http.HTTPStatus.NOT_FOUND
+
+
+@pytest.mark.parametrize(
+    ("filters", "conflict_ids"),
+    [
+        pytest.param({"tournament_id": 1}, [1, 2, 3, 4], id="tournament"),
+        pytest.param({"tournament_id": 1, "judge_id": 1}, [1, 2, 3], id="judge"),
+        pytest.param({"tournament_id": 1, "judge_id": 2}, [3], id="other-judge"),
+        pytest.param({"tournament_id": 1, "speaker_id": 1}, [2, 4], id="speaker"),
+        pytest.param({"tournament_id": 2}, [], id="other-tournament"),
+    ],
+)
+def test_recorded_conflicts_are_listed_by_who_has_them(
+    filters: dict[str, int],
+    conflict_ids: list[int],
+) -> None:
+    """A conflict between two judges is listed for each of them."""
+    with http_client() as client:
+        _add_people(client)
+        client.post(
+            "/api/v1/tournaments",
+            json={"name": "LSE Open", "slug": "lse", "format": "british_parliamentary"},
+        )
+        for between in (
+            {"type": "judge_and_institution", "judge_id": 1, "institution_id": 2},
+            {"type": "judge_and_speaker", "judge_id": 1, "speaker_id": 1},
+            {"type": "judge_and_judge", "judge_ids": [1, 2]},
+            {"type": "speaker_and_institution", "speaker_id": 1, "institution_id": 2},
+        ):
+            client.post(
+                "/api/v1/recorded-conflicts",
+                json={"kind_id": 1, "between": between},
+            ).raise_for_status()
+        listed = client.get("/api/v1/recorded-conflicts", params=filters).json()
+
+    assert [conflict["id"] for conflict in listed] == conflict_ids
 
 
 def test_kind_is_kept_while_a_judge_has_it() -> None:
     """Deleting it would lose the conflict. It can be deleted once nobody has it."""
     with http_client() as client:
         _add_people(client)
-        client.put("/api/v1/judges/1/institution-conflicts/2/1")
+        client.post(
+            "/api/v1/recorded-conflicts",
+            json={
+                "kind_id": 1,
+                "between": {
+                    "type": "judge_and_institution",
+                    "judge_id": 1,
+                    "institution_id": 2,
+                },
+            },
+        )
         used = client.delete("/api/v1/conflict-kinds/1")
         client.delete("/api/v1/judges/1")
         unused = client.delete("/api/v1/conflict-kinds/1")
@@ -280,30 +404,71 @@ def test_kind_is_kept_while_a_judge_has_it() -> None:
 
 
 @pytest.mark.parametrize(
-    ("path", "detail"),
+    ("kind_id", "between", "problem"),
     [
-        ("/api/v1/judges/1/institution-conflicts/3/1", "Institution not found."),
-        ("/api/v1/judges/1/institution-conflicts/2/2", "Kind of conflict not found."),
-        ("/api/v1/judges/1/speaker-conflicts/3/1", "Speaker not found."),
-        ("/api/v1/judges/1/speaker-conflicts/2/2", "Kind of conflict not found."),
-        ("/api/v1/judges/1/judge-conflicts/3/1", "Other judge not found."),
-        ("/api/v1/judges/1/judge-conflicts/2/2", "Kind of conflict not found."),
-        ("/api/v1/speakers/1/institution-conflicts/3/1", "Institution not found."),
-        ("/api/v1/speakers/1/institution-conflicts/2/2", "Kind of conflict not found."),
+        pytest.param(
+            1,
+            {"type": "judge_and_institution", "judge_id": 1, "institution_id": 3},
+            "/problems/institution-not-found",
+            id="judge-and-other-institution",
+        ),
+        pytest.param(
+            1,
+            {"type": "judge_and_speaker", "judge_id": 1, "speaker_id": 3},
+            "/problems/speakers-not-found",
+            id="judge-and-other-speaker",
+        ),
+        pytest.param(
+            1,
+            {"type": "judge_and_judge", "judge_ids": [1, 3]},
+            "/problems/judges-not-found",
+            id="judge-and-other-judge",
+        ),
+        pytest.param(
+            1,
+            {"type": "speaker_and_institution", "speaker_id": 1, "institution_id": 3},
+            "/problems/institution-not-found",
+            id="speaker-and-other-institution",
+        ),
+        pytest.param(
+            2,
+            {"type": "judge_and_speaker", "judge_id": 1, "speaker_id": 2},
+            "/problems/conflict-kind-not-found",
+            id="other-kind",
+        ),
+        pytest.param(
+            1,
+            {"type": "judge_and_institution", "judge_id": 4, "institution_id": 1},
+            "/problems/judges-not-found",
+            id="no-judge",
+        ),
+        pytest.param(
+            1,
+            {"type": "speaker_and_institution", "speaker_id": 4, "institution_id": 1},
+            "/problems/speakers-not-found",
+            id="no-speaker",
+        ),
     ],
 )
-def test_conflict_stays_in_its_own_tournament(path: str, detail: str) -> None:
-    """Nobody can have a conflict with something from another tournament."""
+def test_conflict_is_between_people_of_one_tournament(
+    kind_id: int,
+    between: dict[str, str | int],
+    problem: str,
+) -> None:
+    """Judge 3, speaker 3, institution 3, and kind 2 are in another tournament."""
     with http_client() as client:
         _add_people(client)
-        client.post("/api/v1/tournaments", json={"name": "LSE Open", "slug": "lse"})
+        client.post(
+            "/api/v1/tournaments",
+            json={"name": "LSE Open", "slug": "lse", "format": "british_parliamentary"},
+        )
         client.post("/api/v1/institutions", json={"name": "LSE", "tournament_id": 2})
         client.post("/api/v1/teams", json={"name": "LSE A", "tournament_id": 2})
-        speaker = client.post(
+        client.post(
             "/api/v1/speakers",
             json={"name": "Ada Lovelace", "team_id": 2, "institution_id": 3},
         )
-        judge = client.post(
+        client.post(
             "/api/v1/judges",
             json={
                 "name": "Beatrice Webb",
@@ -313,60 +478,27 @@ def test_conflict_stays_in_its_own_tournament(path: str, detail: str) -> None:
                 "base_score": 8,
             },
         )
-        kind = client.post(
+        client.post(
             "/api/v1/conflict-kinds",
             json={"name": "Coach", "level": "never", "tournament_id": 2},
         )
-        response = client.put(path)
+        response = client.post(
+            "/api/v1/recorded-conflicts",
+            json={"kind_id": kind_id, "between": between},
+        )
 
-    assert speaker.json()["id"] == 3
-    assert judge.json()["id"] == 3
-    assert kind.json()["id"] == 2
-    assert response.status_code == http.HTTPStatus.NOT_FOUND
-    assert response.json()["detail"] == detail
-
-
-@pytest.mark.parametrize(
-    ("method", "path"),
-    [
-        (http.HTTPMethod.GET, "/api/v1/judges/1/institution-conflicts"),
-        (http.HTTPMethod.PUT, "/api/v1/judges/1/institution-conflicts/1/1"),
-        (http.HTTPMethod.GET, "/api/v1/judges/1/speaker-conflicts"),
-        (http.HTTPMethod.PUT, "/api/v1/judges/1/speaker-conflicts/1/1"),
-        (http.HTTPMethod.GET, "/api/v1/judges/1/judge-conflicts"),
-        (http.HTTPMethod.PUT, "/api/v1/judges/1/judge-conflicts/2/1"),
-    ],
-)
-def test_missing_judge_has_no_conflicts(method: http.HTTPMethod, path: str) -> None:
-    """The conflicts of a judge who does not exist cannot be listed or recorded."""
-    with http_client() as client:
-        response = client.request(method, path)
-
-    assert response.status_code == http.HTTPStatus.NOT_FOUND
-    assert response.json()["detail"] == "Judge not found."
-
-
-@pytest.mark.parametrize(
-    ("method", "path"),
-    [
-        (http.HTTPMethod.GET, "/api/v1/speakers/1/institution-conflicts"),
-        (http.HTTPMethod.PUT, "/api/v1/speakers/1/institution-conflicts/1/1"),
-    ],
-)
-def test_missing_speaker_has_no_conflicts(method: http.HTTPMethod, path: str) -> None:
-    """The conflicts of a speaker who does not exist cannot be listed or recorded."""
-    with http_client() as client:
-        response = client.request(method, path)
-
-    assert response.status_code == http.HTTPStatus.NOT_FOUND
-    assert response.json()["detail"] == "Speaker not found."
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json()["type"] == problem
 
 
 def test_conflicts_are_listed_for_one_tournament() -> None:
     """Another tournament's conflicts are left out."""
     with http_client() as client:
         _add_people(client)
-        client.post("/api/v1/tournaments", json={"name": "LSE Open", "slug": "lse"})
+        client.post(
+            "/api/v1/tournaments",
+            json={"name": "LSE Open", "slug": "lse", "format": "british_parliamentary"},
+        )
         own = client.get("/api/v1/tournaments/1/conflicts").json()
         other = client.get("/api/v1/tournaments/2/conflicts").json()
 

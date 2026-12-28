@@ -14,6 +14,7 @@ from tabbit.database.operations.institution import TabbitInstitutionNameTakenErr
 from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas import institution as db_schemas
 from tabbit.database.session import SessionDep
+from tabbit.http.api.created import created_response
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.problems import InstitutionInUse
 from tabbit.http.api.problems import NameTaken
@@ -21,11 +22,11 @@ from tabbit.http.api.problems import RefusalError
 from tabbit.http.api.problems import TournamentNotFound
 from tabbit.http.api.problems import conflict_response
 from tabbit.http.api.problems import not_found_response
+from tabbit.http.api.schemas.fields import InTournament
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.institution import Institution
 from tabbit.http.api.schemas.institution import InstitutionCreate
 from tabbit.http.api.schemas.institution import InstitutionPatch
-from tabbit.http.api.schemas.institution import ListInstitutionsQuery
 
 institutions_router: Final = APIRouter(
     prefix="/institutions",
@@ -36,7 +37,8 @@ institutions_router: Final = APIRouter(
 @institutions_router.post(
     "",
     status_code=http.HTTPStatus.CREATED,
-    responses=conflict_response(
+    responses=created_response()
+    | conflict_response(
         NameTaken,
         TournamentNotFound,
     ),
@@ -123,11 +125,10 @@ async def patch_institution(
 
 @institutions_router.get("")
 async def list_institutions(
-    query: Annotated[ListInstitutionsQuery, Query()],
+    query: Annotated[InTournament, Query()],
     session: SessionDep,
 ) -> list[Institution]:
-    db_query = db_schemas.ListInstitutionsQuery(**query.model_dump())
-    db_institutions = await crud.list_institutions(session, db_query)
+    db_institutions = await crud.list_institutions(session, query.tournament_id)
     return [
         Institution.model_validate(db_institution) for db_institution in db_institutions
     ]

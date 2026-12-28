@@ -8,23 +8,25 @@ from fastapi import Response
 
 from tabbit.database.operations import announcement as crud
 from tabbit.database.operations import round as round_crud
-from tabbit.database.operations.announcement import TabbitChangesOutOfDateError
 from tabbit.database.operations.announcement import TabbitDrawChangedError
-from tabbit.database.operations.announcement import TabbitDrawUnannouncedError
+from tabbit.database.operations.team import TabbitTeamsNotFoundError
 from tabbit.database.session import SessionDep
 from tabbit.debating import announcements
 from tabbit.debating.judges import TabbitJudgesNotFoundError
+from tabbit.debating.positions import TabbitPositionsNotInFormatError
 from tabbit.debating.rounds import TabbitOtherDrawError
 from tabbit.http.api.enums import Tags
-from tabbit.http.api.problems import ChangesOutOfDate
 from tabbit.http.api.problems import DebatesNotInDraw
 from tabbit.http.api.problems import DrawChanged
 from tabbit.http.api.problems import JudgesNotFound
+from tabbit.http.api.problems import PositionsNotInFormat
 from tabbit.http.api.problems import RefusalError
+from tabbit.http.api.problems import TeamsNotFound
 from tabbit.http.api.problems import conflict_response
 from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.announcement import Announcement
 from tabbit.http.api.schemas.announcement import Changes
+from tabbit.http.api.schemas.announcement import ShownDraw
 from tabbit.http.api.schemas.fields import PositiveInt64
 
 announcements_router: Final = APIRouter(
@@ -35,30 +37,43 @@ announcements_router: Final = APIRouter(
 
 @announcements_router.put(
     "",
-    status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("draw")
     | conflict_response(
+        PositionsNotInFormat,
+        TeamsNotFound,
         JudgesNotFound,
         DebatesNotInDraw,
         DrawChanged,
     )
-    | {http.HTTPStatus.CREATED: {"description": "The draw had not been announced."}},
+    | {
+        http.HTTPStatus.CREATED: {
+            "model": Announcement,
+            "description": "The draw had not been announced.",
+        },
+    },
 )
 async def put_announcement(
     round_id: PositiveInt64,
-    announcement: Announcement,
+    draw: ShownDraw,
+    response: Response,
     session: SessionDep,
-) -> Response:
-    """Record that people have been told about the draw, as it is now.
+) -> Announcement:
+    """Record that people have been told about the draw, as it was shown to them.
 
-    Give the draw as it was shown to them.
+    It has to be the draw as it is now, except for debates that have been held.
     """
     if not await round_crud.is_round_drawn(session, round_id):
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Draw not found.")
 
     replaced = await crud.get_announcement(session, round_id)
+    if replaced == announcements.Unannounced():
+        response.status_code = http.HTTPStatus.CREATED
     try:
-        await crud.announce_draw(session, round_id, announcement.to_domain())
+        announcement = await crud.announce_draw(session, round_id, draw.to_domain())
+    except TabbitPositionsNotInFormatError as exc:
+        raise RefusalError(PositionsNotInFormat()) from exc
+    except TabbitTeamsNotFoundError as exc:
+        raise RefusalError(TeamsNotFound(team_ids=sorted(exc.team_ids))) from exc
     except TabbitJudgesNotFoundError as exc:
         raise RefusalError(JudgesNotFound(judge_ids=sorted(exc.judge_ids))) from exc
     except TabbitOtherDrawError as exc:
@@ -66,13 +81,7 @@ async def put_announcement(
     except TabbitDrawChangedError as exc:
         changes = Changes.from_domain(exc.changes)
         raise RefusalError(DrawChanged(changes=changes)) from exc
-    match replaced:
-        case announcements.Unannounced():
-            return Response(status_code=http.HTTPStatus.CREATED)
-        case announcements.Announcement():
-            return Response(status_code=http.HTTPStatus.NO_CONTENT)
-        case _:  # pragma: no cover
-            assert_never(replaced)
+    return Announcement.from_domain(announcement)
 
 
 @announcements_router.get(
@@ -97,33 +106,6 @@ async def get_announcement(
             assert_never(announcement)
 
 
-@announcements_router.patch(
-    "",
-    status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("announcement")
-    | conflict_response(
-        ChangesOutOfDate,
-    ),
-)
-async def patch_announcement(
-    round_id: PositiveInt64,
-    changes: Changes,
-    session: SessionDep,
-) -> None:
-    """Record that people have been told what has changed since the announcement.
-
-    Give the changes as they were listed for them.
-    """
-    try:
-        await crud.announce_changes(session, round_id, changes.to_domain())
-    except TabbitDrawUnannouncedError as exc:
-        detail = "Announcement not found."
-        raise HTTPException(http.HTTPStatus.NOT_FOUND, detail) from exc
-    except TabbitChangesOutOfDateError as exc:
-        current = Changes.from_domain(exc.changes)
-        raise RefusalError(ChangesOutOfDate(changes=current)) from exc
-
-
 @announcements_router.get(
     "/changes",
     responses=not_found_response("announcement"),
@@ -134,8 +116,10 @@ async def list_changes(
 ) -> Changes:
     """List what has changed in the draw since people were told about it.
 
-    A debate that has a ballot has been held, so nobody has to be told about it. A
-    room that has been renamed counts as another room.
+    A debate that has a result has been held, so nobody has to be told about it. A
+    room that has been renamed counts as another room. If the sides had still to be
+    decided by a toss, they do not count as a change. A judge whose debate was called
+    off is listed as on no debate, unless they have joined another.
     """
     announcement = await crud.get_announcement(session, round_id)
     match announcement:

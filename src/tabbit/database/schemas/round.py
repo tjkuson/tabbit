@@ -1,7 +1,10 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import final
 
 from tabbit.debating.rounds import Adjudication
+from tabbit.debating.rounds import Preparation
+from tabbit.debating.rounds import PreparationChoice
 from tabbit.debating.rounds import Progress
 from tabbit.debating.rounds import RoundKind
 from tabbit.sentinel import Unset
@@ -16,6 +19,8 @@ class RoundCreate:
     abbreviation: str | None
     kind: RoundKind
     adjudication: Adjudication
+    preparation_choice: PreparationChoice = PreparationChoice.USUAL
+    smallest_panel: int | Unset = Unset
 
 
 @final
@@ -28,6 +33,9 @@ class Round:
     abbreviation: str | None
     kind: RoundKind
     adjudication: Adjudication
+    preparation_choice: PreparationChoice
+    preparation: Preparation
+    smallest_panel: int
 
 
 @final
@@ -40,7 +48,20 @@ class RoundDetails:
     abbreviation: str | None
     kind: RoundKind
     adjudication: Adjudication
+    preparation_choice: PreparationChoice
+    preparation: Preparation
+    smallest_panel: int
     progress: Progress
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class AvailabilityChanges:
+    """Whether each team, judge, and room that changes is to be available, by ID."""
+
+    teams: Mapping[int, bool]
+    judges: Mapping[int, bool]
+    rooms: Mapping[int, bool]
 
 
 @final
@@ -61,12 +82,5 @@ class RoundPatch:
     abbreviation: str | Unset | None = Unset
     sequence: int | Unset = Unset
     adjudication: Adjudication | Unset = Unset
-
-
-@final
-@dataclass(frozen=True, slots=True)
-class ListRoundsQuery:
-    offset: int
-    limit: int
-    name: str | None = None
-    tournament_id: int | None = None
+    preparation_choice: PreparationChoice | Unset = Unset
+    smallest_panel: int | Unset = Unset

@@ -23,13 +23,13 @@
 </ul>
 {% endif %}
 
-{% if from_teams %}
+{% if given.from_teams %}
 <h2>From teams</h2>
-{{ feedback_from_teams_table(tournament, from_teams) }}
+{{ feedback_from_teams_table(tournament, given.from_teams) }}
 {% endif %}
 
-{% if from_judges %}
+{% if given.from_judges %}
 <h2>From judges</h2>
-{{ feedback_from_judges_table(tournament, from_judges) }}
+{{ feedback_from_judges_table(tournament, given.from_judges) }}
 {% endif %}
 {% endblock %}

@@ -1,4 +1,5 @@
 import collections
+from collections.abc import Collection
 from collections.abc import Sequence
 from typing import final
 
@@ -10,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
 from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
-from tabbit.database.schemas.room import ListRoomsQuery
 from tabbit.database.schemas.room import Room
 from tabbit.database.schemas.room import RoomCreate
 from tabbit.database.schemas.room import RoomPatch
@@ -23,6 +23,13 @@ class TabbitRoomNameTakenError(TabbitError):
     def __init__(self, names: Sequence[str]) -> None:
         super().__init__(f"More than one room would be called: {', '.join(names)}.")
         self.names = names
+
+
+@final
+class TabbitRoomsNotFoundError(TabbitError):
+    def __init__(self, room_ids: Collection[int]) -> None:
+        super().__init__(f"Rooms {sorted(room_ids)} were not found.")
+        self.room_ids = room_ids
 
 
 @final
@@ -72,7 +79,7 @@ async def add_rooms(
     Raises:
         TabbitRoomNameTakenError: If two rooms would have the same name.
     """
-    rooms = await list_rooms_in_tournament(session, tournament_id)
+    rooms = await list_rooms(session, tournament_id)
     counts = collections.Counter([*(room.name for room in rooms), *names])
     repeated = [name for name, count in counts.items() if count > 1]
     if len(repeated) > 0:
@@ -162,29 +169,6 @@ async def order_rooms(
 
 async def list_rooms(
     session: AsyncSession,
-    list_rooms_query: ListRoomsQuery,
-) -> list[Room]:
-    query = (
-        select(models.Room)
-        .order_by(models.Room.tournament_id, models.Room.sequence)
-        .offset(list_rooms_query.offset)
-        .limit(list_rooms_query.limit)
-    )
-    if list_rooms_query.name is not None:
-        query = query.where(
-            models.Room.name.icontains(list_rooms_query.name, autoescape=True),
-        )
-    if list_rooms_query.tournament_id is not None:
-        query = query.where(
-            models.Room.tournament_id == list_rooms_query.tournament_id,
-        )
-
-    room_models = await session.scalars(query)
-    return [room_model.to_schema() for room_model in room_models]
-
-
-async def list_rooms_in_tournament(
-    session: AsyncSession,
     tournament_id: int,
 ) -> list[Room]:
     """List a tournament's rooms, in the order that they are used."""
@@ -194,6 +178,27 @@ async def list_rooms_in_tournament(
         .order_by(models.Room.sequence),
     )
     return [room_model.to_schema() for room_model in room_models]
+
+
+async def check_rooms(
+    session: AsyncSession,
+    tournament_id: int,
+    room_ids: Collection[int],
+) -> None:
+    """Check that a tournament has these rooms.
+
+    Raises:
+        TabbitRoomsNotFoundError: If it does not have one of them.
+    """
+    found_ids = await session.scalars(
+        select(models.Room.id).where(
+            models.Room.id.in_(room_ids),
+            models.Room.tournament_id == tournament_id,
+        ),
+    )
+    missing_ids = set(room_ids).difference(found_ids)
+    if missing_ids != set():
+        raise TabbitRoomsNotFoundError(missing_ids)
 
 
 async def is_room_used(session: AsyncSession, room_id: int) -> bool:

@@ -1,5 +1,6 @@
 import enum
 from dataclasses import dataclass
+from typing import Literal
 from typing import final
 
 from tabbit.exceptions import TabbitError
@@ -22,13 +23,82 @@ class Adjudication(enum.Enum):
 
 
 @final
+class Preparation(enum.Enum):
+    """Whether teams know the motion of a round long before it."""
+
+    PREPARED = "prepared"
+    IMPROMPTU = "impromptu"
+
+
+@final
+class PreparationChoice(enum.Enum):
+    """The preparation that a director chose for a round, or left to the format."""
+
+    USUAL = "usual"
+    PREPARED = "prepared"
+    IMPROMPTU = "impromptu"
+
+
+@final
+class DebateStatus(enum.Enum):
+    """What has become of a debate. One that has a result counts as held.
+
+    A debate is forfeited if one of its teams withdrew from the tournament before it.
+    It does not need its room or its judges.
+    """
+
+    TO_BE_HELD = "to_be_held"
+    HELD = "held"
+    FORFEITED = "forfeited"
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class DrawnInAdvance:
+    """Every preliminary round is drawn at once, before the first is held."""
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class DrawnRoundByRound:
+    """Each preliminary round is drawn on its own.
+
+    The first `seeded_rounds` go by the teams' seeding groups, so the rounds before
+    only have to be drawn. The others are power-paired, so those have to be finished.
+    """
+
+    seeded_rounds: Literal[0, 2]
+
+    def is_seeded(self, rounds_before: int) -> bool:
+        return rounds_before < self.seeded_rounds
+
+
+type DrawSchedule = DrawnInAdvance | DrawnRoundByRound
+
+
+@final
+class TabbitDrawnInAdvanceError(TabbitError):
+    pass
+
+
+@final
 class TabbitRoundFinishedError(TabbitError):
+    pass
+
+
+@final
+class TabbitRoundUnfinishedError(TabbitError):
     pass
 
 
 @final
 class TabbitOtherDrawError(TabbitError):
     pass
+
+
+@final
+class TabbitDebateChangedError(TabbitError):
+    """The debate is not at the revision that somebody saw before they changed it."""
 
 
 @final
@@ -39,17 +109,14 @@ class TabbitEliminationRoundError(TabbitError):
 @final
 @dataclass(frozen=True, slots=True)
 class Progress:
-    debates: int
-    ballots: int
+    to_be_held: int
+    held: int
+    forfeited: int
 
     @property
     def is_drawn(self) -> bool:
-        return self.debates > 0
-
-    @property
-    def missing_ballots(self) -> int:
-        return self.debates - self.ballots
+        return self.to_be_held + self.held + self.forfeited > 0
 
     @property
     def is_finished(self) -> bool:
-        return self.is_drawn and self.missing_ballots == 0
+        return self.is_drawn and self.to_be_held == 0

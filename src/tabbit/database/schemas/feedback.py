@@ -2,54 +2,53 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import final
 
-from tabbit.debating.feedback import FromJudge
-from tabbit.debating.feedback import FromTeam
 from tabbit.debating.feedback import Owed
 from tabbit.debating.feedback import Path
-from tabbit.debating.judges import JudgeId
-from tabbit.debating.judges import JudgeRole
+from tabbit.sentinel import Unset
 
 
 @final
 @dataclass(frozen=True, slots=True)
-class FeedbackContent:
+class FeedbackCreate:
+    debate_id: int
+    path: Path
     score: int
     comments: str
 
 
 @final
 @dataclass(frozen=True, slots=True)
-class FeedbackFromTeam:
-    debate_id: int
+class FeedbackPatch:
+    score: int | Unset = Unset
+    comments: str | Unset = Unset
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class Feedback:
+    """A giver's feedback on a judge.
+
+    `is_taken` says whether the tournament takes it, as the debate is now.
+    """
+
+    id: int
     round_id: int
-    team_id: int
-    judge_id: int
-    judge_role: JudgeRole
+    debate_id: int
+    path: Path
     is_taken: bool
     score: int
     comments: str
 
-    @property
-    def path(self) -> Path:
-        return Path(FromTeam(self.team_id), JudgeId(self.judge_id))
-
 
 @final
 @dataclass(frozen=True, slots=True)
-class FeedbackFromJudge:
-    debate_id: int
-    round_id: int
-    giver_id: int
-    giver_role: JudgeRole
-    judge_id: int
-    judge_role: JudgeRole
-    is_taken: bool
-    score: int
-    comments: str
-
-    @property
-    def path(self) -> Path:
-        return Path(FromJudge(JudgeId(self.giver_id)), JudgeId(self.judge_id))
+class ListFeedbackQuery:
+    tournament_id: int
+    round_id: int | None = None
+    debate_id: int | None = None
+    judge_id: int | None = None
+    from_team_id: int | None = None
+    from_judge_id: int | None = None
 
 
 @final

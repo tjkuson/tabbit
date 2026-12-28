@@ -10,7 +10,11 @@ def test_rooms_are_used_in_the_order_given() -> None:
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Manchester IV", "slug": "manchesteriv"},
+            json={
+                "name": "Manchester IV",
+                "slug": "manchesteriv",
+                "format": "british_parliamentary",
+            },
         )
         for team in ("Manchester A", "Imperial A", "Oxford A", "Zagreb A"):
             client.post("/api/v1/teams", json={"name": team, "tournament_id": 1})
@@ -26,7 +30,7 @@ def test_rooms_are_used_in_the_order_given() -> None:
         )
         [debate] = client.post("/api/v1/rounds/1/draw").json()
 
-    assert response.status_code == http.HTTPStatus.NO_CONTENT
+    assert response.status_code == http.HTTPStatus.OK
     assert debate["room_id"] == 2
 
 
@@ -49,7 +53,11 @@ def test_order_has_every_room_once(
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Manchester IV", "slug": "manchesteriv"},
+            json={
+                "name": "Manchester IV",
+                "slug": "manchesteriv",
+                "format": "british_parliamentary",
+            },
         )
         for room in ("Simon 3.40", "Simon 3.41", "Simon 3.42"):
             client.post("/api/v1/rooms", json={"name": room, "tournament_id": 1})
@@ -57,10 +65,10 @@ def test_order_has_every_room_once(
             "/api/v1/tournaments/1/room-order",
             json={"room_ids": room_ids},
         )
-        order = client.get("/api/v1/tournaments/1/room-order").json()
+        rooms = client.get("/api/v1/rooms", params={"tournament_id": 1}).json()
 
     assert response.status_code == status_code
-    assert order == {"room_ids": [1, 2, 3]}
+    assert [room["id"] for room in rooms] == [1, 2, 3]
 
 
 def test_order_leaves_out_other_tournaments() -> None:
@@ -68,11 +76,19 @@ def test_order_leaves_out_other_tournaments() -> None:
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Manchester IV", "slug": "manchesteriv"},
+            json={
+                "name": "Manchester IV",
+                "slug": "manchesteriv",
+                "format": "british_parliamentary",
+            },
         )
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Zagreb Open", "slug": "zagrebopen"},
+            json={
+                "name": "Zagreb Open",
+                "slug": "zagrebopen",
+                "format": "british_parliamentary",
+            },
         )
         client.post("/api/v1/rooms", json={"name": "Simon 3.40", "tournament_id": 1})
         client.post("/api/v1/rooms", json={"name": "Simon 3.41", "tournament_id": 1})
@@ -81,22 +97,19 @@ def test_order_leaves_out_other_tournaments() -> None:
             "/api/v1/tournaments/1/room-order",
             json={"room_ids": [2, 1]},
         )
-        order = client.get("/api/v1/tournaments/1/room-order").json()
+        rooms = client.get("/api/v1/rooms", params={"tournament_id": 1}).json()
 
-    assert response.status_code == http.HTTPStatus.NO_CONTENT
-    assert order == {"room_ids": [2, 1]}
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {"room_ids": [2, 1]}
+    assert [room["id"] for room in rooms] == [2, 1]
 
 
-@pytest.mark.parametrize(
-    ("method", "body"),
-    [(http.HTTPMethod.GET, None), (http.HTTPMethod.PUT, {"room_ids": []})],
-)
-def test_missing_tournament_has_no_room_order(
-    method: http.HTTPMethod,
-    body: dict[str, list[int]] | None,
-) -> None:
-    """The order of a tournament that does not exist is not found."""
+def test_missing_tournament_has_no_room_order() -> None:
+    """The order of a tournament that does not exist cannot be set."""
     with http_client() as client:
-        response = client.request(method, "/api/v1/tournaments/1/room-order", json=body)
+        response = client.put(
+            "/api/v1/tournaments/1/room-order",
+            json={"room_ids": []},
+        )
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND

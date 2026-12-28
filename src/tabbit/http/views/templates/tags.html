@@ -51,7 +51,7 @@
 {{ delete_form(
     url_for("remove_tag", slug=tournament.slug, tag_id=tag.id),
     "Delete " ~ tag.name,
-    "This takes the tag off every speaker and judge, and cannot be undone."
+    "This takes the tag off every speaker, and cannot be undone."
 ) }}
 {% endif %}
 {% endfor %}

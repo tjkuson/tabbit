@@ -10,17 +10,25 @@ def test_tournament_is_found_by_its_slug() -> None:
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Manchester IV", "slug": "manchesteriv"},
+            json={
+                "name": "Manchester IV",
+                "slug": "manchesteriv",
+                "format": "british_parliamentary",
+            },
         )
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Zagreb Open", "slug": "zagrebopen"},
+            json={
+                "name": "Zagreb Open",
+                "slug": "zagrebopen",
+                "format": "british_parliamentary",
+            },
         )
-        found = client.get("/api/v1/tournaments/by-slug/zagrebopen")
-        missing = client.get("/api/v1/tournaments/by-slug/oxfordiv")
+        found = client.get("/api/v1/tournaments", params={"slug": "zagrebopen"})
+        missing = client.get("/api/v1/tournaments", params={"slug": "oxfordiv"})
 
-    assert found.json()["name"] == "Zagreb Open"
-    assert missing.status_code == http.HTTPStatus.NOT_FOUND
+    assert [tournament["name"] for tournament in found.json()] == ["Zagreb Open"]
+    assert missing.json() == []
 
 
 def test_tournament_can_keep_its_slug() -> None:
@@ -28,7 +36,11 @@ def test_tournament_can_keep_its_slug() -> None:
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Manchester Open", "slug": "manchesteriv"},
+            json={
+                "name": "Manchester Open",
+                "slug": "manchesteriv",
+                "format": "british_parliamentary",
+            },
         )
         response = client.patch(
             "/api/v1/tournaments/1",
@@ -44,9 +56,13 @@ def test_slug_is_plain_letters_and_digits(slug: str) -> None:
     with http_client() as client:
         response = client.post(
             "/api/v1/tournaments",
-            json={"name": "Zagreb Open", "slug": slug},
+            json={
+                "name": "Zagreb Open",
+                "slug": slug,
+                "format": "british_parliamentary",
+            },
         )
 
     [error] = response.json()["errors"]
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
-    assert error["loc"] == ["body", "slug"]
+    assert error["loc"] == ["body", "british_parliamentary", "slug"]
