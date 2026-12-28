@@ -27,12 +27,3 @@ class ConflictKind:
 class ConflictKindPatch:
     name: str | Unset = Unset
     level: ConflictLevel | Unset = Unset
-
-
-@final
-@dataclass(frozen=True, slots=True)
-class ListConflictKindsQuery:
-    offset: int
-    limit: int
-    name: str | None = None
-    tournament_id: int | None = None

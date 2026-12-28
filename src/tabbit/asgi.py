@@ -4,6 +4,7 @@ from typing import Final
 from fastapi import Depends
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
@@ -17,9 +18,14 @@ from tabbit.http.root import root_router
 from tabbit.http.views.root import views_router
 
 
+def _name_operation(route: APIRoute) -> str:
+    return route.name
+
+
 def setup_app() -> FastAPI:
     app = FastAPI(
         title="Tabbit",
+        generate_unique_id_function=_name_operation,
         dependencies=[Depends(require_same_origin)],
         exception_handlers={
             HTTPException: http_error_handler,

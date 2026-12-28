@@ -3,14 +3,13 @@ import pytest
 from tabbit.debating.breaks import Break
 from tabbit.debating.breaks import Speakers
 from tabbit.debating.breaks import TagRule
-from tabbit.debating.breaks import is_eligible
 
 
 def test_team_is_eligible_when_every_speaker_has_one_of_the_tags() -> None:
     """The speakers can have different tags, as in a break for ESL and EFL speakers."""
     rule = TagRule(speakers=Speakers.EVERY, tag_ids=frozenset({1, 2}))
 
-    assert is_eligible(rule, [{1}, {2, 3}])
+    assert rule.is_met_by([{1}, {2, 3}])
 
 
 @pytest.mark.parametrize(
@@ -26,14 +25,14 @@ def test_team_is_not_eligible_unless_every_speaker_has_one_of_the_tags(
     """A team that nobody speaks for is not a team of ESL speakers."""
     rule = TagRule(speakers=Speakers.EVERY, tag_ids=frozenset({1, 2}))
 
-    assert not is_eligible(rule, speaker_tags)
+    assert not rule.is_met_by(speaker_tags)
 
 
 def test_team_with_a_novice_and_a_speaker_who_is_not_one_is_pro_am() -> None:
     """A category can be for teams where some but not every speaker has a tag."""
     rule = TagRule(speakers=Speakers.ONLY_SOME, tag_ids=frozenset({1}))
 
-    assert is_eligible(rule, [{1}, set()])
+    assert rule.is_met_by([{1}, set()])
 
 
 @pytest.mark.parametrize(
@@ -49,7 +48,7 @@ def test_team_of_two_novices_or_of_none_is_not_pro_am(
     """Every speaker having the tag is as wrong as none of them having it."""
     rule = TagRule(speakers=Speakers.ONLY_SOME, tag_ids=frozenset({1}))
 
-    assert not is_eligible(rule, speaker_tags)
+    assert not rule.is_met_by(speaker_tags)
 
 
 @pytest.mark.parametrize(

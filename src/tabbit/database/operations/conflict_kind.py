@@ -1,7 +1,6 @@
 from typing import final
 
 from sqlalchemy import exists
-from sqlalchemy import or_
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,7 +9,6 @@ from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas.conflict_kind import ConflictKind
 from tabbit.database.schemas.conflict_kind import ConflictKindCreate
 from tabbit.database.schemas.conflict_kind import ConflictKindPatch
-from tabbit.database.schemas.conflict_kind import ListConflictKindsQuery
 from tabbit.exceptions import TabbitError
 from tabbit.sentinel import Unset
 
@@ -118,29 +116,6 @@ async def patch_conflict_kind(
 
 async def list_conflict_kinds(
     session: AsyncSession,
-    list_kinds_query: ListConflictKindsQuery,
-) -> list[ConflictKind]:
-    query = (
-        select(models.ConflictKind)
-        .order_by(models.ConflictKind.id)
-        .offset(list_kinds_query.offset)
-        .limit(list_kinds_query.limit)
-    )
-    if list_kinds_query.name is not None:
-        query = query.where(
-            models.ConflictKind.name.icontains(list_kinds_query.name, autoescape=True),
-        )
-    if list_kinds_query.tournament_id is not None:
-        query = query.where(
-            models.ConflictKind.tournament_id == list_kinds_query.tournament_id,
-        )
-
-    kind_models = await session.scalars(query)
-    return [kind_model.to_schema() for kind_model in kind_models]
-
-
-async def list_conflict_kinds_in_tournament(
-    session: AsyncSession,
     tournament_id: int,
 ) -> list[ConflictKind]:
     """List a tournament's kinds of conflict, in the order that they were added."""
@@ -160,20 +135,7 @@ async def list_used_conflict_kind_ids(
     used_ids = await session.scalars(
         select(models.ConflictKind.id).where(
             models.ConflictKind.tournament_id == tournament_id,
-            or_(
-                exists().where(
-                    models.JudgeInstitutionConflict.kind_id == models.ConflictKind.id,
-                ),
-                exists().where(
-                    models.JudgeSpeakerConflict.kind_id == models.ConflictKind.id,
-                ),
-                exists().where(
-                    models.SpeakerInstitutionConflict.kind_id == models.ConflictKind.id,
-                ),
-                exists().where(
-                    models.JudgeJudgeConflict.kind_id == models.ConflictKind.id,
-                ),
-            ),
+            exists().where(models.RecordedConflict.kind_id == models.ConflictKind.id),
         ),
     )
     return set(used_ids)

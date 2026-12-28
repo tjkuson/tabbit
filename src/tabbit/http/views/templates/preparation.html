@@ -1,0 +1,9 @@
+<form method="post" action="{{ url_for('change_preparation', slug=tournament.slug, round_id=round.id) }}">
+    <label for="preparation">Preparation</label>
+    <select id="preparation" name="preparation_choice" required>
+        {% for choice in preparation_choices %}
+        <option value="{{ choice.value }}"{% if choice == round.preparation_choice %} selected{% endif %}>{% if choice.value == "usual" %}By the rules{% if choice == round.preparation_choice %} ({{ round.preparation.value }}){% endif %}{% else %}{{ choice.value | capitalize }}{% endif %}</option>
+        {% endfor %}
+    </select>
+    <button>Save preparation</button>
+</form>

@@ -4,8 +4,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
+from tabbit.database.operations.judge import check_judges
 from tabbit.database.schemas.judge import Judge
-from tabbit.debating.judges import TabbitJudgesNotFoundError
 
 
 async def list_breaking_judges(
@@ -31,16 +31,7 @@ async def set_judge_break(
     Raises:
         TabbitJudgesNotFoundError: If a judge is not in the tournament.
     """
-    found_ids = await session.scalars(
-        select(models.Judge.id).where(
-            models.Judge.id.in_(judge_ids),
-            models.Judge.tournament_id == tournament_id,
-        ),
-    )
-    missing_ids = judge_ids - set(found_ids)
-    if missing_ids != set():
-        raise TabbitJudgesNotFoundError(missing_ids)
-
+    await check_judges(session, tournament_id, judge_ids)
     await session.execute(
         delete(models.BreakingJudge).where(
             models.BreakingJudge.tournament_id == tournament_id,

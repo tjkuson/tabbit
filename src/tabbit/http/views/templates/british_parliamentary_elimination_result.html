@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "macros.html" import position_name %}
+{% block title %}Result - {{ debate.round.name }} - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Result for {{ debate.round.name }} in {{ debate.room.name }}</h1>
+{% set result_page = url_for("british_parliamentary_elimination_result_page", slug=tournament.slug, debate_id=debate.id) %}
+{% set form_id = "result" %}
+{% include "result_refusal.html" %}
+<form id="result" method="post" action="{{ url_for('save_british_parliamentary_elimination_result', slug=tournament.slug, debate_id=debate.id) }}">
+    <input type="hidden" name="revision" value="{{ debate.revision }}">
+    <fieldset>
+        <legend>{{ "The team that won" if advancing_count == 1 else "The " ~ advancing_count ~ " teams that advance" }}</legend>
+        {% for position, team in debate.teams.items() %}
+        <p>
+            <input id="{{ position.value }}" type="checkbox" name="advancing" value="{{ position.value }}"{% if position in advancing %} checked{% endif %}>
+            <label for="{{ position.value }}">{{ team.name }} ({{ position_name(position) }})</label>
+        </p>
+        {% endfor %}
+    </fieldset>
+    <button>{{ "Replace the saved result" if comparison and refusal.can_replace else "Save result" }}</button>
+</form>
+{% if debate.has_result %}
+<p><a href="{{ url_for('delete_result_page', slug=tournament.slug, debate_id=debate.id) }}">Delete this result</a>.</p>
+{% endif %}
+{% endblock %}

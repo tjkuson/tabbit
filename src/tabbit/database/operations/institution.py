@@ -13,7 +13,6 @@ from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas.institution import Institution
 from tabbit.database.schemas.institution import InstitutionCreate
 from tabbit.database.schemas.institution import InstitutionPatch
-from tabbit.database.schemas.institution import ListInstitutionsQuery
 from tabbit.exceptions import TabbitError
 from tabbit.sentinel import Unset
 
@@ -145,32 +144,6 @@ async def patch_institution(
 
 async def list_institutions(
     session: AsyncSession,
-    list_institutions_query: ListInstitutionsQuery,
-) -> list[Institution]:
-    query = (
-        select(models.Institution)
-        .order_by(models.Institution.id)
-        .offset(list_institutions_query.offset)
-        .limit(list_institutions_query.limit)
-    )
-    if list_institutions_query.name is not None:
-        query = query.where(
-            models.Institution.name_key.contains(
-                _make_name_key(list_institutions_query.name),
-                autoescape=True,
-            ),
-        )
-    if list_institutions_query.tournament_id is not None:
-        query = query.where(
-            models.Institution.tournament_id == list_institutions_query.tournament_id,
-        )
-
-    institution_models = await session.scalars(query)
-    return [institution_model.to_schema() for institution_model in institution_models]
-
-
-async def list_institutions_in_tournament(
-    session: AsyncSession,
     tournament_id: int,
 ) -> list[Institution]:
     """List a tournament's institutions, in order of name."""
@@ -212,7 +185,6 @@ async def is_institution_missing(
     tournament_id: int,
     institution_id: int | None,
 ) -> bool:
-    """Say whether an institution was given that is not in the tournament."""
     if institution_id is None:
         return False
 

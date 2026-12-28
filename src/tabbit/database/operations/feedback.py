@@ -4,20 +4,23 @@ from typing import final
 from sqlalchemy import ColumnElement
 from sqlalchemy import and_
 from sqlalchemy import delete
+from sqlalchemy import exists
 from sqlalchemy import select
 from sqlalchemy import union
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import contains_eager
-from sqlalchemy.orm import joinedload
 
 from tabbit.database import models
+from tabbit.database.operations.debate import TabbitDebateNotFoundError
+from tabbit.database.operations.debate import is_debate
 from tabbit.database.operations.round import round_order
-from tabbit.database.schemas.feedback import FeedbackContent
-from tabbit.database.schemas.feedback import FeedbackFromJudge
-from tabbit.database.schemas.feedback import FeedbackFromTeam
+from tabbit.database.schemas.feedback import Feedback
+from tabbit.database.schemas.feedback import FeedbackCreate
+from tabbit.database.schemas.feedback import FeedbackPatch
 from tabbit.database.schemas.feedback import FeedbackScores
+from tabbit.database.schemas.feedback import ListFeedbackQuery
 from tabbit.database.schemas.feedback import MissingFeedback
 from tabbit.debating import feedback
+from tabbit.debating.debates import DebateId
 from tabbit.debating.feedback import Expectation
 from tabbit.debating.feedback import FeedbackExpectations
 from tabbit.debating.feedback import FromJudge
@@ -26,6 +29,7 @@ from tabbit.debating.feedback import Path
 from tabbit.debating.judges import JudgeId
 from tabbit.debating.judges import JudgeRole
 from tabbit.exceptions import TabbitError
+from tabbit.sentinel import Unset
 
 
 @final
@@ -43,81 +47,39 @@ class TabbitFeedbackNotTakenError(TabbitError):
     pass
 
 
-async def get_feedback_expectations(
-    session: AsyncSession,
-    tournament_id: int,
-) -> FeedbackExpectations:
-    tournament_model = await session.get_one(models.Tournament, tournament_id)
-    return tournament_model.feedback_expectations()
+@final
+class TabbitFeedbackAlreadyGivenError(TabbitError):
+    pass
 
 
-async def set_feedback_expectations(
-    session: AsyncSession,
-    tournament_id: int,
-    expectations: FeedbackExpectations,
-) -> None:
-    tournament_model = await session.get_one(models.Tournament, tournament_id)
-    tournament_model.set_feedback_expectations(expectations)
-    await session.flush()
-
-
-async def list_paths_in_debate(session: AsyncSession, debate_id: int) -> list[Path]:
+async def list_possible_feedback(session: AsyncSession, debate_id: int) -> list[Path]:
+    """List the feedback that is taken in a debate and has not been given."""
     debate = await _load_debate(session, debate_id)
     expectations = await _get_expectations_for_debate(session, debate_id)
-    return expectations.taken(debate)
+    pieces = await _load_feedback(session, models.Debate.id == debate_id)
+    given = {piece.path for piece in pieces}
+    return [path for path in expectations.taken(debate) if path not in given]
 
 
-async def get_feedback_from_team(
+async def create_feedback(
     session: AsyncSession,
-    debate_id: int,
-    *,
-    team_id: int,
-    judge_id: int,
-) -> FeedbackFromTeam | None:
-    is_this_piece = and_(
-        models.FeedbackFromTeam.debate_id == debate_id,
-        models.FeedbackFromTeam.team_id == team_id,
-        models.FeedbackFromTeam.judge_id == judge_id,
-    )
-    pieces = await _list_feedback_from_teams(session, is_this_piece)
-    if len(pieces) == 0:
-        return None
-
-    return pieces[0]
-
-
-async def get_feedback_from_judge(
-    session: AsyncSession,
-    debate_id: int,
-    *,
-    giver_id: int,
-    judge_id: int,
-) -> FeedbackFromJudge | None:
-    is_this_piece = and_(
-        models.FeedbackFromJudge.debate_id == debate_id,
-        models.FeedbackFromJudge.giver_id == giver_id,
-        models.FeedbackFromJudge.judge_id == judge_id,
-    )
-    pieces = await _list_feedback_from_judges(session, is_this_piece)
-    if len(pieces) == 0:
-        return None
-
-    return pieces[0]
-
-
-async def save_feedback(
-    session: AsyncSession,
-    debate_id: int,
-    path: Path,
-    content: FeedbackContent,
-) -> None:
-    """Save feedback on a judge, in place of the giver's earlier piece on them.
+    feedback_create: FeedbackCreate,
+) -> Feedback:
+    """Save feedback on a judge.
 
     Raises:
+        TabbitDebateNotFoundError: If the debate does not exist.
         TabbitGiverNotInDebateError: If the giver is not in the debate.
         TabbitJudgeNotOnDebateError: If the judge is not on the debate.
         TabbitFeedbackNotTakenError: If the tournament does not take the feedback.
+        TabbitFeedbackAlreadyGivenError: If the giver has given feedback on the judge
+            in the debate already.
     """
+    debate_id = feedback_create.debate_id
+    path = feedback_create.path
+    if not await is_debate(session, debate_id):
+        raise TabbitDebateNotFoundError
+
     debate = await _load_debate(session, debate_id)
     if not debate.has(path.giver):
         raise TabbitGiverNotInDebateError
@@ -129,119 +91,91 @@ async def save_feedback(
     if expectations.for_path(path, debate) == Expectation.NOT_TAKEN:
         raise TabbitFeedbackNotTakenError
 
+    given = await session.scalars(
+        select(models.Feedback).where(
+            models.Feedback.debate_id == debate_id,
+            models.Feedback.judge_id == path.judge_id,
+        ),
+    )
+    if any(feedback_model.giver() == path.giver for feedback_model in given):
+        raise TabbitFeedbackAlreadyGivenError
+
     match path.giver:
         case FromTeam(team_id=team_id):
             feedback_model = models.FeedbackFromTeam(
                 debate_id=debate_id,
                 team_id=team_id,
                 judge_id=path.judge_id,
-                score=content.score,
-                comments=content.comments,
+                score=feedback_create.score,
+                comments=feedback_create.comments,
             )
         case FromJudge(judge_id=giver_id):
             feedback_model = models.FeedbackFromJudge(
                 debate_id=debate_id,
                 giver_id=giver_id,
                 judge_id=path.judge_id,
-                score=content.score,
-                comments=content.comments,
+                score=feedback_create.score,
+                comments=feedback_create.comments,
             )
         case _:  # pragma: no cover
             assert_never(path.giver)
-    await session.merge(feedback_model)
+    session.add(feedback_model)
     await session.flush()
+    return await _load_one_feedback(session, feedback_model.id)
 
 
-async def delete_feedback_from_team(
+async def get_feedback(session: AsyncSession, feedback_id: int) -> Feedback | None:
+    if await session.get(models.Feedback, feedback_id) is None:
+        return None
+
+    return await _load_one_feedback(session, feedback_id)
+
+
+async def list_feedback(
     session: AsyncSession,
-    debate_id: int,
-    *,
-    team_id: int,
-    judge_id: int,
-) -> int | None:
+    query: ListFeedbackQuery,
+) -> list[Feedback]:
+    """List a tournament's feedback, in the order that the rounds are held.
+
+    The debates of a round are in the order of the tournament's list of rooms.
+    """
+    is_wanted = [models.Round.tournament_id == query.tournament_id]
+    if query.round_id is not None:
+        is_wanted.append(models.Round.id == query.round_id)
+    if query.debate_id is not None:
+        is_wanted.append(models.Debate.id == query.debate_id)
+    if query.judge_id is not None:
+        is_wanted.append(models.Feedback.judge_id == query.judge_id)
+    if query.from_team_id is not None:
+        is_wanted.append(models.FeedbackFromTeam.team_id == query.from_team_id)
+    if query.from_judge_id is not None:
+        is_wanted.append(models.FeedbackFromJudge.giver_id == query.from_judge_id)
+    return await _load_feedback(session, and_(*is_wanted))
+
+
+async def patch_feedback(
+    session: AsyncSession,
+    feedback_id: int,
+    feedback_patch: FeedbackPatch,
+) -> Feedback | None:
+    feedback_model = await session.get(models.Feedback, feedback_id)
+    if feedback_model is None:
+        return None
+
+    if feedback_patch.score is not Unset:
+        feedback_model.score = feedback_patch.score
+    if feedback_patch.comments is not Unset:
+        feedback_model.comments = feedback_patch.comments
+    await session.flush()
+    return await _load_one_feedback(session, feedback_id)
+
+
+async def delete_feedback(session: AsyncSession, feedback_id: int) -> int | None:
     return await session.scalar(
-        delete(models.FeedbackFromTeam)
-        .where(
-            models.FeedbackFromTeam.debate_id == debate_id,
-            models.FeedbackFromTeam.team_id == team_id,
-            models.FeedbackFromTeam.judge_id == judge_id,
-        )
-        .returning(models.FeedbackFromTeam.judge_id),
+        delete(models.Feedback)
+        .where(models.Feedback.id == feedback_id)
+        .returning(models.Feedback.id),
     )
-
-
-async def delete_feedback_from_judge(
-    session: AsyncSession,
-    debate_id: int,
-    *,
-    giver_id: int,
-    judge_id: int,
-) -> int | None:
-    return await session.scalar(
-        delete(models.FeedbackFromJudge)
-        .where(
-            models.FeedbackFromJudge.debate_id == debate_id,
-            models.FeedbackFromJudge.giver_id == giver_id,
-            models.FeedbackFromJudge.judge_id == judge_id,
-        )
-        .returning(models.FeedbackFromJudge.judge_id),
-    )
-
-
-async def list_feedback_from_teams_in_debate(
-    session: AsyncSession,
-    debate_id: int,
-) -> list[FeedbackFromTeam]:
-    is_in_debate = models.FeedbackFromTeam.debate_id == debate_id
-    return await _list_feedback_from_teams(session, is_in_debate)
-
-
-async def list_feedback_from_judges_in_debate(
-    session: AsyncSession,
-    debate_id: int,
-) -> list[FeedbackFromJudge]:
-    is_in_debate = models.FeedbackFromJudge.debate_id == debate_id
-    return await _list_feedback_from_judges(session, is_in_debate)
-
-
-async def list_feedback_from_teams_in_round(
-    session: AsyncSession,
-    round_id: int,
-) -> list[FeedbackFromTeam]:
-    is_in_round = models.Round.id == round_id
-    return await _list_feedback_from_teams(session, is_in_round)
-
-
-async def list_feedback_from_judges_in_round(
-    session: AsyncSession,
-    round_id: int,
-) -> list[FeedbackFromJudge]:
-    is_in_round = models.Round.id == round_id
-    return await _list_feedback_from_judges(session, is_in_round)
-
-
-async def list_feedback_from_teams_on_judge(
-    session: AsyncSession,
-    judge_id: int,
-) -> list[FeedbackFromTeam]:
-    is_on_judge = models.FeedbackFromTeam.judge_id == judge_id
-    return await _list_feedback_from_teams(session, is_on_judge)
-
-
-async def list_feedback_from_judges_on_judge(
-    session: AsyncSession,
-    judge_id: int,
-) -> list[FeedbackFromJudge]:
-    is_on_judge = models.FeedbackFromJudge.judge_id == judge_id
-    return await _list_feedback_from_judges(session, is_on_judge)
-
-
-async def list_feedback_given_by_judge(
-    session: AsyncSession,
-    judge_id: int,
-) -> list[FeedbackFromJudge]:
-    is_from_judge = models.FeedbackFromJudge.giver_id == judge_id
-    return await _list_feedback_from_judges(session, is_from_judge)
 
 
 async def list_feedback_scores(
@@ -254,16 +188,16 @@ async def list_feedback_scores(
     judge_ids = judge_id_rows.all()
     scores_from_teams: dict[int, list[int]] = {judge_id: [] for judge_id in judge_ids}
     scores_from_judges: dict[int, list[int]] = {judge_id: [] for judge_id in judge_ids}
-    is_in_tournament = models.Tournament.id == tournament_id
-    from_teams = await _list_feedback_from_teams(session, is_in_tournament)
-    for piece in from_teams:
-        if piece.is_taken:
-            scores_from_teams[piece.judge_id].append(piece.score)
-
-    from_judges = await _list_feedback_from_judges(session, is_in_tournament)
-    for piece in from_judges:
-        if piece.is_taken:
-            scores_from_judges[piece.judge_id].append(piece.score)
+    for piece in await list_feedback(session, ListFeedbackQuery(tournament_id)):
+        if not piece.is_taken:
+            continue
+        match piece.path.giver:
+            case FromTeam():
+                scores_from_teams[piece.path.judge_id].append(piece.score)
+            case FromJudge():
+                scores_from_judges[piece.path.judge_id].append(piece.score)
+            case _:  # pragma: no cover
+                assert_never(piece.path.giver)
 
     return {
         judge_id: FeedbackScores(
@@ -279,21 +213,37 @@ async def list_judges_with_feedback(
     round_id: int,
 ) -> set[JudgeId]:
     """List the judges who have given or received feedback in a round."""
-    is_in_round = models.DebateJudge.round_id == round_id
+    is_in_round = models.Debate.round_id == round_id
     judge_ids = await session.scalars(
         union(
-            select(models.FeedbackFromTeam.judge_id)
-            .join(models.FeedbackFromTeam.seat)
-            .where(is_in_round),
-            select(models.FeedbackFromJudge.judge_id)
-            .join(models.FeedbackFromJudge.seat)
+            select(models.Feedback.judge_id)
+            .join(models.Debate, models.Debate.id == models.Feedback.debate_id)
             .where(is_in_round),
             select(models.FeedbackFromJudge.giver_id)
-            .join(models.FeedbackFromJudge.giver_seat)
+            .join(models.Debate, models.Debate.id == models.FeedbackFromJudge.debate_id)
             .where(is_in_round),
         ),
     )
     return {JudgeId(judge_id) for judge_id in judge_ids}
+
+
+async def has_feedback(session: AsyncSession, debate_id: int) -> bool:
+    pieces = await session.scalars(
+        select(exists().where(models.Feedback.debate_id == debate_id)),
+    )
+    return pieces.one()
+
+
+async def list_debates_with_feedback(
+    session: AsyncSession,
+    round_id: int,
+) -> set[DebateId]:
+    debate_ids = await session.scalars(
+        select(models.Feedback.debate_id)
+        .join(models.Debate, models.Debate.id == models.Feedback.debate_id)
+        .where(models.Debate.round_id == round_id),
+    )
+    return {DebateId(debate_id) for debate_id in debate_ids}
 
 
 async def list_missing_feedback(
@@ -311,10 +261,9 @@ async def list_missing_feedback(
     )
     expectations = tournament_model.feedback_expectations()
     debates = await _load_debates(session, models.Debate.round_id == round_id)
-    from_teams = await list_feedback_from_teams_in_round(session, round_id)
-    from_judges = await list_feedback_from_judges_in_round(session, round_id)
+    query = ListFeedbackQuery(round_model.tournament_id, round_id=round_id)
     given: dict[int, set[Path]] = {debate_id: set() for debate_id in debates}
-    for piece in [*from_teams, *from_judges]:
+    for piece in await list_feedback(session, query):
         given[piece.debate_id].add(piece.path)
     return [
         MissingFeedback(debate_id=debate_id, owed=owed)
@@ -329,9 +278,8 @@ async def list_missing_feedback_in_debate(
 ) -> list[MissingFeedback]:
     debate = await _load_debate(session, debate_id)
     expectations = await _get_expectations_for_debate(session, debate_id)
-    from_teams = await list_feedback_from_teams_in_debate(session, debate_id)
-    from_judges = await list_feedback_from_judges_in_debate(session, debate_id)
-    given = [piece.path for piece in [*from_teams, *from_judges]]
+    pieces = await _load_feedback(session, models.Debate.id == debate_id)
+    given = [piece.path for piece in pieces]
     return [
         MissingFeedback(debate_id=debate_id, owed=owed)
         for owed in expectations.missing(debate, given)
@@ -375,18 +323,22 @@ async def _load_debates(
             models.DebateJudge.debate_id,
             models.DebateJudge.judge_id,
             models.DebateJudge.role,
+            models.is_judge_taking_part(models.DebateJudge),
         )
         .join(models.Debate, models.Debate.id == models.DebateJudge.debate_id)
         .where(is_wanted),
     )
     roles: dict[int, dict[JudgeId, JudgeRole]] = {}
-    for debate_id, judge_id, role in seat_rows:
+    judged_by: dict[int, set[JudgeId]] = {}
+    for debate_id, judge_id, role, is_taking_part in seat_rows:
         roles.setdefault(debate_id, {})[JudgeId(judge_id)] = role
+        if is_taking_part:
+            judged_by.setdefault(debate_id, set()).add(JudgeId(judge_id))
 
     debate_rows = await session.execute(
         select(
             models.Debate.id,
-            models.Debate.ballot_revision,
+            models.is_decided(),
             models.Round.kind,
             models.Round.adjudication,
         )
@@ -398,91 +350,53 @@ async def _load_debates(
     )
     return {
         debate_id: feedback.Debate(
-            team_ids=team_ids[debate_id],
+            team_ids=team_ids.get(debate_id, []),
             roles=roles.get(debate_id, {}),
+            judged_by=judged_by.get(debate_id, set()),
             round_kind=round_kind,
             adjudication=adjudication,
-            has_ballot=ballot_revision > 0,
+            is_decided=is_decided,
         )
-        for debate_id, ballot_revision, round_kind, adjudication in debate_rows
+        for debate_id, is_decided, round_kind, adjudication in debate_rows
     }
 
 
-async def _list_feedback_from_teams(
+async def _load_one_feedback(session: AsyncSession, feedback_id: int) -> Feedback:
+    pieces = await _load_feedback(session, models.Feedback.id == feedback_id)
+    return pieces[0]
+
+
+async def _load_feedback(
     session: AsyncSession,
     is_wanted: ColumnElement[bool],
-) -> list[FeedbackFromTeam]:
-    """List the teams' feedback that a condition picks.
-
-    The condition is on the feedback, its round, or its tournament. The feedback is
-    in the order that the rounds are held, and then the order of the tournament's
-    list of rooms.
-    """
+) -> list[Feedback]:
+    """Load the feedback that a condition on it, its debate, or its round picks."""
     rows = await session.execute(
-        select(models.FeedbackFromTeam, models.Round.adjudication, models.Tournament)
-        .join(models.FeedbackFromTeam.seat)
-        .join(models.Round, models.Round.id == models.DebateJudge.round_id)
+        select(models.Feedback, models.Debate.round_id, models.Tournament)
+        .join(models.Debate, models.Debate.id == models.Feedback.debate_id)
+        .join(models.Debate.round)
         .join(models.Tournament, models.Tournament.id == models.Round.tournament_id)
-        .join(
-            models.DebateRoom,
-            models.DebateRoom.debate_id == models.DebateJudge.debate_id,
-        )
+        .join(models.Debate.debate_room)
         .join(models.DebateRoom.room)
-        .options(contains_eager(models.FeedbackFromTeam.seat))
         .where(is_wanted)
-        .order_by(
-            *round_order(),
-            models.Room.sequence,
-            models.FeedbackFromTeam.team_id,
-            models.FeedbackFromTeam.judge_id,
-        ),
+        .order_by(*round_order(), models.Room.sequence, models.Feedback.id),
     )
-    pieces: list[FeedbackFromTeam] = []
-    for feedback_model, adjudication, tournament_model in rows:
-        expectations = tournament_model.feedback_expectations()
-        expectation = expectations.team_on_judge(feedback_model.seat.role, adjudication)
-        is_taken = expectation != Expectation.NOT_TAKEN
-        pieces.append(feedback_model.to_schema(is_taken=is_taken))
-    return pieces
-
-
-async def _list_feedback_from_judges(
-    session: AsyncSession,
-    is_wanted: ColumnElement[bool],
-) -> list[FeedbackFromJudge]:
-    """List the judges' feedback that a condition picks.
-
-    The condition is on the feedback, its round, or its tournament. The feedback is
-    in the order that the rounds are held, and then the order of the tournament's
-    list of rooms.
-    """
-    rows = await session.execute(
-        select(models.FeedbackFromJudge, models.Tournament)
-        .join(models.FeedbackFromJudge.seat)
-        .join(models.Round, models.Round.id == models.DebateJudge.round_id)
-        .join(models.Tournament, models.Tournament.id == models.Round.tournament_id)
-        .join(
-            models.DebateRoom,
-            models.DebateRoom.debate_id == models.DebateJudge.debate_id,
+    given = [(row[0], row[1], row[2].feedback_expectations()) for row in rows]
+    debate_ids = {feedback_model.debate_id for feedback_model, _, _ in given}
+    debates = await _load_debates(session, models.Debate.id.in_(debate_ids))
+    pieces: list[Feedback] = []
+    for feedback_model, round_id, expectations in given:
+        path = Path(feedback_model.giver(), JudgeId(feedback_model.judge_id))
+        expectation = expectations.for_path(path, debates[feedback_model.debate_id])
+        pieces.append(
+            Feedback(
+                id=feedback_model.id,
+                round_id=round_id,
+                debate_id=feedback_model.debate_id,
+                path=path,
+                is_taken=expectation != Expectation.NOT_TAKEN,
+                score=feedback_model.score,
+                comments=feedback_model.comments,
+            ),
         )
-        .join(models.DebateRoom.room)
-        .options(
-            contains_eager(models.FeedbackFromJudge.seat),
-            joinedload(models.FeedbackFromJudge.giver_seat),
-        )
-        .where(is_wanted)
-        .order_by(
-            *round_order(),
-            models.Room.sequence,
-            models.FeedbackFromJudge.giver_id,
-            models.FeedbackFromJudge.judge_id,
-        ),
-    )
-    pieces: list[FeedbackFromJudge] = []
-    for feedback_model, tournament_model in rows:
-        expectations = tournament_model.feedback_expectations()
-        giver_role = feedback_model.giver_seat.role
-        expectation = expectations.judge_on_judge(giver_role, feedback_model.seat.role)
-        is_taken = expectation != Expectation.NOT_TAKEN
-        pieces.append(feedback_model.to_schema(is_taken=is_taken))
     return pieces

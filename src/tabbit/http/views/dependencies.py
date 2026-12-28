@@ -35,7 +35,7 @@ async def _list_institutions(
     tournament: TournamentDep,
     session: SessionDep,
 ) -> list[Institution]:
-    return await institution_crud.list_institutions_in_tournament(
+    return await institution_crud.list_institutions(
         session,
         tournament.id,
     )
@@ -48,7 +48,7 @@ async def _list_conflict_kinds(
     tournament: TournamentDep,
     session: SessionDep,
 ) -> list[ConflictKind]:
-    return await conflict_kind_crud.list_conflict_kinds_in_tournament(
+    return await conflict_kind_crud.list_conflict_kinds(
         session,
         tournament.id,
     )
@@ -83,7 +83,7 @@ async def _name_break_debates(round_: RoundDep, session: SessionDep) -> dict[int
 
     The debates are by category in order of sequence, then by number.
     """
-    categories = await break_category_crud.list_break_categories_in_tournament(
+    categories = await break_category_crud.list_break_categories(
         session,
         round_.tournament_id,
     )

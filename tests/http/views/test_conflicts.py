@@ -15,7 +15,15 @@ from tabbit.testing import http_client
 def test_rule_about_institutions_is_changed(path: str, rule: str) -> None:
     """The page shows the new rule, which applies to every judge."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         before = client.get("/tournaments/iv/conflicts")
         after = client.post(path, data={"rule": "ignore"})
 
@@ -27,7 +35,15 @@ def test_rule_about_institutions_is_changed(path: str, rule: str) -> None:
 def test_kind_is_added_and_changed() -> None:
     """A director decides which conflicts there are, and how much each one matters."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         client.post(
             "/tournaments/iv/conflicts/kinds",
             data={"name": "Teammate", "level": "never"},
@@ -46,7 +62,15 @@ def test_kind_is_added_and_changed() -> None:
 def test_kind_needs_its_own_name() -> None:
     """The page explains that the name is taken, for a new kind or a renamed one."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         for name in ("Coach", "Former teammate"):
             client.post(
                 "/tournaments/iv/conflicts/kinds",
@@ -70,7 +94,15 @@ def test_kind_needs_its_own_name() -> None:
 def test_only_an_unused_kind_can_be_deleted() -> None:
     """A kind that a recorded conflict is of cannot be deleted."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         client.post(
             "/tournaments/iv/institutions",
             data={"names": "Manchester\nOxford"},
@@ -79,13 +111,11 @@ def test_only_an_unused_kind_can_be_deleted() -> None:
             "/tournaments/iv/teams",
             data={
                 "name": "Manchester A",
-                "first_speaker": "Ada Lovelace",
-                "first_institution_id": 1,
-                "second_speaker": "Alan Turing",
-                "second_institution_id": 1,
+                "speaker_names": ["Ada Lovelace", "Alan Turing"],
+                "institution_ids": [1, 1],
             },
         )
-        for judge in ("Marie Stopes", "Emmeline Pankhurst"):
+        for judge in ("Mary Somerville", "Emmeline Pankhurst"):
             client.post(
                 "/tournaments/iv/judges",
                 data={
@@ -132,10 +162,23 @@ def test_only_an_unused_kind_can_be_deleted() -> None:
 def test_kind_is_only_found_in_its_own_tournament() -> None:
     """Another tournament's pages cannot delete it."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
         client.post(
             "/",
-            data={"name": "Zagreb Open", "slug": "zagrebopen", "rounds": 1},
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
+        client.post(
+            "/",
+            data={
+                "name": "Zagreb Open",
+                "slug": "zagrebopen",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
         )
         client.post(
             "/tournaments/iv/conflicts/kinds",
@@ -146,3 +189,58 @@ def test_kind_is_only_found_in_its_own_tournament() -> None:
 
     assert kind.status_code == http.HTTPStatus.OK
     assert response.status_code == http.HTTPStatus.NOT_FOUND
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        pytest.param("/tournaments/iv/judges/3/conflicts/1/delete", id="judge"),
+        pytest.param(
+            "/tournaments/iv/teams/1/speakers/1/conflicts/1/delete",
+            id="speaker",
+        ),
+    ],
+)
+def test_conflict_is_not_removed_from_the_page_of_somebody_else(path: str) -> None:
+    """Judges 1 and 2 have it with each other."""
+    with http_client() as client:
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
+        client.post(
+            "/tournaments/iv/teams",
+            data={
+                "name": "Manchester A",
+                "speaker_names": ["Alan Turing", "Ada Lovelace"],
+                "institution_ids": ["none", "none"],
+            },
+        )
+        for judge in ("Emmeline Pankhurst", "Mary Somerville", "Milka Trnina"):
+            client.post(
+                "/tournaments/iv/judges",
+                data={
+                    "name": judge,
+                    "institution_id": "none",
+                    "highest_role": "chair",
+                    "base_score": 8,
+                },
+            )
+        client.post(
+            "/tournaments/iv/conflicts/kinds",
+            data={"name": "Partner", "level": "never"},
+        )
+        client.post(
+            "/tournaments/iv/judges/1/judge-conflicts",
+            data={"other_judge_id": 2, "kind_id": 1},
+        )
+        response = client.post(path)
+        conflict = client.get("/api/v1/recorded-conflicts/1")
+
+    assert response.status_code == http.HTTPStatus.NOT_FOUND
+    assert conflict.status_code == http.HTTPStatus.OK

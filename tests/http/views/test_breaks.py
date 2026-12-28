@@ -1,3 +1,4 @@
+import html
 import http
 
 import pytest
@@ -8,33 +9,45 @@ from tabbit.testing import http_client
 
 def _add_level_teams(client: TestClient, *teams: str) -> None:
     """Add a tournament with no rounds, so that these teams are all level."""
-    client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+    client.post(
+        "/",
+        data={
+            "name": "Manchester IV",
+            "slug": "iv",
+            "rounds": 1,
+            "format": "british_parliamentary",
+        },
+    )
     client.post("/tournaments/iv/rounds/1/delete")
     for team in teams:
         client.post(
             "/tournaments/iv/teams",
             data={
                 "name": team,
-                "first_speaker": "Alan Turing",
-                "first_institution_id": "none",
-                "second_speaker": "Emmeline Pankhurst",
-                "second_institution_id": "none",
+                "speaker_names": ["Alan Turing", "Emmeline Pankhurst"],
+                "institution_ids": ["none", "none"],
             },
         )
 
 
 def _finish_round(client: TestClient) -> None:
     """Add a tournament whose only round ranks four teams in the order they joined."""
-    client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+    client.post(
+        "/",
+        data={
+            "name": "Manchester IV",
+            "slug": "iv",
+            "rounds": 1,
+            "format": "british_parliamentary",
+        },
+    )
     for team in ("Manchester A", "Imperial A", "Oxford A", "Zagreb A"):
         client.post(
             "/tournaments/iv/teams",
             data={
                 "name": team,
-                "first_speaker": "Alan Turing",
-                "first_institution_id": "none",
-                "second_speaker": "Emmeline Pankhurst",
-                "second_institution_id": "none",
+                "speaker_names": ["Alan Turing", "Emmeline Pankhurst"],
+                "institution_ids": ["none", "none"],
             },
         )
     client.post("/tournaments/iv/rooms", data={"names": "Room 3.204"})
@@ -47,9 +60,9 @@ def _finish_round(client: TestClient) -> None:
     }
     team_ids = client.get("/api/v1/debates/1").json()["team_ids"]
     client.put(
-        "/api/v1/debates/1/ballot",
+        "/api/v1/debates/1/result",
         json={
-            "type": "preliminary",
+            "type": "british_parliamentary_preliminary",
             "revision": 0,
             "speeches": {
                 position: speeches[team_id] for position, team_id in team_ids.items()
@@ -264,9 +277,17 @@ def test_break_is_made_again_from_the_order_the_director_chose() -> None:
 
 
 def test_break_waits_for_the_preliminary_rounds() -> None:
-    """A break cannot be made while a preliminary round has ballots to come."""
+    """A break cannot be made while a preliminary round has results to come."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         _add_open_break(client, size=4)
         page = client.get("/tournaments/iv/breaks/1")
         refused = client.post(
@@ -467,8 +488,9 @@ def test_made_break_is_pointed_out_when_a_team_is_excluded() -> None:
     assert "These are no longer the best teams that can break." not in back_in.text
 
 
-def test_draw_points_out_a_break_that_a_corrected_ballot_has_overtaken() -> None:
-    """The round is still offered, because the director may keep an announced break."""
+def test_break_that_a_corrected_result_has_overtaken_is_drawn_if_it_stands() -> None:
+    """The director may have announced it. An older page did not say so."""
+    kept_break = '{"break_category_id":1,"team_ids":[1,2,3,4]}'
     with http_client() as client:
         _finish_round(client)
         _add_open_break(client, size=4)
@@ -486,9 +508,9 @@ def test_draw_points_out_a_break_that_a_corrected_ballot_has_overtaken() -> None
         }
         team_ids = client.get("/api/v1/debates/1").json()["team_ids"]
         client.put(
-            "/api/v1/debates/1/ballot",
+            "/api/v1/debates/1/result",
             json={
-                "type": "preliminary",
+                "type": "british_parliamentary_preliminary",
                 "revision": 1,
                 "speeches": {
                     position: speeches[team_id]
@@ -496,10 +518,33 @@ def test_draw_points_out_a_break_that_a_corrected_ballot_has_overtaken() -> None
                 },
             },
         ).raise_for_status()
-        page = client.get("/tournaments/iv/rounds/2")
+        refused = client.post("/tournaments/iv/rounds/2/draw")
+        drawn = client.post(
+            "/tournaments/iv/rounds/2/draw",
+            data={"kept_breaks": kept_break},
+        )
 
-    assert "Open</a> break no longer has the best teams that can break." in page.text
-    assert "Draw Final" in page.text
+    assert refused.status_code == http.HTTPStatus.CONFLICT
+    assert (
+        "The Open break (Manchester A, Imperial A, Oxford A, Zagreb A) no longer has "
+        "the best teams"
+    ) in refused.text
+    assert f'name="kept_breaks" value="{kept_break}"' in html.unescape(refused.text)
+    assert "Draw Final with the break as made" in refused.text
+    assert "Enter result" in drawn.text
+
+
+def test_team_that_breaks_stays_a_competing_team() -> None:
+    """Its page does not offer to make it a swing team, which could not break."""
+    with http_client() as client:
+        _add_level_teams(client, "Manchester A", "Imperial A", "Oxford A", "Zagreb A")
+        _add_open_break(client, size=4)
+        client.post("/tournaments/iv/breaks/1/break", data={"team_ids": [1, 2, 3, 4]})
+        page = client.get("/tournaments/iv/teams/1")
+        refused = client.post("/tournaments/iv/teams/1/kind", data={"kind": "swing"})
+
+    assert "Save kind" not in page.text
+    assert refused.status_code == http.HTTPStatus.CONFLICT
 
 
 def test_break_is_deleted() -> None:
@@ -618,7 +663,15 @@ def test_form_that_names_something_deleted_is_refused(
 def test_judge_break_shows_scores_as_they_are_after_the_preliminary_rounds() -> None:
     """A change after the final comes too late to decide who breaks."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         client.post(
             "/tournaments/iv/rounds/elimination",
             data={"sequence": 1, "name": "Final"},
@@ -650,7 +703,7 @@ def test_judges_with_the_same_name_are_told_apart_by_institution() -> None:
         client.post(
             "/tournaments/iv/judges",
             data={
-                "name": "Marie Stopes",
+                "name": "Mary Somerville",
                 "institution_id": "1",
                 "highest_role": "chair",
                 "base_score": 8,
@@ -659,7 +712,7 @@ def test_judges_with_the_same_name_are_told_apart_by_institution() -> None:
         client.post(
             "/tournaments/iv/judges",
             data={
-                "name": "Marie Stopes",
+                "name": "Mary Somerville",
                 "institution_id": "2",
                 "highest_role": "chair",
                 "base_score": 8,
@@ -667,8 +720,8 @@ def test_judges_with_the_same_name_are_told_apart_by_institution() -> None:
         )
         page = client.get("/tournaments/iv/judge-break")
 
-    assert "Marie Stopes (Manchester, chair, score 8)" in page.text
-    assert "Marie Stopes (Zagreb, chair, score 8)" in page.text
+    assert "Mary Somerville (Manchester, chair, score 8)" in page.text
+    assert "Mary Somerville (Zagreb, chair, score 8)" in page.text
     assert "No judge is in the judge break, so every judge can judge" in page.text
 
 
@@ -676,7 +729,7 @@ def test_judge_break_decides_who_judges_the_elimination_rounds() -> None:
     """Every judge can judge an elimination round until some are in the judge break."""
     with http_client() as client:
         _add_level_teams(client)
-        for judge in ("Marie Stopes", "Ivana Horvat"):
+        for judge in ("Mary Somerville", "Ivana Horvat"):
             client.post(
                 "/tournaments/iv/judges",
                 data={
@@ -708,7 +761,15 @@ def test_category_is_only_found_in_its_own_tournament() -> None:
     with http_client() as client:
         _add_level_teams(client)
         _add_open_break(client, size=4)
-        client.post("/", data={"name": "Zagreb Open", "slug": "zagreb", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Zagreb Open",
+                "slug": "zagreb",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         response = client.get("/tournaments/zagreb/breaks/1")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND

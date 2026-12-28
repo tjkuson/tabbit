@@ -9,7 +9,11 @@ def _add_teams(client: TestClient, *, teams: int) -> None:
     """Add a tournament with two rooms and no rounds, so that its teams are level."""
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester IV", "slug": "manchesteriv"},
+        json={
+            "name": "Manchester IV",
+            "slug": "manchesteriv",
+            "format": "british_parliamentary",
+        },
     )
     for team_id in range(1, teams + 1):
         client.post(
@@ -62,12 +66,16 @@ def _add_elimination_round(client: TestClient, name: str, *, sequence: int) -> N
 
 
 def _save_advancing(client: TestClient, *, debate_id: int, team_ids: list[int]) -> None:
-    """Save a ballot that names these teams as advancing from a debate."""
+    """Save a result that names these teams as advancing from a debate."""
     drawn = client.get(f"/api/v1/debates/{debate_id}").json()["team_ids"]
     advancing = [position for position, team_id in drawn.items() if team_id in team_ids]
     client.put(
-        f"/api/v1/debates/{debate_id}/ballot",
-        json={"type": "elimination", "revision": 0, "advancing": advancing},
+        f"/api/v1/debates/{debate_id}/result",
+        json={
+            "type": "british_parliamentary_elimination",
+            "revision": 0,
+            "advancing": advancing,
+        },
     ).raise_for_status()
 
 
@@ -79,7 +87,7 @@ def test_first_round_of_a_break_has_the_best_seed_meet_the_worst() -> None:
         _make_break(client, category_id=1, team_ids=[2, 1, 3, 4, 5, 6, 7, 8])
         _add_elimination_round(client, "Semi-finals", sequence=1)
         _add_elimination_round(client, "Final", sequence=2)
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1, 2]})
+        client.patch("/api/v1/break-categories/1", json={"round_ids": [1, 2]})
         response = client.post("/api/v1/rounds/1/draw")
 
     assert response.status_code == http.HTTPStatus.CREATED
@@ -98,7 +106,7 @@ def test_next_round_of_a_break_has_the_teams_that_advanced() -> None:
         _make_break(client, category_id=1, team_ids=[1, 2, 3, 4, 5, 6, 7, 8])
         _add_elimination_round(client, "Semi-finals", sequence=1)
         _add_elimination_round(client, "Final", sequence=2)
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1, 2]})
+        client.patch("/api/v1/break-categories/1", json={"round_ids": [1, 2]})
         client.post("/api/v1/rounds/1/draw")
         _save_advancing(client, debate_id=1, team_ids=[4, 8])
         _save_advancing(client, debate_id=2, team_ids=[2, 3])
@@ -118,7 +126,7 @@ def test_partial_break_has_the_best_seeds_join_the_advancing_from_its_first_roun
         _make_break(client, category_id=1, team_ids=[1, 2, 3, 4, 5, 6])
         _add_elimination_round(client, "Partial semi-final", sequence=1)
         _add_elimination_round(client, "Final", sequence=2)
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1, 2]})
+        client.patch("/api/v1/break-categories/1", json={"round_ids": [1, 2]})
         [partial] = client.post("/api/v1/rounds/1/draw").json()
         _save_advancing(client, debate_id=1, team_ids=[4, 5])
         [final] = client.post("/api/v1/rounds/2/draw").json()
@@ -134,13 +142,13 @@ def test_category_needs_a_round_for_each_round_of_its_break() -> None:
         _add_category(client, "Open", sequence=1, size=8, multiple_breaks="allowed")
         _make_break(client, category_id=1, team_ids=[1, 2, 3, 4, 5, 6, 7, 8])
         _add_elimination_round(client, "Semi-finals", sequence=1)
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1]})
+        client.patch("/api/v1/break-categories/1", json={"round_ids": [1]})
         response = client.post("/api/v1/rounds/1/draw")
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json()["type"] == "/problems/break-round-not-ready"
     assert response.json()["not_ready"] == [
-        {"type": "not_ready", "break_category_id": 1, "reason": "wrong_round_count"},
+        {"break_category_id": 1, "reason": "wrong_round_count"},
     ]
 
 
@@ -152,66 +160,17 @@ def test_round_waits_for_the_break_of_each_of_its_categories() -> None:
         _add_category(client, "ESL", sequence=2, size=4, multiple_breaks="forbidden")
         _make_break(client, category_id=1, team_ids=[1, 2, 3, 4])
         _add_elimination_round(client, "Finals", sequence=1)
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1]})
-        client.put("/api/v1/break-categories/2/rounds", json={"round_ids": [1]})
+        client.patch("/api/v1/break-categories/1", json={"round_ids": [1]})
+        client.patch("/api/v1/break-categories/2", json={"round_ids": [1]})
         response = client.post("/api/v1/rounds/1/draw")
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json()["not_ready"] == [
-        {"type": "not_ready", "break_category_id": 2, "reason": "break_not_made"},
+        {"break_category_id": 2, "reason": "break_not_made"},
     ]
 
 
-def test_round_says_what_each_of_its_categories_would_debate() -> None:
-    """What drawing a round would do can be read without trying to draw it."""
-    with http_client() as client:
-        _add_teams(client, teams=8)
-        _add_category(client, "Open", sequence=1, size=4, multiple_breaks="allowed")
-        _add_category(client, "ESL", sequence=2, size=4, multiple_breaks="allowed")
-        _make_break(client, category_id=1, team_ids=[4, 3, 2, 1])
-        _add_elimination_round(client, "Finals", sequence=1)
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1]})
-        client.put("/api/v1/break-categories/2/rounds", json={"round_ids": [1]})
-        response = client.get("/api/v1/rounds/1/break-categories")
-
-    assert response.json() == [
-        {
-            "type": "ready",
-            "break_category_id": 1,
-            "team_ids": [[4, 3, 2, 1]],
-            "advancing_per_debate": 1,
-        },
-        {"type": "not_ready", "break_category_id": 2, "reason": "break_not_made"},
-    ]
-
-
-def test_drawn_round_has_the_debates_of_each_of_its_categories() -> None:
-    """Its draw stands, so it is not planned again from who can break now."""
-    with http_client() as client:
-        _add_teams(client, teams=4)
-        _add_category(client, "Open", sequence=1, size=4, multiple_breaks="allowed")
-        _make_break(client, category_id=1, team_ids=[1, 2, 3, 4])
-        _add_elimination_round(client, "Final", sequence=1)
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1]})
-        client.post("/api/v1/rounds/1/draw")
-        client.put("/api/v1/break-categories/1/excluded-teams/4")
-        response = client.get("/api/v1/rounds/1/break-categories")
-
-    assert response.json() == [
-        {"type": "drawn", "break_category_id": 1, "debate_ids": [1]},
-    ]
-
-
-def test_missing_round_has_no_break_categories() -> None:
-    """A round that does not exist is not reported as one without categories."""
-    with http_client() as client:
-        response = client.get("/api/v1/rounds/1/break-categories")
-
-    assert response.json()["detail"] == "Round not found."
-    assert response.status_code == http.HTTPStatus.NOT_FOUND
-
-
-def test_round_waits_for_every_ballot_of_the_round_before() -> None:
+def test_round_waits_for_every_result_of_the_round_before() -> None:
     """Until both semi-finals are decided, nobody knows who is in the final."""
     with http_client() as client:
         _add_teams(client, teams=8)
@@ -219,7 +178,7 @@ def test_round_waits_for_every_ballot_of_the_round_before() -> None:
         _make_break(client, category_id=1, team_ids=[1, 2, 3, 4, 5, 6, 7, 8])
         _add_elimination_round(client, "Semi-finals", sequence=1)
         _add_elimination_round(client, "Final", sequence=2)
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1, 2]})
+        client.patch("/api/v1/break-categories/1", json={"round_ids": [1, 2]})
         client.post("/api/v1/rounds/1/draw")
         _save_advancing(client, debate_id=1, team_ids=[4, 8])
         response = client.post("/api/v1/rounds/2/draw")
@@ -227,7 +186,6 @@ def test_round_waits_for_every_ballot_of_the_round_before() -> None:
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json()["not_ready"] == [
         {
-            "type": "not_ready",
             "break_category_id": 1,
             "reason": "previous_round_unfinished",
         },
@@ -243,8 +201,8 @@ def test_categories_take_the_first_rooms_in_order_of_sequence() -> None:
         _make_break(client, category_id=2, team_ids=[1, 2, 3, 4])
         _make_break(client, category_id=1, team_ids=[5, 6, 7, 8])
         _add_elimination_round(client, "Finals", sequence=1)
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1]})
-        client.put("/api/v1/break-categories/2/rounds", json={"round_ids": [1]})
+        client.patch("/api/v1/break-categories/1", json={"round_ids": [1]})
+        client.patch("/api/v1/break-categories/2", json={"round_ids": [1]})
         debates = client.post("/api/v1/rounds/1/draw").json()
 
     assert [
@@ -261,10 +219,12 @@ def test_debates_are_listed_by_break_category() -> None:
         _make_break(client, category_id=1, team_ids=[1, 2, 3, 4])
         _make_break(client, category_id=2, team_ids=[5, 6, 7, 8])
         _add_elimination_round(client, "Finals", sequence=1)
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1]})
-        client.put("/api/v1/break-categories/2/rounds", json={"round_ids": [1]})
+        client.patch("/api/v1/break-categories/1", json={"round_ids": [1]})
+        client.patch("/api/v1/break-categories/2", json={"round_ids": [1]})
         client.post("/api/v1/rounds/1/draw")
-        response = client.get("/api/v1/debates", params={"break_category_id": 2})
+        response = client.get(
+            "/api/v1/debates", params={"tournament_id": 1, "break_category_id": 2}
+        )
 
     [final] = response.json()
     assert final["type"] == "elimination"
@@ -281,8 +241,8 @@ def test_team_cannot_debate_for_two_categories_in_the_same_round() -> None:
         _make_break(client, category_id=1, team_ids=[1, 2, 3, 4])
         _make_break(client, category_id=2, team_ids=[1, 2, 3, 4])
         _add_elimination_round(client, "Finals", sequence=1)
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1]})
-        client.put("/api/v1/break-categories/2/rounds", json={"round_ids": [1]})
+        client.patch("/api/v1/break-categories/1", json={"round_ids": [1]})
+        client.patch("/api/v1/break-categories/2", json={"round_ids": [1]})
         response = client.post("/api/v1/rounds/1/draw")
 
     assert response.status_code == http.HTTPStatus.CONFLICT
@@ -309,8 +269,11 @@ def test_elimination_round_needs_a_room_for_each_debate() -> None:
         _make_break(client, category_id=1, team_ids=[1, 2, 3, 4, 5, 6, 7, 8])
         _add_elimination_round(client, "Semi-finals", sequence=1)
         _add_elimination_round(client, "Final", sequence=2)
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1, 2]})
-        client.put("/api/v1/rounds/1/rooms/2", json={"is_available": False})
+        client.patch("/api/v1/break-categories/1", json={"round_ids": [1, 2]})
+        client.patch(
+            "/api/v1/rounds/1/availability",
+            json={"rooms": [{"room_id": 2, "is_available": False}]},
+        )
         response = client.post("/api/v1/rounds/1/draw")
 
     assert response.status_code == http.HTTPStatus.CONFLICT
@@ -325,10 +288,10 @@ def test_no_team_is_in_an_elimination_round_until_it_is_drawn() -> None:
         _add_category(client, "Open", sequence=1, size=4, multiple_breaks="allowed")
         _make_break(client, category_id=1, team_ids=[1, 2, 3, 4])
         _add_elimination_round(client, "Final", sequence=1)
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1]})
-        before = client.get("/api/v1/rounds/1/teams").json()
+        client.patch("/api/v1/break-categories/1", json={"round_ids": [1]})
+        before = client.get("/api/v1/rounds/1/availability").json()["teams"]
         client.post("/api/v1/rounds/1/draw")
-        after = client.get("/api/v1/rounds/1/teams").json()
+        after = client.get("/api/v1/rounds/1/availability").json()["teams"]
 
     assert [team["team_id"] for team in before if team["is_available"]] == []
     assert [team["team_id"] for team in after if team["is_available"]] == [1, 2, 3, 4]
@@ -339,7 +302,10 @@ def test_team_cannot_be_made_available_for_an_elimination_round() -> None:
     with http_client() as client:
         _add_teams(client, teams=4)
         _add_elimination_round(client, "Final", sequence=1)
-        response = client.put("/api/v1/rounds/1/teams/1", json={"is_available": True})
+        response = client.patch(
+            "/api/v1/rounds/1/availability",
+            json={"teams": [{"team_id": 1, "is_available": True}]},
+        )
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json()["type"] == "/problems/elimination-round"
@@ -353,7 +319,7 @@ def test_later_round_of_a_break_cannot_be_deleted_once_its_first_is_drawn() -> N
         _make_break(client, category_id=1, team_ids=[1, 2, 3, 4, 5, 6, 7, 8])
         _add_elimination_round(client, "Semi-finals", sequence=1)
         _add_elimination_round(client, "Final", sequence=2)
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1, 2]})
+        client.patch("/api/v1/break-categories/1", json={"round_ids": [1, 2]})
         client.post("/api/v1/rounds/1/draw").raise_for_status()
         response = client.delete("/api/v1/rounds/2")
 
@@ -368,7 +334,7 @@ def test_elimination_round_waits_for_every_preliminary_round() -> None:
         _add_category(client, "Open", sequence=1, size=4, multiple_breaks="allowed")
         _make_break(client, category_id=1, team_ids=[1, 2, 3, 4])
         _add_elimination_round(client, "Final", sequence=1)
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1]})
+        client.patch("/api/v1/break-categories/1", json={"round_ids": [1]})
         client.post(
             "/api/v1/rounds",
             json={"name": "Round 1", "sequence": 1, "tournament_id": 1},
@@ -386,7 +352,7 @@ def test_preliminary_round_cannot_be_added_once_an_elimination_round_is_drawn() 
         _add_category(client, "Open", sequence=1, size=4, multiple_breaks="allowed")
         _make_break(client, category_id=1, team_ids=[1, 2, 3, 4])
         _add_elimination_round(client, "Final", sequence=1)
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1]})
+        client.patch("/api/v1/break-categories/1", json={"round_ids": [1]})
         client.post("/api/v1/rounds/1/draw").raise_for_status()
         response = client.post(
             "/api/v1/rounds",
@@ -404,7 +370,7 @@ def test_tournament_with_a_drawn_break_can_be_deleted() -> None:
         _add_category(client, "Open", sequence=1, size=4, multiple_breaks="allowed")
         _make_break(client, category_id=1, team_ids=[1, 2, 3, 4])
         _add_elimination_round(client, "Final", sequence=1)
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1]})
+        client.patch("/api/v1/break-categories/1", json={"round_ids": [1]})
         client.post("/api/v1/rounds/1/draw").raise_for_status()
         _save_advancing(client, debate_id=1, team_ids=[1])
         client.post("/api/v1/tags", json={"name": "Novice", "tournament_id": 1})
@@ -423,11 +389,13 @@ def test_tournament_with_a_drawn_break_can_be_deleted() -> None:
                 },
             },
         ).raise_for_status()
-        client.put("/api/v1/break-categories/2/excluded-teams/1").raise_for_status()
+        client.patch(
+            "/api/v1/break-categories/2", json={"excluded_team_ids": [1]}
+        ).raise_for_status()
         client.post(
             "/api/v1/judges",
             json={
-                "name": "Marie Stopes",
+                "name": "Mary Somerville",
                 "tournament_id": 1,
                 "institution_id": None,
                 "highest_role": "chair",
@@ -439,10 +407,10 @@ def test_tournament_with_a_drawn_break_can_be_deleted() -> None:
             json={"judge_ids": [1]},
         ).raise_for_status()
         response = client.delete("/api/v1/tournaments/1")
-        categories = client.get("/api/v1/break-categories").json()
+        category = client.get("/api/v1/break-categories/1")
 
     assert response.status_code == http.HTTPStatus.NO_CONTENT
-    assert categories == []
+    assert category.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_later_round_of_a_drawn_break_can_move_to_another_round() -> None:
@@ -455,22 +423,22 @@ def test_later_round_of_a_drawn_break_can_move_to_another_round() -> None:
         _make_break(client, category_id=2, team_ids=[1, 2, 7, 8, 9, 10])
         _add_elimination_round(client, "Semi-finals", sequence=1)
         _add_elimination_round(client, "Finals", sequence=2)
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1, 2]})
-        client.put("/api/v1/break-categories/2/rounds", json={"round_ids": [1, 2]})
+        client.patch("/api/v1/break-categories/1", json={"round_ids": [1, 2]})
+        client.patch("/api/v1/break-categories/2", json={"round_ids": [1, 2]})
         client.post("/api/v1/rounds/1/draw").raise_for_status()
         _save_advancing(client, debate_id=1, team_ids=[3, 4])
         _save_advancing(client, debate_id=2, team_ids=[7, 8])
         shared = client.post("/api/v1/rounds/2/draw")
         _add_elimination_round(client, "Novice final", sequence=3)
-        moved = client.put(
-            "/api/v1/break-categories/2/rounds",
+        moved = client.patch(
+            "/api/v1/break-categories/2",
             json={"round_ids": [1, 3]},
         )
         [open_final] = client.post("/api/v1/rounds/2/draw").json()
         [novice_final] = client.post("/api/v1/rounds/3/draw").json()
 
     assert shared.json()["type"] == "/problems/team-in-multiple-debates"
-    assert moved.status_code == http.HTTPStatus.NO_CONTENT
+    assert moved.status_code == http.HTTPStatus.OK
     assert sorted(open_final["team_ids"].values()) == [1, 2, 3, 4]
     assert sorted(novice_final["team_ids"].values()) == [1, 2, 7, 8]
 
@@ -482,11 +450,11 @@ def test_first_round_waits_while_a_team_of_the_break_cannot_break() -> None:
         _add_category(client, "Open", sequence=1, size=4, multiple_breaks="allowed")
         _make_break(client, category_id=1, team_ids=[1, 2, 3, 4])
         _add_elimination_round(client, "Final", sequence=1)
-        client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1]})
-        client.put("/api/v1/break-categories/1/excluded-teams/4")
+        client.patch("/api/v1/break-categories/1", json={"round_ids": [1]})
+        client.patch("/api/v1/break-categories/1", json={"excluded_team_ids": [4]})
         response = client.post("/api/v1/rounds/1/draw")
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json()["not_ready"] == [
-        {"type": "not_ready", "break_category_id": 1, "reason": "team_cannot_break"},
+        {"break_category_id": 1, "reason": "team_cannot_break"},
     ]

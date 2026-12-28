@@ -86,8 +86,6 @@ class PanelInstitutionRule(enum.Enum):
 @final
 @dataclass(frozen=True, slots=True)
 class SameInstitution:
-    """The judge and the speaker are from the same institution."""
-
     institution_id: int
 
 
@@ -106,8 +104,6 @@ class JudgeInstitutionConflict:
 @final
 @dataclass(frozen=True, slots=True)
 class JudgeSpeakerConflict:
-    """A conflict was recorded between the judge and the speaker."""
-
     kind_id: int
 
 
@@ -126,8 +122,6 @@ class SpeakerInstitutionConflict:
 @final
 @dataclass(frozen=True, slots=True)
 class JudgeJudgeConflict:
-    """A conflict was recorded between the two judges."""
-
     kind_id: int
 
 
@@ -160,8 +154,6 @@ type ConflictsBetweenJudges = Mapping[
 @final
 @dataclass(frozen=True, slots=True)
 class Speaker:
-    """A speaker, and the level of each conflict recorded for them."""
-
     id: int
     team_id: int
     institution_id: int | None
@@ -176,6 +168,35 @@ class Speaker:
 
 @final
 @dataclass(frozen=True, slots=True)
+class AcceptedConflictWithSpeaker:
+    """A conflict with a speaker that a judge is allowed to sit in spite of.
+
+    The level is the one that the conflict has when it is accepted.
+    """
+
+    speaker_id: int
+    reason: ReasonWithSpeaker
+    level: ConflictLevel
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class AcceptedConflictWithJudge:
+    """A conflict with another judge that a judge is allowed to sit in spite of.
+
+    The level is the one that the conflict has when it is accepted.
+    """
+
+    other_judge_id: JudgeId
+    reason: ReasonWithJudge
+    level: ConflictLevel
+
+
+type AcceptedConflict = AcceptedConflictWithSpeaker | AcceptedConflictWithJudge
+
+
+@final
+@dataclass(frozen=True, slots=True)
 class ConflictWithSpeaker:
     """One reason why a judge should not judge a speaker, and how much it matters."""
 
@@ -183,6 +204,13 @@ class ConflictWithSpeaker:
     speaker: Speaker
     reason: ReasonWithSpeaker
     level: ConflictLevel
+
+    def as_accepted(self) -> AcceptedConflictWithSpeaker:
+        return AcceptedConflictWithSpeaker(
+            speaker_id=self.speaker.id,
+            reason=self.reason,
+            level=self.level,
+        )
 
 
 @final
@@ -197,6 +225,13 @@ class ConflictWithJudge:
     other_judge_id: JudgeId
     reason: ReasonWithJudge
     level: ConflictLevel
+
+    def as_accepted(self) -> AcceptedConflictWithJudge:
+        return AcceptedConflictWithJudge(
+            other_judge_id=self.other_judge_id,
+            reason=self.reason,
+            level=self.level,
+        )
 
 
 type Conflict = ConflictWithSpeaker | ConflictWithJudge
@@ -352,19 +387,41 @@ class Judge:
                 assert_never(same_institution_rule)
 
 
-def find_conflicts(
-    judges: Collection[Judge],
-    speakers: Collection[Speaker],
-    recorded_between_judges: ConflictsBetweenJudges,
-    same_institution_rule: SameInstitutionRule,
-    panel_institution_rule: PanelInstitutionRule,
-) -> list[Conflict]:
-    conflicts: list[Conflict] = []
-    for judge in judges:
-        conflicts += judge.conflicts_with_speakers(speakers, same_institution_rule)
-        conflicts += judge.conflicts_with_judges(
-            judges,
-            recorded_between_judges,
-            panel_institution_rule,
+@final
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JudgePool:
+    """A tournament's judges, and what decides which conflicts they have."""
+
+    judges: Mapping[JudgeId, Judge]
+    recorded_between_judges: ConflictsBetweenJudges
+    same_institution_rule: SameInstitutionRule
+    panel_institution_rule: PanelInstitutionRule
+
+    def list_conflicts(
+        self,
+        judge_id: JudgeId,
+        speakers: Iterable[Speaker],
+        other_ids: Iterable[JudgeId],
+    ) -> list[Conflict]:
+        """List a judge's conflicts with speakers, and then with other judges.
+
+        Both are in the order given.
+        """
+        return [
+            *self.judges[judge_id].conflicts_with_speakers(
+                speakers,
+                self.same_institution_rule,
+            ),
+            *self.list_conflicts_with_judges(judge_id, other_ids),
+        ]
+
+    def list_conflicts_with_judges(
+        self,
+        judge_id: JudgeId,
+        other_ids: Iterable[JudgeId],
+    ) -> list[ConflictWithJudge]:
+        return self.judges[judge_id].conflicts_with_judges(
+            [self.judges[other_id] for other_id in other_ids],
+            self.recorded_between_judges,
+            self.panel_institution_rule,
         )
-    return conflicts

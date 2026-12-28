@@ -14,6 +14,7 @@ from tabbit.database.schemas.tournament import TournamentCreate
 from tabbit.database.session import create_schema
 from tabbit.database.session import get_session
 from tabbit.database.session import open_engine
+from tabbit.debating.formats import Format
 from tabbit.debating.judges import PanelInstitutionRule
 from tabbit.debating.judges import SameInstitutionRule
 
@@ -29,6 +30,8 @@ async def _add_next_tournament(engine: AsyncEngine) -> None:
             slug=f"iv{count}",
             same_institution_rule=SameInstitutionRule.NEVER,
             panel_institution_rule=PanelInstitutionRule.AVOID,
+            feedback_expectations=Format.BRITISH_PARLIAMENTARY.rules.usual_feedback,
+            regulations=Format.BRITISH_PARLIAMENTARY.rules.usual_regulations,
         )
         await create_tournament(session, tournament)
 

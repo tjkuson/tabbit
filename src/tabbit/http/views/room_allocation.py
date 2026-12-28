@@ -17,6 +17,7 @@ from pydantic import Json
 from tabbit.database.operations import debate as debate_crud
 from tabbit.database.operations import room_allocation
 from tabbit.database.session import SessionDep
+from tabbit.debating.debates import DebateId
 from tabbit.debating.rooms import TabbitDebateHeldError
 from tabbit.debating.rooms import TabbitRoomTakenError
 from tabbit.debating.rooms import TabbitRoomUnavailableError
@@ -47,6 +48,11 @@ async def move_debate_page(
     session: SessionDep,
 ) -> Response:
     spare_rooms = await room_allocation.list_spare_rooms(session, debate.round.id)
+    swap_ids = await room_allocation.list_swaps(
+        session,
+        debate.round.id,
+        DebateId(debate.id),
+    )
     debates = await debate_crud.list_debate_details_in_round(session, debate.round.id)
     return templates.TemplateResponse(
         request=request,
@@ -55,11 +61,7 @@ async def move_debate_page(
             "tournament": tournament,
             "debate": debate,
             "spare_rooms": spare_rooms,
-            "swaps": [
-                other
-                for other in debates
-                if other.id != debate.id and not other.has_ballot
-            ],
+            "swaps": [other for other in debates if other.id in swap_ids],
         },
     )
 
@@ -73,8 +75,11 @@ async def move_debates(
     session: SessionDep,
 ) -> Response:
     """Move debates to the rooms that the page showed, or none if one cannot."""
+    new_rooms = {
+        DebateId(debate_id): room_id for debate_id, room_id in form.room_ids.items()
+    }
     try:
-        await room_allocation.move_debates(session, round_.id, form.room_ids)
+        await room_allocation.move_debates(session, round_.id, new_rooms)
     except (
         TabbitOtherDrawError,
         TabbitDebateHeldError,

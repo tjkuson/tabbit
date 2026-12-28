@@ -1,4 +1,5 @@
 import http
+import logging
 from typing import Annotated
 from typing import Final
 from typing import final
@@ -14,10 +15,17 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tabbit.database.operations import conflict as conflict_crud
 from tabbit.database.operations import conflict_kind as crud
 from tabbit.database.operations import tournament as tournament_crud
+from tabbit.database.operations.conflict import TabbitConflictAlreadyRecordedError
 from tabbit.database.operations.conflict_kind import TabbitConflictKindInUseError
 from tabbit.database.operations.conflict_kind import TabbitConflictKindNameTakenError
+from tabbit.database.operations.conflict_kind import TabbitConflictKindNotFoundError
+from tabbit.database.operations.institution import TabbitInstitutionNotFoundError
+from tabbit.database.operations.speaker import TabbitSpeakersNotFoundError
+from tabbit.database.schemas.conflict import ConflictParties
+from tabbit.database.schemas.conflict import RecordedConflictCreate
 from tabbit.database.schemas.conflict_kind import ConflictKind
 from tabbit.database.schemas.conflict_kind import ConflictKindCreate
 from tabbit.database.schemas.conflict_kind import ConflictKindPatch
@@ -27,11 +35,14 @@ from tabbit.database.session import SessionDep
 from tabbit.debating.judges import ConflictLevel
 from tabbit.debating.judges import PanelInstitutionRule
 from tabbit.debating.judges import SameInstitutionRule
+from tabbit.debating.judges import TabbitJudgesNotFoundError
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.views.dependencies import ConflictKindsDep
 from tabbit.http.views.dependencies import TournamentDep
 from tabbit.http.views.templating import templates
+
+logger = logging.getLogger(__name__)
 
 conflicts_router: Final = APIRouter(prefix="/tournaments/{slug}/conflicts")
 
@@ -203,7 +214,6 @@ async def _conflicts_context(
     tournament: Tournament,
     kinds: list[ConflictKind],
 ) -> dict[str, object]:
-    """Find what the page shows, apart from a change that was refused."""
     used_ids = await crud.list_used_conflict_kind_ids(session, tournament.id)
     return {
         "tournament": tournament,
@@ -213,3 +223,23 @@ async def _conflicts_context(
         "used_ids": used_ids,
         "levels": list(ConflictLevel),
     }
+
+
+async def record_conflict(
+    session: AsyncSession,
+    kind_id: int,
+    between: ConflictParties,
+) -> None:
+    """Record a conflict from a page. It does not matter if it was recorded before."""
+    conflict_create = RecordedConflictCreate(kind_id=kind_id, between=between)
+    try:
+        await conflict_crud.record_conflict(session, conflict_create)
+    except TabbitConflictAlreadyRecordedError:
+        logger.info("The conflict is already recorded.", extra={"kind_id": kind_id})
+    except (
+        TabbitJudgesNotFoundError,
+        TabbitSpeakersNotFoundError,
+        TabbitInstitutionNotFoundError,
+        TabbitConflictKindNotFoundError,
+    ) as exc:
+        raise HTTPException(http.HTTPStatus.CONFLICT) from exc

@@ -14,30 +14,6 @@ from tabbit.http.api.schemas.fields import StrictPositiveInt64
 
 
 @final
-class JudgeInstitutionConflict(BaseModel):
-    institution_id: int = Field(examples=[42])
-    kind_id: int = Field(examples=[42])
-
-
-@final
-class JudgeSpeakerConflict(BaseModel):
-    speaker_id: int = Field(examples=[42])
-    kind_id: int = Field(examples=[42])
-
-
-@final
-class JudgeJudgeConflict(BaseModel):
-    judge_id: int = Field(examples=[42])
-    kind_id: int = Field(examples=[42])
-
-
-@final
-class SpeakerInstitutionConflict(BaseModel):
-    institution_id: int = Field(examples=[42])
-    kind_id: int = Field(examples=[42])
-
-
-@final
 class SameInstitutionReason(BaseModel):
     """The judge is from the speaker's institution, so the tournament's rule applies."""
 

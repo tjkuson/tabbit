@@ -23,18 +23,20 @@ from tabbit.database.operations.breaks import TabbitPreliminaryRoundUnfinishedEr
 from tabbit.database.operations.breaks import TabbitTeamInDrawnBreakError
 from tabbit.database.operations.round import TabbitRoundDrawnError
 from tabbit.database.operations.tag import TabbitTagsNotFoundError
-from tabbit.database.operations.team import TabbitTeamNotFoundError
+from tabbit.database.operations.team import TabbitTeamsNotFoundError
 from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
-from tabbit.database.schemas import break_category as db_schemas
 from tabbit.database.schemas.breaks import MadeBreak
 from tabbit.database.session import SessionDep
 from tabbit.debating.breaks import BreakNotMade
 from tabbit.debating.breaks import TabbitBreakNotFromStandingsError
 from tabbit.debating.breaks import TabbitTooFewContendersError
+from tabbit.debating.elimination import TabbitBreakSizeError
+from tabbit.http.api.created import created_response
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.problems import BreakDrawn
 from tabbit.http.api.problems import BreakMade
 from tabbit.http.api.problems import BreakNotFromStandings
+from tabbit.http.api.problems import BreakSizeNotAllowed
 from tabbit.http.api.problems import EarlierBreakNotMade
 from tabbit.http.api.problems import NameTaken
 from tabbit.http.api.problems import PreliminaryRoundUnfinished
@@ -44,6 +46,7 @@ from tabbit.http.api.problems import RoundsNotFound
 from tabbit.http.api.problems import SequenceTaken
 from tabbit.http.api.problems import TagsNotFound
 from tabbit.http.api.problems import TeamInDrawnBreak
+from tabbit.http.api.problems import TeamsNotFound
 from tabbit.http.api.problems import TooFewContenders
 from tabbit.http.api.problems import TournamentNotFound
 from tabbit.http.api.problems import conflict_response
@@ -51,15 +54,12 @@ from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.break_category import BreakCategory
 from tabbit.http.api.schemas.break_category import BreakCategoryCreate
 from tabbit.http.api.schemas.break_category import BreakCategoryPatch
-from tabbit.http.api.schemas.break_category import BreakRounds
-from tabbit.http.api.schemas.break_category import ListBreakCategoriesQuery
 from tabbit.http.api.schemas.breaks import Break
 from tabbit.http.api.schemas.breaks import BreakingTeams
 from tabbit.http.api.schemas.breaks import EligibleTeam
 from tabbit.http.api.schemas.breaks import eligible_team_from_schema
+from tabbit.http.api.schemas.fields import InTournament
 from tabbit.http.api.schemas.fields import PositiveInt64
-from tabbit.http.api.schemas.standings import TeamStanding
-from tabbit.http.api.schemas.team import Team
 
 break_categories_router: Final = APIRouter(
     prefix="/break-categories",
@@ -70,11 +70,16 @@ break_categories_router: Final = APIRouter(
 @break_categories_router.post(
     "",
     status_code=http.HTTPStatus.CREATED,
-    responses=conflict_response(
+    responses=created_response()
+    | conflict_response(
         NameTaken,
         SequenceTaken,
         TagsNotFound,
+        TeamsNotFound,
+        RoundsNotFound,
+        RoundDrawn,
         TournamentNotFound,
+        BreakSizeNotAllowed,
     ),
 )
 async def create_break_category(
@@ -85,12 +90,20 @@ async def create_break_category(
 ) -> BreakCategory:
     try:
         db_category = await crud.create_break_category(session, category.to_schema())
+    except TabbitBreakSizeError as exc:
+        raise RefusalError(BreakSizeNotAllowed()) from exc
     except TabbitBreakCategoryNameTakenError as exc:
         raise RefusalError(NameTaken()) from exc
     except TabbitBreakCategorySequenceTakenError as exc:
         raise RefusalError(SequenceTaken()) from exc
     except TabbitTagsNotFoundError as exc:
         raise RefusalError(TagsNotFound(tag_ids=sorted(exc.tag_ids))) from exc
+    except TabbitTeamsNotFoundError as exc:
+        raise RefusalError(TeamsNotFound(team_ids=sorted(exc.team_ids))) from exc
+    except TabbitRoundsNotFoundError as exc:
+        raise RefusalError(RoundsNotFound(round_ids=sorted(exc.round_ids))) from exc
+    except TabbitRoundDrawnError as exc:
+        raise RefusalError(RoundDrawn()) from exc
     except TabbitTournamentNotFoundError as exc:
         raise RefusalError(TournamentNotFound()) from exc
     response.headers["Location"] = str(
@@ -140,6 +153,11 @@ async def delete_break_category(
         SequenceTaken,
         BreakMade,
         TagsNotFound,
+        TeamsNotFound,
+        RoundsNotFound,
+        RoundDrawn,
+        BreakDrawn,
+        BreakSizeNotAllowed,
     ),
 )
 async def patch_break_category(
@@ -153,6 +171,8 @@ async def patch_break_category(
             category_id,
             category_patch.to_schema(),
         )
+    except TabbitBreakSizeError as exc:
+        raise RefusalError(BreakSizeNotAllowed()) from exc
     except TabbitBreakCategoryNameTakenError as exc:
         raise RefusalError(NameTaken()) from exc
     except TabbitBreakCategorySequenceTakenError as exc:
@@ -161,6 +181,14 @@ async def patch_break_category(
         raise RefusalError(BreakMade()) from exc
     except TabbitTagsNotFoundError as exc:
         raise RefusalError(TagsNotFound(tag_ids=sorted(exc.tag_ids))) from exc
+    except TabbitTeamsNotFoundError as exc:
+        raise RefusalError(TeamsNotFound(team_ids=sorted(exc.team_ids))) from exc
+    except TabbitRoundsNotFoundError as exc:
+        raise RefusalError(RoundsNotFound(round_ids=sorted(exc.round_ids))) from exc
+    except TabbitRoundDrawnError as exc:
+        raise RefusalError(RoundDrawn()) from exc
+    except TabbitBreakDrawnError as exc:
+        raise RefusalError(BreakDrawn()) from exc
     if db_category is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Break category not found.")
 
@@ -169,123 +197,12 @@ async def patch_break_category(
 
 @break_categories_router.get("")
 async def list_break_categories(
-    query: Annotated[ListBreakCategoriesQuery, Query()],
+    query: Annotated[InTournament, Query()],
     session: SessionDep,
 ) -> list[BreakCategory]:
-    """List break categories by tournament, each tournament's in order of sequence."""
-    db_query = db_schemas.ListBreakCategoriesQuery(**query.model_dump())
-    db_categories = await crud.list_break_categories(session, db_query)
+    """List a tournament's break categories, in order of sequence."""
+    db_categories = await crud.list_break_categories(session, query.tournament_id)
     return [BreakCategory.from_schema(db_category) for db_category in db_categories]
-
-
-@break_categories_router.get(
-    "/{category_id}/excluded-teams",
-    responses=not_found_response("break category"),
-)
-async def list_excluded_teams(
-    category_id: PositiveInt64,
-    session: SessionDep,
-) -> list[Team]:
-    """List the teams that have been excluded from a break, in order of name."""
-    if await crud.get_break_category(session, category_id) is None:
-        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Break category not found.")
-
-    db_teams = await crud.list_excluded_teams(session, category_id)
-    return [Team.model_validate(db_team) for db_team in db_teams]
-
-
-@break_categories_router.put(
-    "/{category_id}/excluded-teams/{team_id}",
-    status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("break category or team")
-    | {http.HTTPStatus.CREATED: {"description": "The team had not been excluded."}},
-)
-async def exclude_team(
-    category_id: PositiveInt64,
-    team_id: PositiveInt64,
-    session: SessionDep,
-) -> Response:
-    """Exclude a team from a break. A break that has been made keeps the team."""
-    was_excluded = await crud.is_team_excluded(session, category_id, team_id)
-    try:
-        excluded_from = await crud.exclude_team(session, category_id, team_id)
-    except TabbitTeamNotFoundError as exc:
-        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Team not found.") from exc
-    if excluded_from is None:
-        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Break category not found.")
-
-    return Response(
-        status_code=(
-            http.HTTPStatus.NO_CONTENT if was_excluded else http.HTTPStatus.CREATED
-        ),
-    )
-
-
-@break_categories_router.delete(
-    "/{category_id}/excluded-teams/{team_id}",
-    status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("excluded team"),
-)
-async def include_team(
-    category_id: PositiveInt64,
-    team_id: PositiveInt64,
-    session: SessionDep,
-) -> None:
-    included_in = await crud.include_team(session, category_id, team_id)
-    if included_in is None:
-        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Excluded team not found.")
-
-
-@break_categories_router.get(
-    "/{category_id}/rounds",
-    responses=not_found_response("break category"),
-)
-async def get_break_rounds(
-    category_id: PositiveInt64,
-    session: SessionDep,
-) -> BreakRounds:
-    """List a category's rounds, in order of sequence."""
-    if await crud.get_break_category(session, category_id) is None:
-        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Break category not found.")
-
-    db_rounds = await crud.list_break_rounds(session, category_id)
-    return BreakRounds(round_ids=[db_round.id for db_round in db_rounds])
-
-
-@break_categories_router.put(
-    "/{category_id}/rounds",
-    status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("break category")
-    | conflict_response(
-        RoundsNotFound,
-        BreakDrawn,
-        RoundDrawn,
-    ),
-)
-async def put_break_rounds(
-    category_id: PositiveInt64,
-    break_rounds: BreakRounds,
-    session: SessionDep,
-) -> None:
-    """Choose a category's rounds. Several categories can debate in the same round.
-
-    Once the category has debates, its drawn rounds stay first and it keeps its number
-    of rounds.
-    """
-    try:
-        chosen_for = await crud.set_break_rounds(
-            session,
-            category_id,
-            set(break_rounds.round_ids),
-        )
-    except TabbitRoundsNotFoundError as exc:
-        raise RefusalError(RoundsNotFound(round_ids=sorted(exc.round_ids))) from exc
-    except TabbitBreakDrawnError as exc:
-        raise RefusalError(BreakDrawn()) from exc
-    except TabbitRoundDrawnError as exc:
-        raise RefusalError(RoundDrawn()) from exc
-    if chosen_for is None:
-        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Break category not found.")
 
 
 @break_categories_router.get(
@@ -304,25 +221,8 @@ async def list_eligible_teams(
     return [eligible_team_from_schema(entry) for entry in eligible]
 
 
-@break_categories_router.get(
-    "/{category_id}/contenders",
-    responses=not_found_response("break category"),
-)
-async def list_contenders(
-    category_id: PositiveInt64,
-    session: SessionDep,
-) -> list[TeamStanding]:
-    """List the teams that can break in a category, from the best."""
-    if await crud.get_break_category(session, category_id) is None:
-        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Break category not found.")
-
-    contenders = await breaks_crud.list_contenders(session, category_id)
-    return [TeamStanding.from_domain(entry.standing) for entry in contenders]
-
-
 @break_categories_router.put(
     "/{category_id}/break",
-    status_code=http.HTTPStatus.NO_CONTENT,
     responses=not_found_response("break category")
     | conflict_response(
         BreakDrawn,
@@ -332,17 +232,24 @@ async def list_contenders(
         BreakNotFromStandings,
         TeamInDrawnBreak,
     )
-    | {http.HTTPStatus.CREATED: {"description": "The break had not been made."}},
+    | {
+        http.HTTPStatus.CREATED: {
+            "model": Break,
+            "description": "The break had not been made.",
+        },
+    },
 )
 async def put_break(
     category_id: PositiveInt64,
     breaking_teams: BreakingTeams,
+    response: Response,
     session: SessionDep,
-) -> Response:
+) -> Break:
     if await crud.get_break_category(session, category_id) is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Break category not found.")
 
-    was_made = await crud.is_break_made(session, category_id)
+    if not await crud.is_break_made(session, category_id):
+        response.status_code = http.HTTPStatus.CREATED
     try:
         await breaks_crud.make_break(session, category_id, breaking_teams.team_ids)
     except TabbitBreakDrawnError as exc:
@@ -359,9 +266,7 @@ async def put_break(
     except TabbitTeamInDrawnBreakError as exc:
         refusal = TeamInDrawnBreak(team_ids=sorted(exc.team_ids))
         raise RefusalError(refusal) from exc
-    return Response(
-        status_code=http.HTTPStatus.NO_CONTENT if was_made else http.HTTPStatus.CREATED,
-    )
+    return await get_break(category_id, session)
 
 
 @break_categories_router.get(

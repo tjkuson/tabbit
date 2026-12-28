@@ -9,9 +9,10 @@ from tabbit.debating import proposals
 from tabbit.http.api.schemas.conflict import Conflict
 from tabbit.http.api.schemas.conflict import conflict_from_domain
 from tabbit.http.api.schemas.panel import AcceptedConflict
+from tabbit.http.api.schemas.panel import Place
 from tabbit.http.api.schemas.panel import Seat
-from tabbit.http.api.schemas.panel import Unplaced
 from tabbit.http.api.schemas.panel import accepted_conflict_from_domain
+from tabbit.http.api.schemas.panel import place_from_domain
 
 
 @final
@@ -19,7 +20,7 @@ class ProposedMove(BaseModel):
     """A move that puts a free judge on the debate that is proposed for them."""
 
     judge_id: int = Field(examples=[42])
-    origin: Unplaced
+    origin: Place
     destination: Seat
     accepting: list[AcceptedConflict] = Field(
         description=(
@@ -36,7 +37,7 @@ class ProposedMove(BaseModel):
     ) -> Self:
         return cls(
             judge_id=judge_id,
-            origin=Unplaced(type="unplaced"),
+            origin=place_from_domain(proposed.origin),
             destination=Seat.from_domain(proposed.seat),
             accepting=[
                 accepted_conflict_from_domain(accepted)
@@ -64,7 +65,7 @@ class JudgedBefore(BaseModel):
 class PassedOver(BaseModel):
     """A free judge who is not proposed as the chair of a debate, and why.
 
-    At least one of the two lists has a conflict.
+    If neither list has a conflict, another chair lets more of the panels be full.
     """
 
     debate_id: int = Field(examples=[42])
@@ -72,7 +73,7 @@ class PassedOver(BaseModel):
     conflicts: list[Conflict] = Field(
         description=(
             "The conflicts that the judge would have as the debate's chair, with "
-            "its speakers and with the judges who are on it."
+            "its speakers and with the other judges on its panel as proposed."
         ),
     )
     chair_conflicts_if_swapped: list[Conflict] = Field(
@@ -106,9 +107,10 @@ class Proposal(BaseModel):
         description=(
             "The debates that are still to be held, from the most important. In a "
             "preliminary round, that is the one whose teams have the most team "
-            "points between them. The debates of an elimination round are as "
-            "important as each other. Those that are as important as each other "
-            "are listed together, in the order of the tournament's list of rooms."
+            "points between them in British Parliamentary, or the most wins in WSDC. "
+            "The debates of an elimination round are as important as each other. "
+            "Those that are as important as each other are listed together, in the "
+            "order of the tournament's list of rooms."
         ),
         examples=[[[42, 43], [44]]],
     )
@@ -133,9 +135,10 @@ class Proposal(BaseModel):
     )
     left_out_judge_ids: list[int] = Field(
         description=(
-            "The free judges who are proposed for no debate, in order of ID. Each "
-            'has a conflict at the level "never" with every debate that is still '
-            "to be held, as its panel would be."
+            "The free judges who are proposed for no debate, in order of ID. For "
+            "each debate still to be held, as its panel would be, they have a "
+            'conflict at the level "never" or would make a panel even that has to '
+            "be odd."
         ),
         examples=[[42]],
     )

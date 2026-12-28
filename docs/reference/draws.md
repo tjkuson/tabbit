@@ -7,14 +7,16 @@ reasons for the rules.
 
 ## What a draw uses
 
-A draw uses three facts about each team in it, taken from the rounds before the one being drawn.
-Nothing else about a team affects it (36.2.8).
+A draw uses three facts about each team in it, all from earlier rounds (36.2.8).
 
-| Fact        | Where it comes from                                      |
-| ----------- | -------------------------------------------------------- |
-| Team points | The team's total on the ballots as they now stand.       |
-| Pull-ups    | The number of draws in which the team was pulled up.     |
-| Positions   | The number of times the team was drawn in each position. |
+| Fact        | Where it comes from                                  |
+| ----------- | ---------------------------------------------------- |
+| Team points | The team's total from the results as they now stand. |
+| Pull-ups    | The number of rounds in which it was pulled up.      |
+| Positions   | The number of debates that it had in each position.  |
+
+A team was pulled up in a round if another team in its debate had more team points before the round.
+The results as they now stand decide that too, so a correction can change it.
 
 ## Brackets
 
@@ -27,7 +29,7 @@ pulled up to fill them. The constitution calls a bracket a pool.
    points of its first team, and its teams join that bracket (36.2.1 to 36.2.3).
 3. Tied teams can change places with each other. No other team can change bracket (36.2.7).
 4. A team in a bracket above its own team points is pulled up, which the constitution calls
-   promoted. The draw records which teams were.
+   promoted.
 
 ## Evenness
 
@@ -55,14 +57,8 @@ Two random choices make a draw.
 
 1. The first says who is pulled up. Where a bracket takes only some of the teams that are tied, the
    choice says which of them it takes. One choice covers every bracket. Every choice with which a
-   most even draw can be made has the same chance (36.2.3). A team's chance of being pulled up is
-   the share of those choices that it is in, so tied teams do not always have the same chance.
+   most even draw can be made has the same chance (36.2.3).
 2. The second forms each bracket's teams into debates and gives them positions. Every way of doing
    so that keeps the draw a most even one has the same chance (36.2.4 and 36.2.5).
-
-Once the pulled-up teams are chosen, each bracket is formed on its own. The chance of a draw is 1 in
-the number of choices of who is pulled up, multiplied by the number of ways to form each bracket
-that its choice leaves. Two draws with the same debates are the same draw, whatever order the
-debates are in.
 
 Before the first round every draw is a most even one, so every draw has the same chance (36.1).

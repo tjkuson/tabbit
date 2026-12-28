@@ -25,7 +25,11 @@ def test_rounds_are_listed_in_sequence() -> None:
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Manchester IV", "slug": "manchesteriv"},
+            json={
+                "name": "Manchester IV",
+                "slug": "manchesteriv",
+                "format": "british_parliamentary",
+            },
         )
         for sequence in (2, 1):
             client.post(
@@ -46,7 +50,11 @@ def test_deleting_a_round_deletes_its_motions() -> None:
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Manchester IV", "slug": "manchesteriv"},
+            json={
+                "name": "Manchester IV",
+                "slug": "manchesteriv",
+                "format": "british_parliamentary",
+            },
         )
         client.post(
             "/api/v1/rounds",
@@ -57,7 +65,7 @@ def test_deleting_a_round_deletes_its_motions() -> None:
             json={"text": "This house would abolish the monarchy", "round_id": 1},
         )
         response = client.delete("/api/v1/rounds/1")
-        motions = client.get("/api/v1/motions").json()
+        motions = client.get("/api/v1/motions", params={"tournament_id": 1}).json()
 
     assert response.status_code == http.HTTPStatus.NO_CONTENT
     assert motions == []
@@ -68,7 +76,11 @@ def test_preliminary_rounds_are_listed_before_elimination_rounds() -> None:
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Manchester IV", "slug": "manchesteriv"},
+            json={
+                "name": "Manchester IV",
+                "slug": "manchesteriv",
+                "format": "british_parliamentary",
+            },
         )
         client.post(
             "/api/v1/rounds",

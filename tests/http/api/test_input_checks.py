@@ -1,7 +1,5 @@
 import http
 
-import pytest
-
 from tabbit.testing import http_client
 
 
@@ -9,8 +7,8 @@ def test_name_cannot_be_blank() -> None:
     """A name needs at least one visible character."""
     with http_client() as client:
         response = client.post(
-            "/api/v1/tournaments",
-            json={"name": "   ", "slug": "manchesteriv"},
+            "/api/v1/institutions",
+            json={"name": "   ", "tournament_id": 1},
         )
 
     problem = response.json()
@@ -26,7 +24,11 @@ def test_spaces_around_a_name_are_removed() -> None:
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
-            json={"name": " Manchester IV ", "slug": "manchesteriv"},
+            json={
+                "name": " Manchester IV ",
+                "slug": "manchesteriv",
+                "format": "british_parliamentary",
+            },
         )
         tournament = client.get("/api/v1/tournaments/1").json()
 
@@ -41,20 +43,6 @@ def test_name_cannot_be_cleared() -> None:
     [error] = response.json()["errors"]
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
     assert error["loc"] == ["body", "name"]
-
-
-@pytest.mark.parametrize(
-    ("field", "value"),
-    [("limit", -1), ("offset", -1), ("limit", 2**63), ("offset", 2**63)],
-)
-def test_page_must_be_in_range(field: str, value: int) -> None:
-    """SQLite cannot store 2**63, and treats a negative limit as no limit."""
-    with http_client() as client:
-        response = client.get("/api/v1/teams", params={field: value})
-
-    [error] = response.json()["errors"]
-    assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
-    assert error["loc"] == ["query", field]
 
 
 def test_id_too_large_for_the_database_is_rejected() -> None:
@@ -100,10 +88,13 @@ def test_misspelled_field_is_rejected() -> None:
 
 
 def test_misspelled_filter_is_rejected() -> None:
-    """Ignoring the filter would list teams from every tournament."""
+    """Ignoring the filter would list speakers from every team."""
     with http_client() as client:
-        response = client.get("/api/v1/teams", params={"tournment_id": 1})
+        response = client.get(
+            "/api/v1/speakers",
+            params={"tournament_id": 1, "taem_id": 1},
+        )
 
     [error] = response.json()["errors"]
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
-    assert error["loc"] == ["query", "tournment_id"]
+    assert error["loc"] == ["query", "taem_id"]

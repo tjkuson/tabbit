@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
 from tabbit.database.operations.round import TabbitRoundNotFoundError
+from tabbit.database.operations.round import round_order
 from tabbit.database.schemas.motion import ListMotionsQuery
 from tabbit.database.schemas.motion import Motion
 from tabbit.database.schemas.motion import MotionCreate
@@ -80,22 +81,18 @@ async def list_motions(
     session: AsyncSession,
     list_motions_query: ListMotionsQuery,
 ) -> list[Motion]:
+    """List a tournament's motions, in the order that their rounds are held."""
     query = (
         select(models.Motion)
-        .order_by(models.Motion.id)
-        .offset(list_motions_query.offset)
-        .limit(list_motions_query.limit)
+        .join(models.Round)
+        .where(models.Round.tournament_id == list_motions_query.tournament_id)
+        .order_by(*round_order(), models.Motion.id)
     )
-    if list_motions_query.text is not None:
-        query = query.filter(
-            models.Motion.text.icontains(list_motions_query.text, autoescape=True)
-        )
     if list_motions_query.round_id is not None:
-        query = query.filter(models.Motion.round_id == list_motions_query.round_id)
+        query = query.where(models.Motion.round_id == list_motions_query.round_id)
 
-    result = await session.execute(query)
-    motions = result.scalars().all()
-    return [motion.to_schema() for motion in motions]
+    motion_models = await session.scalars(query)
+    return [motion_model.to_schema() for motion_model in motion_models]
 
 
 async def count_motions(

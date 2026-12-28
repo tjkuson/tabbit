@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "macros.html" import position_name, swing_mark %}
+{% block title %}Edit the draw - {{ round.name }} - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Edit the draw for <a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a></h1>
+{% if can_draw_again %}
+<p>If there is time, delete the draw and draw the round again instead.</p>
+{% endif %}
+{% for refusal in refusals %}
+<p role="alert">This has not been saved. {{ refusal }}</p>
+{% endfor %}
+<form method="post" action="{{ url_for('save_draw_edit', slug=tournament.slug, round_id=round.id) }}">
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Room</th>
+                {% for position in positions %}
+                <th scope="col">{{ position_name(position) }}</th>
+                {% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for entry in fields %}
+            <tr>
+                <th scope="row">
+                    {{ entry.debate.room.name }}
+                    <input type="hidden" name="debates" value="{{ entry.shown.model_dump_json() }}">
+                </th>
+                {% for position in positions %}
+                {% set chosen_id = entry.chosen.team_ids[loop.index0] %}
+                <td>
+                    <select name="team_ids" aria-label="{{ entry.debate.room.name }}, {{ position_name(position) }}" autocomplete="off" required>
+                        <option value="">Choose a team</option>
+                        {% for team in entry.options %}
+                        <option value="{{ team.id }}"{% if team.id == chosen_id %} selected{% endif %}>{{ team.name }}{{ swing_mark(team) }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                {% endfor %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <button>Save the draw</button>
+</form>
+{% endblock %}

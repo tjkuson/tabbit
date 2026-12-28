@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from collections.abc import Sequence
 from typing import assert_never
 from typing import final
@@ -13,8 +14,8 @@ from tabbit.database import models
 from tabbit.database.operations.break_category import TabbitBreakDrawnError
 from tabbit.database.operations.break_category import get_one_break_category
 from tabbit.database.operations.break_category import is_break_drawn
-from tabbit.database.operations.break_category import list_break_rounds
 from tabbit.database.operations.break_category import select_break_categories
+from tabbit.database.operations.debate import list_elimination_debates
 from tabbit.database.operations.round import is_any_preliminary_round_unfinished
 from tabbit.database.operations.standings import list_team_standings
 from tabbit.database.schemas.break_category import BreakCategory
@@ -22,16 +23,24 @@ from tabbit.database.schemas.breaks import BreakDebate
 from tabbit.database.schemas.breaks import EligibleTeam
 from tabbit.database.schemas.breaks import MadeBreak
 from tabbit.database.schemas.breaks import PlannedCategory
+from tabbit.database.schemas.standings import RankedTeam
+from tabbit.database.schemas.standings import TeamStanding
+from tabbit.debating import british_parliamentary
+from tabbit.debating import wsdc
 from tabbit.debating.breaks import Break
 from tabbit.debating.breaks import BreakNotMade
 from tabbit.debating.breaks import Contender
 from tabbit.debating.breaks import MultipleBreaks
 from tabbit.debating.breaks import Prospect
-from tabbit.debating.breaks import is_eligible
+from tabbit.debating.breaks import RuledOut
+from tabbit.debating.breaks import TooManySubstitutes
+from tabbit.debating.breaks import Withdrew
 from tabbit.debating.breaks import prospect_of
 from tabbit.debating.elimination import NotReadyToDraw
 from tabbit.debating.elimination import ReadyToDraw
 from tabbit.debating.elimination import plan_break_round
+from tabbit.debating.results import Undecided
+from tabbit.debating.teams import TeamKind
 from tabbit.exceptions import TabbitError
 
 
@@ -58,8 +67,8 @@ async def list_eligible_teams(
 ) -> list[EligibleTeam]:
     """List the teams that are eligible for a category, from the best."""
     category = await get_one_break_category(session, category_id)
-    prospects = await _list_prospects(session, category)
     standings = await list_team_standings(session, category.tournament_id)
+    prospects = await _list_prospects(session, category, standings)
     return [
         EligibleTeam(
             team=entry.team,
@@ -83,33 +92,63 @@ async def list_contenders(
 async def _list_prospects(
     session: AsyncSession,
     category: BreakCategory,
+    standings: Iterable[RankedTeam],
 ) -> dict[int, Prospect]:
-    """Say whether each eligible team can break in a category, by team ID."""
     team_models = await session.scalars(
         select(models.Team)
-        .where(models.Team.tournament_id == category.tournament_id)
+        .where(
+            models.Team.tournament_id == category.tournament_id,
+            models.Team.kind == TeamKind.COMPETING,
+        )
         .options(selectinload(models.Team.speakers).selectinload(models.Speaker.tags)),
     )
-    excluded = await session.scalars(
-        select(models.ExcludedTeam.team_id).where(
-            models.ExcludedTeam.break_category_id == category.id,
-        ),
-    )
-    excluded_ids = set(excluded)
     breaks_earlier = await _list_teams_breaking_earlier(session, category)
+    ruled_out = await _rule_out_teams(session, category.tournament_id, standings)
     prospects = {}
     for team_model in team_models:
         speaker_tags = [
             {speaker_tag.tag_id for speaker_tag in speaker.tags}
             for speaker in team_model.speakers
         ]
-        if is_eligible(category.eligibility, speaker_tags):
+        if category.eligibility.is_met_by(speaker_tags):
             prospects[team_model.id] = prospect_of(
                 team_model.id,
-                excluded=excluded_ids,
+                excluded=category.excluded_team_ids,
+                ruled_out=ruled_out,
                 breaks_earlier=breaks_earlier,
             )
     return prospects
+
+
+async def _rule_out_teams(
+    session: AsyncSession,
+    tournament_id: int,
+    standings: Iterable[RankedTeam],
+) -> dict[int, RuledOut]:
+    """Give the teams that their preliminary rounds keep from breaking, and why."""
+    withdrawn = await session.scalars(
+        select(models.TeamWithdrawal.team_id).where(
+            models.TeamWithdrawal.tournament_id == tournament_id,
+        ),
+    )
+    ruled_out: dict[int, RuledOut] = {
+        entry.team.id: TooManySubstitutes()
+        for entry in standings
+        if _has_too_many_substitutes(entry.standing)
+    }
+    for team_id in withdrawn:
+        ruled_out[team_id] = Withdrew()
+    return ruled_out
+
+
+def _has_too_many_substitutes(standing: TeamStanding) -> bool:
+    match standing:
+        case british_parliamentary.TeamStanding():
+            return False
+        case wsdc.TeamStanding():
+            return standing.has_too_many_substitutes
+        case _:  # pragma: no cover
+            assert_never(standing)
 
 
 async def get_break(
@@ -131,7 +170,7 @@ async def get_break(
     made = Break(team_ids=[team.id for team in teams])
     return MadeBreak(
         teams=teams,
-        follows_standings=made.follows(_ranks(contenders), category.size.team_count),
+        follows_standings=made.follows(_ranks(contenders), category.bracket.team_count),
     )
 
 
@@ -145,7 +184,7 @@ async def make_break(
     Raises:
         TabbitBreakDrawnError: If a round of the category has debates.
         TabbitPreliminaryRoundUnfinishedError: If a preliminary round has not been
-            drawn, or is missing a ballot.
+            drawn, or is missing a result.
         TabbitEarlierBreakNotMadeError: If the category forbids multiple breaks, and the
             break of an earlier category has not been made.
         TabbitTooFewContendersError: If fewer teams can break than the size of the
@@ -164,7 +203,7 @@ async def make_break(
         raise TabbitEarlierBreakNotMadeError
 
     contenders = await list_contenders(session, category_id)
-    made = Break.make(team_ids, _ranks(contenders), category.size.team_count)
+    made = Break.make(team_ids, _ranks(contenders), category.bracket.team_count)
     drawn_later = await _list_teams_drawn_in_later_breaks(session, category)
     in_drawn_break = drawn_later.intersection(made.team_ids)
     if len(in_drawn_break) > 0:
@@ -187,19 +226,24 @@ async def make_break(
     await session.flush()
 
 
-async def is_break_out_of_date(session: AsyncSession, category_id: int) -> bool:
-    """Say whether a break that can be made again no longer follows the standings."""
-    if await is_break_drawn(session, category_id):
-        return False
-
-    made = await get_break(session, category_id)
-    match made:
-        case MadeBreak(follows_standings=False):
-            return True
-        case MadeBreak() | BreakNotMade():
-            return False
-        case _:  # pragma: no cover
-            assert_never(made)
+async def list_overtaken_breaks(
+    session: AsyncSession,
+    category_ids: Iterable[int],
+) -> dict[int, MadeBreak]:
+    """Give the breaks that could be made again and do not follow the standings."""
+    overtaken = {}
+    for category_id in category_ids:
+        if await is_break_drawn(session, category_id):
+            continue
+        made = await get_break(session, category_id)
+        match made:
+            case MadeBreak(follows_standings=False):
+                overtaken[category_id] = made
+            case MadeBreak() | BreakNotMade():
+                pass
+            case _:  # pragma: no cover
+                assert_never(made)
+    return overtaken
 
 
 async def delete_break(session: AsyncSession, category_id: int) -> None:
@@ -234,39 +278,26 @@ async def list_break_debates_in_round(
     return [break_debate.to_schema() for break_debate in rows]
 
 
-async def list_debate_ids_by_category(
-    session: AsyncSession,
-    round_id: int,
-) -> dict[int, list[int]]:
-    """List each category's debates in a round, by sequence and then by number."""
-    break_debates = await list_break_debates_in_round(session, round_id)
-    debate_ids: dict[int, list[int]] = {}
-    for break_debate in break_debates:
-        of_category = debate_ids.setdefault(break_debate.break_category_id, [])
-        of_category.append(break_debate.debate_id)
-    return debate_ids
-
-
 async def plan_round(session: AsyncSession, round_id: int) -> list[PlannedCategory]:
     """Plan the debates of each category of an undrawn round, in order of sequence."""
+    round_model = await session.get_one(models.Round, round_id)
     categories = await _list_categories_with_round(session, round_id)
+    standings = await list_team_standings(session, round_model.tournament_id)
     planned = []
     for category in categories:
-        plan = await _plan(session, category, round_id)
+        plan = await _plan(session, category, standings, round_id)
         planned.append(PlannedCategory(category=category, plan=plan))
     return planned
 
 
 async def count_teams_to_draw(session: AsyncSession, round_id: int) -> int:
-    """Count the teams that drawing an elimination round would seat, known or not."""
+    """Count the teams that drawing an elimination round would include, known or not."""
     categories = await _list_categories_with_round(session, round_id)
     teams = 0
     for category in categories:
-        rounds = await list_break_rounds(session, category.id)
-        round_ids = [round_.id for round_ in rounds]
-        teams += category.size.count_teams_in_round(
-            chosen_round_count=len(round_ids),
-            rounds_before=round_ids.index(round_id),
+        teams += category.bracket.count_teams_in_round(
+            chosen_round_count=len(category.round_ids),
+            rounds_before=category.round_ids.index(round_id),
         )
     return teams
 
@@ -290,13 +321,12 @@ async def _list_categories_with_round(
 async def _plan(
     session: AsyncSession,
     category: BreakCategory,
+    standings: Iterable[RankedTeam],
     round_id: int,
 ) -> ReadyToDraw | NotReadyToDraw:
-    rounds = await list_break_rounds(session, category.id)
-    in_order = [round_.id for round_ in rounds]
-    earlier = in_order[: in_order.index(round_id)]
+    earlier = category.round_ids[: category.round_ids.index(round_id)]
     is_waiting = await is_waiting_for_earlier_break(session, category)
-    prospects = await _list_prospects(session, category)
+    prospects = await _list_prospects(session, category, standings)
     contenders = {
         team_id for team_id, prospect in prospects.items() if prospect == Contender()
     }
@@ -306,26 +336,18 @@ async def _plan(
         .order_by(models.BreakingTeam.seed),
     )
     team_ids = seeded.all()
-    advancing: dict[int, list[int]] = {}
+    advancing = {}
     if len(earlier) > 0:
-        decided = await session.execute(
-            select(models.BreakDebate.number, models.AdvancingTeam.team_id)
-            .join(
-                models.AdvancingTeam,
-                models.AdvancingTeam.debate_id == models.BreakDebate.debate_id,
-            )
-            .where(
-                models.BreakDebate.break_category_id == category.id,
-                models.BreakDebate.round_id == earlier[-1],
-            )
-            .order_by(models.AdvancingTeam.team_id),
-        )
-        for number, team_id in decided:
-            advancing.setdefault(number, []).append(team_id)
+        previous = await list_elimination_debates(session, category.id, earlier[-1])
+        advancing = {
+            number: sorted(debate.advancing_team_ids())
+            for number, debate in previous.items()
+            if debate.outcome is not Undecided
+        }
 
     return plan_break_round(
-        category.size,
-        chosen_round_count=len(in_order),
+        category.bracket,
+        chosen_round_count=len(category.round_ids),
         rounds_before=len(earlier),
         is_waiting_for_earlier_break=is_waiting,
         made=BreakNotMade() if len(team_ids) == 0 else Break(team_ids),

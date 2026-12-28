@@ -1,19 +1,29 @@
-from typing import assert_never
+import collections
+from collections.abc import Mapping
 from typing import final
 
 from sqlalchemy import delete
+from sqlalchemy import exists
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
-from tabbit.database.operations.panel import list_seats
+from tabbit.database.operations.debate import list_debates_in_rounds
+from tabbit.database.operations.judge import check_judges
+from tabbit.database.operations.team import check_teams
+from tabbit.debating.announcements import AnnouncedDebate
 from tabbit.debating.announcements import Announcement
 from tabbit.debating.announcements import Changes
+from tabbit.debating.announcements import DeletedTeam
+from tabbit.debating.announcements import Draw
+from tabbit.debating.announcements import DrawnDebate
 from tabbit.debating.announcements import Unannounced
+from tabbit.debating.debates import DebateId
 from tabbit.debating.judges import JudgeId
-from tabbit.debating.judges import TabbitJudgesNotFoundError
-from tabbit.debating.panels import DebateId
-from tabbit.debating.panels import Seat
+from tabbit.debating.judges import JudgeRole
+from tabbit.debating.positions import TabbitPositionsNotInFormatError
+from tabbit.debating.rounds import DebateStatus
+from tabbit.debating.rounds import RoundKind
 from tabbit.exceptions import TabbitError
 
 
@@ -24,104 +34,108 @@ class TabbitDrawChangedError(TabbitError):
         self.changes = changes
 
 
-@final
-class TabbitDrawUnannouncedError(TabbitError):
-    pass
-
-
-@final
-class TabbitChangesOutOfDateError(TabbitError):
-    def __init__(self, changes: Changes) -> None:
-        super().__init__("These are not the changes since the draw was announced.")
-        self.changes = changes
-
-
 async def announce_draw(
     session: AsyncSession,
     round_id: int,
-    shown: Announcement,
-) -> None:
-    """Record that people have been told about a round's draw, as it is now.
+    shown: Mapping[DebateId, DrawnDebate],
+) -> Announcement:
+    """Record that people have been told about a round's draw, as they were shown it.
+
+    It has to be the draw as it is now, except for debates that have been held.
 
     Raises:
+        TabbitPositionsNotInFormatError: If people were shown positions that no debate
+            in the round could have.
+        TabbitTeamsNotFoundError: If a team is not in the tournament.
         TabbitJudgesNotFoundError: If a judge is not in the tournament.
-        TabbitOtherDrawError: If people were not shown the draw's debates.
+        TabbitOtherDrawError: If people were shown a debate that is not in the draw.
         TabbitDrawChangedError: If the draw differs from what people were shown in
             a way that they have to be told.
     """
     round_model = await session.get_one(models.Round, round_id)
-    found_ids = await session.scalars(
-        select(models.Judge.id).where(
-            models.Judge.id.in_(shown.seats),
-            models.Judge.tournament_id == round_model.tournament_id,
-        ),
-    )
-    missing_ids = shown.seats.keys() - {JudgeId(found) for found in found_ids}
-    if len(missing_ids) > 0:
-        raise TabbitJudgesNotFoundError(missing_ids)
+    rules = round_model.format.rules
+    possible = {rules.positions, rules.positions_drawn(round_model.kind)}
+    if not possible.issuperset(debate.positions.kind for debate in shown.values()):
+        raise TabbitPositionsNotInFormatError
 
-    now = await _describe_draw(session, round_id)
-    held = await _list_held_debates(session, round_id)
-    changes = shown.changes_to(now, held)
-    if len(changes.moved_debates) > 0 or len(changes.moved_judges) > 0:
+    team_ids = {
+        team_id
+        for debate in shown.values()
+        for team_id in debate.positions.team_ids.values()
+    }
+    await check_teams(session, round_model.tournament_id, team_ids)
+    judge_ids = {
+        judge_id for debate in shown.values() for judge_id in debate.judge_roles
+    }
+    await check_judges(session, round_model.tournament_id, judge_ids)
+    now = await get_draw(session, round_id)
+    announcement = Announcement.of(shown)
+    changes = announcement.changes_to(now)
+    if changes != Changes():
         raise TabbitDrawChangedError(changes)
 
-    await _replace_announcement(session, round_model, now)
+    await _replace_announcement(session, round_model, shown)
+    return announcement
 
 
-async def announce_changes(
+async def is_any_preliminary_draw_announced(
     session: AsyncSession,
-    round_id: int,
-    changes: Changes,
-) -> None:
-    """Record that people have been told what has changed since the announcement.
-
-    Raises:
-        TabbitDrawUnannouncedError: If people have not been told about the draw.
-        TabbitChangesOutOfDateError: If those are not the changes there are now.
-    """
-    announcement = await get_announcement(session, round_id)
-    match announcement:
-        case Unannounced():
-            raise TabbitDrawUnannouncedError
-        case Announcement():
-            current = await list_changes_since(session, round_id, announcement)
-        case _:  # pragma: no cover
-            assert_never(announcement)
-    if changes != current:
-        raise TabbitChangesOutOfDateError(current)
-
-    round_model = await session.get_one(models.Round, round_id)
-    now = await _describe_draw(session, round_id)
-    await _replace_announcement(session, round_model, now)
+    tournament_id: int,
+) -> bool:
+    is_announced = await session.scalars(
+        select(
+            exists().where(
+                models.AnnouncedDraw.round_id == models.Round.id,
+                models.Round.tournament_id == tournament_id,
+                models.Round.kind == RoundKind.PRELIMINARY,
+            ),
+        ),
+    )
+    return is_announced.one()
 
 
 async def get_announcement(
     session: AsyncSession,
     round_id: int,
 ) -> Announcement | Unannounced:
-    room_rows = await session.execute(
-        select(
-            models.AnnouncedDebate.debate_id,
-            models.AnnouncedDebate.room_name,
-        ).where(models.AnnouncedDebate.round_id == round_id),
-    )
-    room_names = {DebateId(debate_id): room_name for debate_id, room_name in room_rows}
-    if len(room_names) == 0:
+    if await session.get(models.AnnouncedDraw, round_id) is None:
         return Unannounced()
 
-    seat_rows = await session.execute(
-        select(
-            models.AnnouncedJudge.judge_id,
-            models.AnnouncedJudge.debate_id,
-            models.AnnouncedJudge.role,
-        ).where(models.AnnouncedJudge.round_id == round_id),
+    round_model = await session.get_one(models.Round, round_id)
+    positions = round_model.format.rules.positions_announced(round_model.kind)
+    debates = await session.scalars(
+        select(models.AnnouncedDebate).where(
+            models.AnnouncedDebate.round_id == round_id,
+        ),
     )
-    seats = {
-        JudgeId(judge_id): Seat(debate_id=DebateId(debate_id), role=role)
-        for judge_id, debate_id, role in seat_rows
-    }
-    return Announcement(room_names=room_names, seats=seats)
+    teams = await session.scalars(
+        select(models.AnnouncedTeam).where(models.AnnouncedTeam.round_id == round_id),
+    )
+    team_ids = collections.defaultdict[int, dict[str, int | DeletedTeam]](dict)
+    for team in teams:
+        team_ids[team.debate_id][team.position_name] = (
+            DeletedTeam if team.team_id is None else team.team_id
+        )
+    judges = await session.scalars(
+        select(models.AnnouncedJudge).where(models.AnnouncedJudge.round_id == round_id),
+    )
+    judge_roles = collections.defaultdict[int, dict[JudgeId, JudgeRole]](dict)
+    for judge in judges:
+        judge_roles[judge.debate_id][JudgeId(judge.judge_id)] = judge.role
+    return Announcement(
+        {
+            DebateId(debate.debate_id): AnnouncedDebate(
+                room_name=debate.room_name,
+                team_ids={
+                    position: team_ids[debate.debate_id][position.name]
+                    for position in positions
+                    if position.name in team_ids[debate.debate_id]
+                },
+                judge_roles=judge_roles[debate.debate_id],
+            )
+            for debate in debates
+        },
+    )
 
 
 async def list_changes_since(
@@ -129,60 +143,71 @@ async def list_changes_since(
     round_id: int,
     announcement: Announcement,
 ) -> Changes:
-    now = await _describe_draw(session, round_id)
-    held = await _list_held_debates(session, round_id)
-    return announcement.changes_to(now, held)
+    now = await get_draw(session, round_id)
+    return announcement.changes_to(now)
 
 
-async def _describe_draw(session: AsyncSession, round_id: int) -> Announcement:
-    """Give what an announcement of a round's draw would tell people now."""
-    room_rows = await session.execute(
-        select(models.DebateRoom.debate_id, models.Room.name)
-        .join(models.DebateRoom.room)
-        .where(models.DebateRoom.round_id == round_id),
+async def get_draw(session: AsyncSession, round_id: int) -> Draw:
+    debates = await list_debates_in_rounds(session, [round_id])
+    by_status: dict[DebateStatus, dict[DebateId, DrawnDebate]] = {
+        status: {} for status in DebateStatus
+    }
+    for debate in debates:
+        by_status[debate.status][DebateId(debate.id)] = DrawnDebate(
+            room_name=debate.room.name,
+            positions=debate.debate.positions,
+            judge_roles=debate.judge_roles,
+        )
+    return Draw(
+        to_be_held=by_status[DebateStatus.TO_BE_HELD],
+        held=by_status[DebateStatus.HELD],
+        forfeited=by_status[DebateStatus.FORFEITED],
     )
-    room_names = {DebateId(debate_id): room_name for debate_id, room_name in room_rows}
-    seats = await list_seats(session, round_id)
-    return Announcement(room_names=room_names, seats=seats)
 
 
 async def _replace_announcement(
     session: AsyncSession,
     round_model: models.Round,
-    announcement: Announcement,
+    shown: Mapping[DebateId, DrawnDebate],
 ) -> None:
     await session.execute(
-        delete(models.AnnouncedDebate).where(
-            models.AnnouncedDebate.round_id == round_model.id,
+        delete(models.AnnouncedDraw).where(
+            models.AnnouncedDraw.round_id == round_model.id,
         ),
     )
+    session.add(models.AnnouncedDraw(round_id=round_model.id))
+    await session.flush()
     session.add_all(
         models.AnnouncedDebate(
             debate_id=debate_id,
             round_id=round_model.id,
-            room_name=room_name,
+            room_name=debate.room_name,
         )
-        for debate_id, room_name in announcement.room_names.items()
+        for debate_id, debate in shown.items()
     )
     await session.flush()
     session.add_all(
+        models.AnnouncedTeam(
+            debate_id=debate_id,
+            position_name=position.name,
+            team_id=team_id,
+            round_id=round_model.id,
+            tournament_id=round_model.tournament_id,
+            round_kind=round_model.kind,
+            format=round_model.format,
+        )
+        for debate_id, debate in shown.items()
+        for position, team_id in debate.positions.team_ids.items()
+    )
+    session.add_all(
         models.AnnouncedJudge(
-            debate_id=seat.debate_id,
+            debate_id=debate_id,
             judge_id=judge_id,
             round_id=round_model.id,
             tournament_id=round_model.tournament_id,
-            role=seat.role,
+            role=role,
         )
-        for judge_id, seat in announcement.seats.items()
+        for debate_id, debate in shown.items()
+        for judge_id, role in debate.judge_roles.items()
     )
     await session.flush()
-
-
-async def _list_held_debates(session: AsyncSession, round_id: int) -> set[DebateId]:
-    held_ids = await session.scalars(
-        select(models.Debate.id).where(
-            models.Debate.round_id == round_id,
-            models.Debate.ballot_revision > 0,
-        ),
-    )
-    return {DebateId(debate_id) for debate_id in held_ids}

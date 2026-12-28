@@ -21,6 +21,9 @@
                 <li><a href="{{ url_for('availability_page', slug=tournament.slug, grid='teams') }}">Availability</a></li>
                 <li><a href="{{ url_for('team_standings_page', slug=tournament.slug) }}">Team standings</a></li>
                 <li><a href="{{ url_for('speaker_standings_page', slug=tournament.slug) }}">Speaker standings</a></li>
+                {% if tournament.format.rules.has_replies %}
+                <li><a href="{{ url_for('reply_standings_page', slug=tournament.slug) }}">Reply standings</a></li>
+                {% endif %}
                 <li><a href="{{ url_for('tags_page', slug=tournament.slug) }}">Tags</a></li>
                 <li><a href="{{ url_for('breaks_page', slug=tournament.slug) }}">Breaks</a></li>
                 {% endif %}

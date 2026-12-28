@@ -1,0 +1,11 @@
+<ul>
+    {% for reason in refusal.changes %}
+    <li>{{ reason }}</li>
+    {% endfor %}
+    {% for obstacle in refusal.obstacles %}
+    <li>{{ obstacle.reason }} <a href="{{ url_for(obstacle.route_name, slug=tournament.slug, **obstacle.path) }}" target="_blank">{{ obstacle.remedy }}</a> first (opens in a new tab).</li>
+    {% endfor %}
+    {% for reason in refusal.faults %}
+    <li>{{ reason }}</li>
+    {% endfor %}
+</ul>

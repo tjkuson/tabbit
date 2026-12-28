@@ -5,6 +5,7 @@ import http
 import operator
 from collections.abc import Collection
 from collections.abc import Mapping
+from typing import Annotated
 from typing import Literal
 from typing import Self
 from typing import final
@@ -57,7 +58,10 @@ class InvalidInput(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     loc: list[str | int] = Field(
-        description="The part of the request, then the path to the value in it.",
+        description=(
+            "The part of the request, then the path to the value in it. Where a value "
+            "can be of several kinds, the kind that was sent comes before the field."
+        ),
         examples=[["body", "name"]],
     )
     msg: str = Field(
@@ -121,6 +125,26 @@ class SlugTaken(Refusal):
 
 
 @final
+class SettingNotInFormat(Refusal):
+    type: Literal["/problems/setting-not-in-format"] = "/problems/setting-not-in-format"
+    title: str = "The tournament's format does not have one of these settings."
+
+
+@final
+class PositionsNotInFormat(Refusal):
+    type: Literal["/problems/positions-not-in-format"] = (
+        "/problems/positions-not-in-format"
+    )
+    title: str = "The tournament's format has other positions."
+
+
+@final
+class EvenPanel(Refusal):
+    type: Literal["/problems/even-panel"] = "/problems/even-panel"
+    title: str = "A panel must have an odd number of judges with a vote."
+
+
+@final
 class SequenceTaken(Refusal):
     type: Literal["/problems/sequence-taken"] = "/problems/sequence-taken"
     title: str = "The sequence is already taken in this tournament."
@@ -139,9 +163,25 @@ class RoundNotFound(Refusal):
 
 
 @final
+class DebateNotFound(Refusal):
+    type: Literal["/problems/debate-not-found"] = "/problems/debate-not-found"
+    title: str = "The debate does not exist."
+
+
+@final
 class TeamNotFound(Refusal):
     type: Literal["/problems/team-not-found"] = "/problems/team-not-found"
     title: str = "The team does not exist."
+
+
+@final
+class TeamsNotFound(Refusal):
+    type: Literal["/problems/teams-not-found"] = "/problems/teams-not-found"
+    title: str = "Some of the teams are not in the tournament."
+    team_ids: list[int] = Field(
+        description="The IDs of those teams.",
+        examples=[[1, 2]],
+    )
 
 
 @final
@@ -193,19 +233,19 @@ class EarlierRoundUnfinished(Refusal):
     type: Literal["/problems/earlier-round-unfinished"] = (
         "/problems/earlier-round-unfinished"
     )
-    title: str = "Every earlier round needs a draw and all of its ballots."
+    title: str = "Every earlier round needs a draw and all of its results."
 
 
 @final
 class RoundFinished(Refusal):
     type: Literal["/problems/round-finished"] = "/problems/round-finished"
-    title: str = "Every debate in the round already has a ballot."
+    title: str = "Every debate in the round has been held or forfeited."
 
 
 @final
-class RoundHasBallots(Refusal):
-    type: Literal["/problems/round-has-ballots"] = "/problems/round-has-ballots"
-    title: str = "The round has ballots."
+class RoundHasResults(Refusal):
+    type: Literal["/problems/round-has-results"] = "/problems/round-has-results"
+    title: str = "The round has results."
 
 
 @final
@@ -233,13 +273,23 @@ class RoundHasJudges(Refusal):
 @final
 class JudgeOnDebate(Refusal):
     type: Literal["/problems/judge-on-debate"] = "/problems/judge-on-debate"
-    title: str = "The judge is on a debate."
+    title: str = "The judge is on a debate, or was absent from one that has a result."
 
 
 @final
-class SameJudge(Refusal):
-    type: Literal["/problems/same-judge"] = "/problems/same-judge"
-    title: str = "A judge cannot have a conflict with themselves."
+class ConflictKindNotFound(Refusal):
+    type: Literal["/problems/conflict-kind-not-found"] = (
+        "/problems/conflict-kind-not-found"
+    )
+    title: str = "The kind of conflict is not in the tournament."
+
+
+@final
+class ConflictAlreadyRecorded(Refusal):
+    type: Literal["/problems/conflict-already-recorded"] = (
+        "/problems/conflict-already-recorded"
+    )
+    title: str = "The two have a conflict of this kind already."
 
 
 @final
@@ -251,7 +301,7 @@ class TeamInDraw(Refusal):
 @final
 class SpeakerHasSpoken(Refusal):
     type: Literal["/problems/speaker-has-spoken"] = "/problems/speaker-has-spoken"
-    title: str = "The speaker has given a speech."
+    title: str = "A result names the speaker."
 
 
 @final
@@ -317,11 +367,37 @@ class JudgesUnavailable(Refusal):
 class JudgesHaveFeedback(Refusal):
     type: Literal["/problems/judges-have-feedback"] = "/problems/judges-have-feedback"
     title: str = (
-        "Some of the judges have given or received feedback in the debate that "
-        "they would leave."
+        "Some of the judges have given or received feedback in a debate that they "
+        "would leave."
     )
     judge_ids: list[int] = Field(
         description="The IDs of those judges.",
+        examples=[[1, 2]],
+    )
+
+
+@final
+class JudgesHaveBallots(Refusal):
+    type: Literal["/problems/judges-have-ballots"] = "/problems/judges-have-ballots"
+    title: str = (
+        "Some of the judges have given ballots in the debate where they would lose "
+        "their vote."
+    )
+    judge_ids: list[int] = Field(
+        description="The IDs of those judges.",
+        examples=[[1, 2]],
+    )
+
+
+@final
+class BallotsEntered(Refusal):
+    type: Literal["/problems/ballots-entered"] = "/problems/ballots-entered"
+    title: str = "A judge who is not in a debate's result would get a vote in it."
+    debate_ids: list[int] = Field(
+        description=(
+            "The IDs of those debates. Once a debate's result is deleted, any judge can "
+            "get a vote in it."
+        ),
         examples=[[1, 2]],
     )
 
@@ -364,7 +440,7 @@ class RoomShortage(Refusal):
 @final
 class DebatesNotInDraw(Refusal):
     type: Literal["/problems/debates-not-in-draw"] = "/problems/debates-not-in-draw"
-    title: str = "These are not the debates in the round's draw."
+    title: str = "Some of the debates are not in the round's draw."
 
 
 @final
@@ -377,13 +453,6 @@ class DrawChanged(Refusal):
 
 
 @final
-class ChangesOutOfDate(Refusal):
-    type: Literal["/problems/changes-out-of-date"] = "/problems/changes-out-of-date"
-    title: str = "These are not the changes since the draw was announced."
-    changes: Changes = Field(description="The changes since the draw was announced.")
-
-
-@final
 class ProposalOutOfDate(Refusal):
     type: Literal["/problems/proposal-out-of-date"] = "/problems/proposal-out-of-date"
     title: str = "These are not the moves that are proposed now."
@@ -393,7 +462,9 @@ class ProposalOutOfDate(Refusal):
 @final
 class DebateHeld(Refusal):
     type: Literal["/problems/debate-held"] = "/problems/debate-held"
-    title: str = "One of these debates has a ballot, so it cannot move."
+    title: str = (
+        "One of these debates has a result, so it keeps its room and its teams."
+    )
 
 
 @final
@@ -409,9 +480,9 @@ class RoomTaken(Refusal):
 
 
 @final
-class BallotChanged(Refusal):
-    type: Literal["/problems/ballot-changed"] = "/problems/ballot-changed"
-    title: str = "This does not correct the latest revision of the ballot."
+class DebateChanged(Refusal):
+    type: Literal["/problems/debate-changed"] = "/problems/debate-changed"
+    title: str = "The debate has changed since the revision that the request names."
 
 
 @final
@@ -421,11 +492,154 @@ class SpeakerNotOnTeam(Refusal):
 
 
 @final
-class BallotKindMismatch(Refusal):
-    type: Literal["/problems/ballot-kind-mismatch"] = "/problems/ballot-kind-mismatch"
+class JudgesWithoutVote(Refusal):
+    type: Literal["/problems/judges-without-vote"] = "/problems/judges-without-vote"
+    title: str = "Some of the judges are not on the debate, or are trainees in it."
+    judge_ids: list[int] = Field(
+        description=(
+            "The IDs of those judges. One who was absent and has left the debate can "
+            "be left out."
+        ),
+        examples=[[1, 2]],
+    )
+
+
+@final
+class JudgesWithoutBallot(Refusal):
+    type: Literal["/problems/judges-without-ballot"] = "/problems/judges-without-ballot"
     title: str = (
-        "A debate of a preliminary round takes a preliminary ballot, and one of an "
-        "elimination round takes an elimination ballot."
+        "Some judges with a vote have no ballot, and are not said to be absent."
+    )
+    judge_ids: list[int] = Field(
+        description="The IDs of those judges.",
+        examples=[[1, 2]],
+    )
+
+
+@final
+class DebateHasFeedback(Refusal):
+    type: Literal["/problems/debate-has-feedback"] = "/problems/debate-has-feedback"
+    title: str = "Somebody has given feedback on the debate, so it was held."
+
+
+@final
+class TeamWithdrew(Refusal):
+    type: Literal["/problems/team-withdrew"] = "/problems/team-withdrew"
+    title: str = "A team withdrew from the tournament before the debate."
+
+
+@final
+class DebateCannotBeMissed(Refusal):
+    type: Literal["/problems/debate-cannot-be-missed"] = (
+        "/problems/debate-cannot-be-missed"
+    )
+    title: str = (
+        "The team would miss a debate that has a result or feedback, or that the "
+        "format does not let it forfeit."
+    )
+
+
+@final
+class RoundMissedByTeam(Refusal):
+    type: Literal["/problems/round-missed-by-team"] = "/problems/round-missed-by-team"
+    title: str = "The round is the first that a team misses after withdrawing."
+
+
+@final
+class DrawMethodInUse(Refusal):
+    type: Literal["/problems/draw-method-in-use"] = "/problems/draw-method-in-use"
+    title: str = "A preliminary round is already drawn in another way."
+
+
+@final
+class BallotCountInUse(Refusal):
+    type: Literal["/problems/ballot-count-in-use"] = "/problems/ballot-count-in-use"
+    title: str = (
+        "An elimination round has teams that were ranked by how ballots are counted "
+        "now."
+    )
+
+
+@final
+class DebateWithoutWinner(Refusal):
+    type: Literal["/problems/debate-without-winner"] = "/problems/debate-without-winner"
+    title: str = "Both teams cannot be absent from an elimination debate."
+
+
+@final
+class SidesNotSet(Refusal):
+    type: Literal["/problems/sides-not-set"] = "/problems/sides-not-set"
+    title: str = "The teams have still to toss for their sides."
+
+
+@final
+class SidesDrawn(Refusal):
+    type: Literal["/problems/sides-drawn"] = "/problems/sides-drawn"
+    title: str = "The draw decides the sides in this debate, not a toss."
+
+
+@final
+class TeamsNotInDebate(Refusal):
+    type: Literal["/problems/teams-not-in-debate"] = "/problems/teams-not-in-debate"
+    title: str = "Some of these teams are not in the debate."
+
+
+@final
+class NoDrawInAdvance(Refusal):
+    type: Literal["/problems/no-draw-in-advance"] = "/problems/no-draw-in-advance"
+    title: str = "The tournament draws each round on its own."
+
+
+@final
+class DrawnInAdvance(Refusal):
+    type: Literal["/problems/drawn-in-advance"] = "/problems/drawn-in-advance"
+    title: str = "The tournament draws every preliminary round at once."
+
+
+@final
+class NoPreliminaryRounds(Refusal):
+    type: Literal["/problems/no-preliminary-rounds"] = "/problems/no-preliminary-rounds"
+    title: str = "The tournament has no preliminary rounds."
+
+
+@final
+class TeamsChangeBetweenRounds(Refusal):
+    type: Literal["/problems/teams-change-between-rounds"] = (
+        "/problems/teams-change-between-rounds"
+    )
+    title: str = "Some teams are available for only some of the preliminary rounds."
+    team_ids: list[int] = Field(
+        description="The IDs of those teams.",
+        examples=[[1, 2]],
+    )
+
+
+@final
+class TooManyRounds(Refusal):
+    type: Literal["/problems/too-many-rounds"] = "/problems/too-many-rounds"
+    title: str = "Some teams would meet twice, because there are too many rounds."
+    most: int = Field(
+        description="How many rounds there can be.",
+        examples=[9],
+    )
+
+
+@final
+class TeamsUnseeded(Refusal):
+    type: Literal["/problems/teams-unseeded"] = "/problems/teams-unseeded"
+    title: str = "Some teams are in no seeding group, though others are in one."
+    team_ids: list[int] = Field(
+        description="The IDs of the teams in no seeding group.",
+        examples=[[1, 2]],
+    )
+
+
+@final
+class ResultKindMismatch(Refusal):
+    type: Literal["/problems/result-kind-mismatch"] = "/problems/result-kind-mismatch"
+    title: str = (
+        "The result is not of the kind that the tournament's format takes in rounds "
+        "of this kind."
     )
 
 
@@ -448,6 +662,16 @@ class EliminationRound(Refusal):
 
 
 @final
+class RoomsNotFound(Refusal):
+    type: Literal["/problems/rooms-not-found"] = "/problems/rooms-not-found"
+    title: str = "Some of the rooms are not in the tournament."
+    room_ids: list[int] = Field(
+        description="The IDs of those rooms.",
+        examples=[[1, 2]],
+    )
+
+
+@final
 class TagsNotFound(Refusal):
     type: Literal["/problems/tags-not-found"] = "/problems/tags-not-found"
     title: str = "Some of the tags are not in the tournament."
@@ -461,6 +685,18 @@ class TagsNotFound(Refusal):
 class TagInUse(Refusal):
     type: Literal["/problems/tag-in-use"] = "/problems/tag-in-use"
     title: str = "A break category has a rule about the tag."
+
+
+@final
+class NoPreparedRounds(Refusal):
+    type: Literal["/problems/no-prepared-rounds"] = "/problems/no-prepared-rounds"
+    title: str = "The tournament's format has no prepared rounds."
+
+
+@final
+class NoSeededRounds(Refusal):
+    type: Literal["/problems/no-seeded-rounds"] = "/problems/no-seeded-rounds"
+    title: str = "The tournament's format has no seeded rounds."
 
 
 @final
@@ -502,7 +738,7 @@ class PreliminaryRoundUnfinished(Refusal):
     type: Literal["/problems/preliminary-round-unfinished"] = (
         "/problems/preliminary-round-unfinished"
     )
-    title: str = "Every preliminary round needs a draw and all of its ballots."
+    title: str = "Every preliminary round needs a draw and all of its results."
 
 
 @final
@@ -511,6 +747,14 @@ class EarlierBreakNotMade(Refusal):
         "/problems/earlier-break-not-made"
     )
     title: str = "The break of every earlier category must be made first."
+
+
+@final
+class BreakSizeNotAllowed(Refusal):
+    type: Literal["/problems/break-size-not-allowed"] = (
+        "/problems/break-size-not-allowed"
+    )
+    title: str = "The tournament's format has no break of this size."
 
 
 @final
@@ -559,11 +803,24 @@ class BreakRoundNotReady(Refusal):
 
 
 @final
+class BreaksOutOfDate(Refusal):
+    type: Literal["/problems/breaks-out-of-date"] = "/problems/breaks-out-of-date"
+    title: str = "Some of the breaks no longer have the best teams that can break."
+    break_category_ids: list[int] = Field(
+        description=(
+            "The IDs of the categories. Make each break again, or give the break as it "
+            "is now in `kept_breaks`."
+        ),
+        examples=[[42]],
+    )
+
+
+@final
 class TeamInMultipleDebates(Refusal):
     type: Literal["/problems/team-in-multiple-debates"] = (
         "/problems/team-in-multiple-debates"
     )
-    title: str = "A team would be in the debates of more than one break category."
+    title: str = "A team would be in more than one debate."
     team_ids: list[int] = Field(
         description="The IDs of the teams that would be in more than one debate.",
         examples=[[1, 2]],
@@ -574,6 +831,26 @@ class TeamInMultipleDebates(Refusal):
 class FeedbackNotTaken(Refusal):
     type: Literal["/problems/feedback-not-taken"] = "/problems/feedback-not-taken"
     title: str = "This debate takes no feedback from this giver on this judge."
+
+
+@final
+class FeedbackAlreadyGiven(Refusal):
+    type: Literal["/problems/feedback-already-given"] = (
+        "/problems/feedback-already-given"
+    )
+    title: str = "The giver has given feedback on this judge in the debate already."
+
+
+@final
+class GiverNotInDebate(Refusal):
+    type: Literal["/problems/giver-not-in-debate"] = "/problems/giver-not-in-debate"
+    title: str = "The team or judge who gives the feedback is not in the debate."
+
+
+@final
+class JudgeNotOnDebate(Refusal):
+    type: Literal["/problems/judge-not-on-debate"] = "/problems/judge-not-on-debate"
+    title: str = "The judge whom the feedback is on is not on the debate."
 
 
 def not_found_response(name: str) -> APIRouterResponses:
@@ -593,9 +870,13 @@ def conflict_response(
     """Describe the refusals of an operation, which `type` tells apart."""
     refusals = [refusal, *other_refusals]
     titles = [refusal.model_fields["title"].default for refusal in refusals]
+    model = functools.reduce(operator.or_, refusals)
+    if len(other_refusals) > 0:
+        by_type = Field(discriminator="type")
+        model = Annotated[model, by_type]  # ty: ignore[invalid-type-form]
     return {
         http.HTTPStatus.CONFLICT: {
-            "model": functools.reduce(operator.or_, refusals),
+            "model": model,
             "description": "\n".join(f"- {title}" for title in titles),
         },
     }

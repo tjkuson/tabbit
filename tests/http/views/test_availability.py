@@ -1,4 +1,5 @@
 import http
+import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,7 +9,15 @@ from tabbit.testing import http_client
 
 def _add_tournament(client: TestClient) -> None:
     """Add a tournament with three rounds, four teams, two judges, and two rooms."""
-    client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 3})
+    client.post(
+        "/",
+        data={
+            "name": "Manchester IV",
+            "slug": "iv",
+            "rounds": 3,
+            "format": "british_parliamentary",
+        },
+    )
     client.post("/tournaments/iv/institutions", data={"names": "Manchester\nZagreb"})
     for team, speaker in (
         ("Manchester A", "Alan Turing"),
@@ -20,13 +29,11 @@ def _add_tournament(client: TestClient) -> None:
             "/tournaments/iv/teams",
             data={
                 "name": team,
-                "first_speaker": speaker,
-                "first_institution_id": "none",
-                "second_speaker": "Emmeline Pankhurst",
-                "second_institution_id": "none",
+                "speaker_names": [speaker, "Emmeline Pankhurst"],
+                "institution_ids": ["none", "none"],
             },
         )
-    for judge, institution_id in (("Marie Stopes", "1"), ("Ivana Horvat", "2")):
+    for judge, institution_id in (("Mary Somerville", "1"), ("Ivana Horvat", "2")):
         client.post(
             "/tournaments/iv/judges",
             data={
@@ -39,8 +46,20 @@ def _add_tournament(client: TestClient) -> None:
     client.post("/tournaments/iv/rooms", data={"names": "Room 3.204\nRoom 4.209"})
 
 
-def _save_first_ballot(client: TestClient) -> None:
-    """Draw Round 1 and save a ballot for its first debate, or its only one."""
+def _give_draw(client: TestClient, *, room_name: str) -> str:
+    """Give debate 1 in a room, without judges, as the form on the draw page does."""
+    debate = client.get("/api/v1/debates/1").json()
+    announced = {
+        "debate_id": 1,
+        "room_name": room_name,
+        "team_ids": debate["team_ids"],
+        "judges": [],
+    }
+    return json.dumps({"debates": [announced]}, separators=(",", ":"))
+
+
+def _save_first_result(client: TestClient) -> None:
+    """Draw Round 1 and save a result for its first debate, or its only one."""
     client.post("/tournaments/iv/rounds/1/draw")
     team_ids = client.get("/api/v1/debates/1").json()["team_ids"]
     points = {
@@ -54,16 +73,20 @@ def _save_first_ballot(client: TestClient) -> None:
         for position, team_id in team_ids.items()
     }
     client.put(
-        "/api/v1/debates/1/ballot",
-        json={"type": "preliminary", "revision": 0, "speeches": speeches},
+        "/api/v1/debates/1/result",
+        json={
+            "type": "british_parliamentary_preliminary",
+            "revision": 0,
+            "speeches": speeches,
+        },
     ).raise_for_status()
 
 
 @pytest.mark.parametrize(
     ("grid", "unticked"),
     [
-        ("teams", {"team_id": 1, "is_available": False}),
-        ("judges", {"judge_id": 1, "availability": "unavailable", "score": 8}),
+        ("teams", {"team_id": 1, "is_available": False, "has_withdrawn": False}),
+        ("judges", {"judge_id": 1, "availability": "unavailable"}),
         ("rooms", {"room_id": 1, "is_available": False}),
     ],
 )
@@ -73,15 +96,16 @@ def test_box_is_for_one_round(grid: str, unticked: dict[str, object]) -> None:
         _add_tournament(client)
         box = f"/tournaments/iv/availability/{grid}/1/rounds/2"
         client.post(box, data={"shown_round_ids": "[1, 2, 3]"})
-        other_round = client.get(f"/api/v1/rounds/1/{grid}").json()
-        after_untick = client.get(f"/api/v1/rounds/2/{grid}").json()
+        other_round = client.get("/api/v1/rounds/1/availability").json()
+        after_untick = client.get("/api/v1/rounds/2/availability").json()
         client.post(
             box,
             data={"is_available": "true", "shown_round_ids": "[1, 2, 3]"},
         )
-        after_tick = client.get(f"/api/v1/rounds/2/{grid}").json()
+        after_tick = client.get("/api/v1/rounds/2/availability").json()
 
-    assert [row for row in after_untick if row not in other_round] == [unticked]
+    changed = [row for row in after_untick[grid] if row not in other_round[grid]]
+    assert changed == [unticked]
     assert after_tick == other_round
 
 
@@ -89,11 +113,14 @@ def test_grid_shows_who_misses_which_round() -> None:
     """Every box is ticked, apart from the one for the round that a judge misses."""
     with http_client() as client:
         _add_tournament(client)
-        client.put("/api/v1/rounds/2/judges/1", json={"is_available": False})
+        client.patch(
+            "/api/v1/rounds/2/availability",
+            json={"judges": [{"judge_id": 1, "is_available": False}]},
+        )
         page = client.get("/tournaments/iv/availability/judges").text
 
     _, after_label = page.split(
-        'aria-label="Marie Stopes (Manchester, chair), Round 2"'
+        'aria-label="Mary Somerville (Manchester, chair), Round 2"'
     )
     box, _ = after_label.split(">", maxsplit=1)
     assert "checked" not in box
@@ -119,7 +146,7 @@ def test_many_boxes_change_together() -> None:
             },
         ).raise_for_status()
         rounds = [
-            client.get(f"/api/v1/rounds/{round_id}/rooms").json()
+            client.get(f"/api/v1/rounds/{round_id}/availability").json()["rooms"]
             for round_id in (1, 2, 3, 4)
         ]
 
@@ -155,7 +182,7 @@ def test_first_round_comes_before_the_last() -> None:
     ("grid", "search", "listed", "left_out"),
     [
         ("teams", "turing", "Manchester A", "Oxford A"),
-        ("judges", "zagreb", "Ivana Horvat", "Marie Stopes"),
+        ("judges", "zagreb", "Ivana Horvat", "Mary Somerville"),
         ("rooms", "room 3", "Room 3.204", "Room 4.209"),
     ],
 )
@@ -184,7 +211,7 @@ def test_judges_with_the_same_name_can_be_told_apart() -> None:
         client.post(
             "/tournaments/iv/judges",
             data={
-                "name": "Marie Stopes",
+                "name": "Mary Somerville",
                 "institution_id": "none",
                 "highest_role": "trainee",
                 "base_score": 2,
@@ -192,8 +219,8 @@ def test_judges_with_the_same_name_can_be_told_apart() -> None:
         )
         page = client.get("/tournaments/iv/availability/judges")
 
-    assert "Marie Stopes (Manchester, chair)" in page.text
-    assert "Marie Stopes (trainee)" in page.text
+    assert "Mary Somerville (Manchester, chair)" in page.text
+    assert "Mary Somerville (trainee)" in page.text
 
 
 @pytest.mark.parametrize("grid", ["teams", "judges", "rooms"])
@@ -218,7 +245,7 @@ def test_drawn_round_keeps_its_teams() -> None:
             "/tournaments/iv/availability/teams/4/rounds/1",
             data={"shown_round_ids": "[1, 2, 3]"},
         )
-        teams = client.get("/api/v1/rounds/1/teams").json()
+        teams = client.get("/api/v1/rounds/1/availability").json()["teams"]
 
     assert page.text.count('type="checkbox"') == 8
     assert "Round 1" not in page.text
@@ -233,7 +260,7 @@ def test_drawn_round_keeps_its_teams() -> None:
 @pytest.mark.parametrize(
     ("grid", "kept"),
     [
-        ("judges", {"judge_id": 1, "availability": "available", "score": 8}),
+        ("judges", {"judge_id": 1, "availability": "available"}),
         ("rooms", {"room_id": 1, "is_available": True}),
     ],
 )
@@ -246,18 +273,18 @@ def test_finished_round_keeps_its_judges_and_rooms(
         _add_tournament(client)
         client.post("/tournaments/iv/rounds/1/draw")
         drawn = client.get(f"/tournaments/iv/availability/{grid}")
-        _save_first_ballot(client)
+        _save_first_result(client)
         finished = client.get(f"/tournaments/iv/availability/{grid}")
         refused = client.post(
             f"/tournaments/iv/availability/{grid}/1/rounds/1",
             data={"shown_round_ids": "[1, 2, 3]"},
         )
-        rows = client.get(f"/api/v1/rounds/1/{grid}").json()
+        availability = client.get("/api/v1/rounds/1/availability").json()
 
     assert drawn.text.count('type="checkbox"') == 6
     assert finished.text.count('type="checkbox"') == 4
     assert refused.status_code == http.HTTPStatus.CONFLICT
-    assert kept in rows
+    assert kept in availability[grid]
 
 
 def test_debates_keep_enough_rooms() -> None:
@@ -289,11 +316,7 @@ def test_moved_debate_is_pointed_out() -> None:
         client.post("/tournaments/iv/rounds/1/draw")
         client.post(
             "/tournaments/iv/rounds/1/draw/announcement",
-            data={
-                "draw": (
-                    '{"debates":[{"debate_id":1,"room_name":"Room 3.204","judges":[]}]}'
-                ),
-            },
+            data={"draw": _give_draw(client, room_name="Room 3.204")},
         ).raise_for_status()
         box = "/tournaments/iv/availability/rooms/1/rounds/1"
         unticked = client.post(box, data={"shown_round_ids": "[1, 2, 3]"})
@@ -303,11 +326,7 @@ def test_moved_debate_is_pointed_out() -> None:
         )
         client.post(
             "/tournaments/iv/rounds/1/draw/announcement",
-            data={
-                "draw": (
-                    '{"debates":[{"debate_id":1,"room_name":"Room 4.209","judges":[]}]}'
-                ),
-            },
+            data={"draw": _give_draw(client, room_name="Room 4.209")},
         ).raise_for_status()
         announced = client.get("/tournaments/iv/availability/rooms")
 
@@ -338,7 +357,7 @@ def test_judge_on_a_debate_who_can_no_longer_come_is_pointed_out() -> None:
 
 @pytest.mark.parametrize(
     ("deleted", "box"),
-    [("judges/1", "Round 2"), ("rounds/2", "Marie Stopes (Manchester, chair)")],
+    [("judges/1", "Round 2"), ("rounds/2", "Mary Somerville (Manchester, chair)")],
 )
 def test_tick_for_something_deleted_is_refused(deleted: str, box: str) -> None:
     """The judge or the round was deleted after the page was opened."""
@@ -369,7 +388,15 @@ def test_tick_for_something_deleted_is_refused(deleted: str, box: str) -> None:
 def test_refusal_is_shown_without_any_rounds() -> None:
     """The last round was deleted after the page was opened."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         client.post("/tournaments/iv/rooms", data={"names": "Room 3.204"})
         client.post("/tournaments/iv/rounds/1/delete").raise_for_status()
         refused = client.post(
@@ -394,7 +421,7 @@ def test_tick_is_saved_from_a_page_without_every_round() -> None:
             "/tournaments/iv/availability/judges/1/rounds/2",
             data={"shown_round_ids": "[1, 2]"},
         )
-        judges = client.get("/api/v1/rounds/2/judges").json()
+        judges = client.get("/api/v1/rounds/2/availability").json()["judges"]
 
     assert response.status_code == http.HTTPStatus.OK
     assert "The rounds have changed since you opened this page" in response.text
@@ -435,7 +462,7 @@ def test_totals_show_what_a_round_is_short_of() -> None:
     assert "3 (add 1)" in short_of_teams.text
 
 
-def test_debates_with_ballots_need_nothing_more() -> None:
+def test_debates_with_results_need_nothing_more() -> None:
     """Their rooms can go, and only the other debates are waiting for a chair."""
     with http_client() as client:
         _add_tournament(client)
@@ -444,17 +471,15 @@ def test_debates_with_ballots_need_nothing_more() -> None:
                 "/tournaments/iv/teams",
                 data={
                     "name": team,
-                    "first_speaker": "Rosalind Franklin",
-                    "first_institution_id": "none",
-                    "second_speaker": "Niels Bohr",
-                    "second_institution_id": "none",
+                    "speaker_names": ["Rosalind Franklin", "Niels Bohr"],
+                    "institution_ids": ["none", "none"],
                 },
             ).raise_for_status()
-        _save_first_ballot(client)
+        _save_first_result(client)
         room_id = client.get("/api/v1/debates/1").json()["room_id"]
-        client.put(
-            f"/api/v1/rounds/1/rooms/{room_id}",
-            json={"is_available": False},
+        client.patch(
+            "/api/v1/rounds/1/availability",
+            json={"rooms": [{"room_id": room_id, "is_available": False}]},
         ).raise_for_status()
         page = client.get("/tournaments/iv/availability/rooms")
 
@@ -480,12 +505,17 @@ def test_round_counts_what_it_can_use() -> None:
         _add_tournament(client)
         client.post(
             "/",
-            data={"name": "Zagreb Open", "slug": "zagrebopen", "rounds": 1},
+            data={
+                "name": "Zagreb Open",
+                "slug": "zagrebopen",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
         )
         client.post("/tournaments/zagrebopen/rooms", data={"names": "Room 1\nRoom 2"})
-        client.put(
-            "/api/v1/rounds/2/judges/1",
-            json={"is_available": False},
+        client.patch(
+            "/api/v1/rounds/2/availability",
+            json={"judges": [{"judge_id": 1, "is_available": False}]},
         ).raise_for_status()
         first = client.get("/tournaments/iv/rounds/1")
         second = client.get("/tournaments/iv/rounds/2")

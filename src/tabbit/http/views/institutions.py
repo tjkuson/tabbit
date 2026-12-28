@@ -146,7 +146,6 @@ async def _institutions_context(
     tournament: Tournament,
     institutions: list[Institution],
 ) -> dict[str, object]:
-    """Find what the page shows, apart from a new name that was refused."""
     used_ids = await crud.list_used_institution_ids(session, tournament.id)
     return {
         "tournament": tournament,

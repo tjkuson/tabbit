@@ -46,7 +46,12 @@ class Speakers(enum.Enum):
 @final
 @dataclass(frozen=True, slots=True)
 class EveryTeam:
-    pass
+    @property
+    def tag_ids(self) -> frozenset[int]:
+        return frozenset()
+
+    def is_met_by(self, _tag_ids_of_each_speaker: Collection[Collection[int]]) -> bool:
+        return True
 
 
 @final
@@ -75,23 +80,10 @@ class TagRule:
 type Eligibility = EveryTeam | TagRule
 
 
-def is_eligible(
-    eligibility: Eligibility,
-    tag_ids_of_each_speaker: Collection[Collection[int]],
-) -> bool:
-    match eligibility:
-        case EveryTeam():
-            return True
-        case TagRule():
-            return eligibility.is_met_by(tag_ids_of_each_speaker)
-        case _:  # pragma: no cover
-            assert_never(eligibility)
-
-
 @final
 @dataclass(frozen=True, slots=True)
 class Contender:
-    """The team can break in the category."""
+    pass
 
 
 @final
@@ -108,18 +100,39 @@ class BreaksEarlier:
     category_id: int
 
 
-type Prospect = Contender | Excluded | BreaksEarlier
+@final
+@dataclass(frozen=True, slots=True)
+class TooManySubstitutes:
+    """The format's rules keep the team out, as it has given too many of them."""
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class Withdrew:
+    """The team left the tournament before all of its preliminary debates."""
+
+
+type RuledOut = TooManySubstitutes | Withdrew
+
+type Prospect = Contender | Excluded | RuledOut | BreaksEarlier
 
 
 def prospect_of(
     team_id: int,
     *,
     excluded: Collection[int],
+    ruled_out: Mapping[int, RuledOut],
     breaks_earlier: Mapping[int, int],
 ) -> Prospect:
-    """`breaks_earlier` has the earliest category keeping each team out, by team ID."""
+    """Say whether a team can break in a category.
+
+    `ruled_out` has the reasons that the format's rules keep teams out, by team ID.
+    `breaks_earlier` has the earliest category keeping each team out.
+    """
     if team_id in excluded:
         return Excluded()
+    if team_id in ruled_out:
+        return ruled_out[team_id]
     if team_id in breaks_earlier:
         return BreaksEarlier(category_id=breaks_earlier[team_id])
     return Contender()

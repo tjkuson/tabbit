@@ -20,7 +20,12 @@ def test_incomplete_form_returns_html() -> None:
     with http_client() as client:
         response = client.post(
             "/",
-            data={"name": " ", "slug": "manchesteriv", "rounds": 1},
+            data={
+                "name": " ",
+                "slug": "manchesteriv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
         )
 
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT

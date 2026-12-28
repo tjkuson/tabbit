@@ -73,7 +73,7 @@ async def rooms_page(
     tournament: TournamentDep,
     session: SessionDep,
 ) -> Response:
-    rooms = await crud.list_rooms_in_tournament(session, tournament.id)
+    rooms = await crud.list_rooms(session, tournament.id)
     return templates.TemplateResponse(
         request=request,
         name="rooms.html",
@@ -98,7 +98,7 @@ async def add_rooms(
     try:
         await crud.add_rooms(session, tournament.id, names)
     except TabbitRoomNameTakenError as exc:
-        rooms = await crud.list_rooms_in_tournament(session, tournament.id)
+        rooms = await crud.list_rooms(session, tournament.id)
         return templates.TemplateResponse(
             request=request,
             name="rooms.html",
@@ -176,7 +176,7 @@ async def move_room(
     session: SessionDep,
 ) -> Response:
     """Move a room to a position in the list, or to the end if the list is shorter."""
-    rooms = await crud.list_rooms_in_tournament(session, tournament.id)
+    rooms = await crud.list_rooms(session, tournament.id)
     order = [other.id for other in rooms if other != room]
     order.insert(form.position - 1, room.id)
     await crud.order_rooms(session, tournament.id, order)

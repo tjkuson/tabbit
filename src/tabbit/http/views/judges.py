@@ -19,12 +19,15 @@ from tabbit.database.operations import feedback as feedback_crud
 from tabbit.database.operations import judge as crud
 from tabbit.database.operations import judge_score as score_crud
 from tabbit.database.operations import team as team_crud
-from tabbit.database.operations.conflict import TabbitSameJudgeError
-from tabbit.database.operations.conflict_kind import TabbitConflictKindNotFoundError
 from tabbit.database.operations.institution import TabbitInstitutionNotFoundError
 from tabbit.database.operations.judge import TabbitJudgeOnDebateError
 from tabbit.database.operations.round import TabbitRoundNotFoundError
-from tabbit.database.operations.speaker import TabbitSpeakersNotFoundError
+from tabbit.database.schemas.conflict import JudgeAndInstitution
+from tabbit.database.schemas.conflict import JudgeAndJudge
+from tabbit.database.schemas.conflict import JudgeAndSpeaker
+from tabbit.database.schemas.conflict import ListRecordedConflictsQuery
+from tabbit.database.schemas.conflict import TabbitSameJudgeError
+from tabbit.database.schemas.feedback import ListFeedbackQuery
 from tabbit.database.schemas.judge import JudgeCreate
 from tabbit.database.schemas.judge import JudgeDetails
 from tabbit.database.schemas.judge import JudgePatch
@@ -32,16 +35,15 @@ from tabbit.database.schemas.judge import ScoreChange
 from tabbit.database.session import SessionDep
 from tabbit.debating.judges import JUDGE_SCORES
 from tabbit.debating.judges import JudgeRole
-from tabbit.debating.judges import TabbitJudgesNotFoundError
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.judge import JudgeScore
+from tabbit.http.views.conflicts import record_conflict
 from tabbit.http.views.dependencies import ConflictKindsDep
 from tabbit.http.views.dependencies import InstitutionsDep
 from tabbit.http.views.dependencies import RoundsDep
 from tabbit.http.views.dependencies import TournamentDep
-from tabbit.http.views.feedback import show_feedback_from_judges
-from tabbit.http.views.feedback import show_feedback_from_teams
+from tabbit.http.views.feedback import ShownFeedback
 from tabbit.http.views.forms import InstitutionChoice
 from tabbit.http.views.templating import templates
 
@@ -166,20 +168,19 @@ async def judge_page(
     session: SessionDep,
 ) -> Response:
     teams = await team_crud.list_team_details(session, tournament.id)
-    judges = await crud.list_judges_in_tournament(session, tournament.id)
+    judges = await crud.list_judges(session, tournament.id)
     other_judges = [other for other in judges if other.id != judge.id]
     latest_scores = await score_crud.list_latest_scores(session, tournament.id)
     score_changes = await score_crud.list_score_changes(session, judge.id)
     debates = await debate_crud.list_debate_details_with_judge(session, judge.id)
-    from_teams = await feedback_crud.list_feedback_from_teams_on_judge(
+    received = await feedback_crud.list_feedback(
         session,
-        judge.id,
+        ListFeedbackQuery(tournament.id, judge_id=judge.id),
     )
-    from_judges = await feedback_crud.list_feedback_from_judges_on_judge(
+    given = await feedback_crud.list_feedback(
         session,
-        judge.id,
+        ListFeedbackQuery(tournament.id, from_judge_id=judge.id),
     )
-    given = await feedback_crud.list_feedback_given_by_judge(session, judge.id)
     return templates.TemplateResponse(
         request=request,
         name="judge.html",
@@ -189,10 +190,9 @@ async def judge_page(
             "score": latest_scores[judge.id],
             "rounds": {round_.id: round_ for round_ in rounds},
             "score_changes": score_changes,
-            "from_teams": show_feedback_from_teams(from_teams, debates, judges),
-            "from_judges": show_feedback_from_judges(from_judges, debates, judges),
-            "given": show_feedback_from_judges(given, debates, judges),
-            "rounds_judged": [details.round for details in debates],
+            "received": ShownFeedback.of(received, debates, judges),
+            "given": ShownFeedback.of(given, debates, judges),
+            "rounds_placed": [details.round for details in debates],
             "teams": teams,
             "other_judges": other_judges,
             "institutions": institutions,
@@ -289,40 +289,8 @@ async def record_judge_institution_conflict(
     form: Annotated[JudgeInstitutionConflictForm, Form()],
     session: SessionDep,
 ) -> Response:
-    try:
-        await conflict_crud.record_judge_institution_conflict(
-            session,
-            judge.id,
-            form.institution_id,
-            form.kind_id,
-        )
-    except (TabbitInstitutionNotFoundError, TabbitConflictKindNotFoundError) as exc:
-        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
-
-    return RedirectResponse(
-        request.url_for("judge_page", slug=tournament.slug, judge_id=judge.id),
-        status_code=http.HTTPStatus.SEE_OTHER,
-    )
-
-
-@judges_router.post(
-    "/{judge_id:int}/institution-conflicts/{institution_id:int}/{kind_id:int}/delete"
-)
-async def remove_judge_institution_conflict(
-    request: Request,
-    tournament: TournamentDep,
-    judge: JudgeDep,
-    institution_id: PositiveInt64,
-    kind_id: PositiveInt64,
-    session: SessionDep,
-) -> Response:
-    """Removing a conflict twice does no harm."""
-    await conflict_crud.remove_judge_institution_conflict(
-        session,
-        judge.id,
-        institution_id,
-        kind_id,
-    )
+    between = JudgeAndInstitution(judge.id, form.institution_id)
+    await record_conflict(session, form.kind_id, between)
     return RedirectResponse(
         request.url_for("judge_page", slug=tournament.slug, judge_id=judge.id),
         status_code=http.HTTPStatus.SEE_OTHER,
@@ -337,40 +305,8 @@ async def record_judge_speaker_conflict(
     form: Annotated[JudgeSpeakerConflictForm, Form()],
     session: SessionDep,
 ) -> Response:
-    try:
-        await conflict_crud.record_judge_speaker_conflict(
-            session,
-            judge.id,
-            form.speaker_id,
-            form.kind_id,
-        )
-    except (TabbitSpeakersNotFoundError, TabbitConflictKindNotFoundError) as exc:
-        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
-
-    return RedirectResponse(
-        request.url_for("judge_page", slug=tournament.slug, judge_id=judge.id),
-        status_code=http.HTTPStatus.SEE_OTHER,
-    )
-
-
-@judges_router.post(
-    "/{judge_id:int}/speaker-conflicts/{speaker_id:int}/{kind_id:int}/delete"
-)
-async def remove_judge_speaker_conflict(
-    request: Request,
-    tournament: TournamentDep,
-    judge: JudgeDep,
-    speaker_id: PositiveInt64,
-    kind_id: PositiveInt64,
-    session: SessionDep,
-) -> Response:
-    """Removing a conflict twice does no harm."""
-    await conflict_crud.remove_judge_speaker_conflict(
-        session,
-        judge.id,
-        speaker_id,
-        kind_id,
-    )
+    between = JudgeAndSpeaker(judge.id, form.speaker_id)
+    await record_conflict(session, form.kind_id, between)
     return RedirectResponse(
         request.url_for("judge_page", slug=tournament.slug, judge_id=judge.id),
         status_code=http.HTTPStatus.SEE_OTHER,
@@ -386,43 +322,31 @@ async def record_judge_judge_conflict(
     session: SessionDep,
 ) -> Response:
     try:
-        await conflict_crud.record_judge_judge_conflict(
-            session,
-            judge.id,
-            form.other_judge_id,
-            form.kind_id,
-        )
-    except (
-        TabbitSameJudgeError,
-        TabbitJudgesNotFoundError,
-        TabbitConflictKindNotFoundError,
-    ) as exc:
+        between = JudgeAndJudge(frozenset({judge.id, form.other_judge_id}))
+    except TabbitSameJudgeError as exc:
         raise HTTPException(http.HTTPStatus.CONFLICT) from exc
 
+    await record_conflict(session, form.kind_id, between)
     return RedirectResponse(
         request.url_for("judge_page", slug=tournament.slug, judge_id=judge.id),
         status_code=http.HTTPStatus.SEE_OTHER,
     )
 
 
-@judges_router.post(
-    "/{judge_id:int}/judge-conflicts/{other_judge_id:int}/{kind_id:int}/delete"
-)
-async def remove_judge_judge_conflict(
+@judges_router.post("/{judge_id:int}/conflicts/{conflict_id:int}/delete")
+async def remove_conflict_of_judge(
     request: Request,
     tournament: TournamentDep,
     judge: JudgeDep,
-    other_judge_id: PositiveInt64,
-    kind_id: PositiveInt64,
+    conflict_id: PositiveInt64,
     session: SessionDep,
 ) -> Response:
-    """Removing a conflict twice does no harm."""
-    await conflict_crud.remove_judge_judge_conflict(
-        session,
-        judge.id,
-        other_judge_id,
-        kind_id,
-    )
+    query = ListRecordedConflictsQuery(tournament.id, judge_id=judge.id)
+    conflicts = await conflict_crud.list_recorded_conflicts(session, query)
+    if conflict_id not in {conflict.id for conflict in conflicts}:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND)
+
+    await conflict_crud.remove_conflict(session, conflict_id)
     return RedirectResponse(
         request.url_for("judge_page", slug=tournament.slug, judge_id=judge.id),
         status_code=http.HTTPStatus.SEE_OTHER,

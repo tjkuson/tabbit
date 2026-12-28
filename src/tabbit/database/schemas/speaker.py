@@ -10,6 +10,7 @@ class SpeakerCreate:
     team_id: int
     institution_id: int | None
     name: str
+    tag_ids: frozenset[int] = frozenset()
 
 
 @final
@@ -20,6 +21,7 @@ class Speaker:
     team_id: int
     institution_id: int | None
     name: str
+    tag_ids: frozenset[int]
 
 
 @final
@@ -27,13 +29,12 @@ class Speaker:
 class SpeakerPatch:
     institution_id: int | Unset | None = Unset
     name: str | Unset = Unset
+    tag_ids: frozenset[int] | Unset = Unset
 
 
 @final
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ListSpeakersQuery:
-    offset: int
-    limit: int
-    name: str | None = None
-    team_id: int | None = None
-    tournament_id: int | None = None
+    tournament_id: int
+    team_id: int | None
+    tag_id: int | None

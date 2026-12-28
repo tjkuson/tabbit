@@ -1,8 +1,13 @@
 from dataclasses import dataclass
 from typing import final
 
+from tabbit.debating.feedback import FeedbackExpectations
+from tabbit.debating.formats import Format
+from tabbit.debating.formats import Regulations
 from tabbit.debating.judges import PanelInstitutionRule
 from tabbit.debating.judges import SameInstitutionRule
+from tabbit.debating.wsdc import BallotCount
+from tabbit.debating.wsdc import DrawMethod
 from tabbit.sentinel import Unset
 
 
@@ -14,6 +19,8 @@ class TournamentCreate:
     slug: str
     same_institution_rule: SameInstitutionRule
     panel_institution_rule: PanelInstitutionRule
+    feedback_expectations: FeedbackExpectations
+    regulations: Regulations
 
 
 @final
@@ -23,8 +30,11 @@ class Tournament:
     name: str
     abbreviation: str | None
     slug: str
+    format: Format
     same_institution_rule: SameInstitutionRule
     panel_institution_rule: PanelInstitutionRule
+    feedback_expectations: FeedbackExpectations
+    regulations: Regulations
 
 
 @final
@@ -35,11 +45,6 @@ class TournamentPatch:
     slug: str | Unset = Unset
     same_institution_rule: SameInstitutionRule | Unset = Unset
     panel_institution_rule: PanelInstitutionRule | Unset = Unset
-
-
-@final
-@dataclass(frozen=True, slots=True)
-class ListTournamentsQuery:
-    offset: int
-    limit: int
-    name: str | None = None
+    feedback_expectations: FeedbackExpectations | Unset = Unset
+    draw_method: DrawMethod | Unset = Unset
+    ballot_count: BallotCount | Unset = Unset

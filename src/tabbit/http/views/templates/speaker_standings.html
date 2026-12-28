@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% from "macros.html" import missing_ballots with context %}
-{% set heading %}Speaker standings{% if ticked_tags %}: {{ ticked_tags | map(attribute="name") | join(", ") }}{% endif %}{% endset %}
+{% from "macros.html" import missing_results with context %}
+{% set heading %}{{ page_name }}{% if ticked_tags %}: {{ ticked_tags | map(attribute="name") | join(", ") }}{% endif %}{% endset %}
 {% block title %}{{ heading }} - {{ tournament.name }}{% endblock %}
 {% block content %}
 <h1>{{ heading }}</h1>
-{{ missing_ballots(tournament, preliminary_rounds) }}
+{{ missing_results(tournament, preliminary_rounds) }}
 {% if tags %}
 <form method="get">
     <fieldset>
@@ -20,9 +20,9 @@
 </form>
 {% endif %}
 {% if ticked_tags %}
-<p><a href="{{ url_for('speaker_standings_page', slug=tournament.slug) }}">Every speaker</a></p>
+<p><a href="{{ url_for(page, slug=tournament.slug) }}">Every speaker</a></p>
 {% endif %}
-{% if standings %}
+{% if speakers %}
 <table>
     <thead>
         <tr>
@@ -32,19 +32,24 @@
             {% for round in preliminary_rounds %}
             <th scope="col">{{ round.name }}</th>
             {% endfor %}
-            <th scope="col">Total</th>
+            <th scope="col">{{ overall_name }}</th>
         </tr>
     </thead>
     <tbody>
-        {% for entry in standings %}
+        {% for entry in speakers %}
         <tr>
-            <td>{{ entry.standing.rank }}</td>
+            <td>{{ entry.rank }}</td>
             <th scope="row">{{ entry.speaker.name }}</th>
             <td><a href="{{ url_for('team_page', slug=tournament.slug, team_id=entry.team.id) }}">{{ entry.team.name }}</a></td>
             {% for round in preliminary_rounds %}
-            <td>{% for debate, points in entry.standing.score.points_by_debate.items() if debate.round_id == round.id %}<a href="{{ url_for('preliminary_ballot_page', slug=tournament.slug, debate_id=debate.debate_id) }}">{{ points }}</a>{% endfor %}</td>
+            <td>
+                {%- if round.id in entry.speech_by_round -%}
+                {%- set speech = entry.speech_by_round[round.id] -%}
+                <a href="{{ url_for(result_page, slug=tournament.slug, debate_id=speech.debate_id) }}">{{ speech.score }}</a>
+                {%- endif -%}
+            </td>
             {% endfor %}
-            <td>{{ entry.standing.score.total }}</td>
+            <td>{{ entry.overall }}</td>
         </tr>
         {% endfor %}
     </tbody>

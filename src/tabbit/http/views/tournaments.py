@@ -6,6 +6,7 @@ from typing import final
 
 from fastapi import APIRouter
 from fastapi import Form
+from fastapi import HTTPException
 from fastapi import Request
 from fastapi import Response
 from fastapi.responses import RedirectResponse
@@ -19,20 +20,26 @@ from tabbit.database.operations import room as room_crud
 from tabbit.database.operations import round as round_crud
 from tabbit.database.operations import team as team_crud
 from tabbit.database.operations import tournament as crud
+from tabbit.database.operations.draw_schedule import get_draw_schedule
 from tabbit.database.operations.tournament import TabbitSlugTakenError
 from tabbit.database.schemas.round import RoundCreate
 from tabbit.database.schemas.round import RoundDetails
 from tabbit.database.schemas.tournament import TournamentCreate
 from tabbit.database.session import SessionDep
+from tabbit.debating.formats import Format
 from tabbit.debating.judges import PanelInstitutionRule
 from tabbit.debating.judges import SameInstitutionRule
+from tabbit.debating.panel_sizes import TabbitEvenPanelError
 from tabbit.debating.rounds import Adjudication
+from tabbit.debating.rounds import DrawnInAdvance
 from tabbit.debating.rounds import RoundKind
 from tabbit.http.api.schemas.fields import NonBlankStr
+from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.tournament import Slug
 from tabbit.http.views.dependencies import CurrentRoundDep
 from tabbit.http.views.dependencies import RoundsDep
 from tabbit.http.views.dependencies import TournamentDep
+from tabbit.http.views.formats import list_pages_of_format
 from tabbit.http.views.templating import templates
 
 tournaments_router: Final = APIRouter()
@@ -44,16 +51,24 @@ class TournamentForm(BaseModel):
 
     name: NonBlankStr
     slug: Slug
+    format: Format
     rounds: Annotated[int, Field(ge=1, le=20)]
+
+
+@final
+class SmallestPanelForm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    smallest_panel: PositiveInt64
 
 
 @tournaments_router.get("/")
 async def tournaments_page(request: Request, session: SessionDep) -> Response:
-    tournaments = await crud.list_all_tournaments(session)
+    tournaments = await crud.list_tournaments(session)
     return templates.TemplateResponse(
         request=request,
         name="tournaments.html",
-        context={"tournaments": tournaments, "refused": None},
+        context={"tournaments": tournaments, "formats": [*Format], "refused": None},
     )
 
 
@@ -69,15 +84,17 @@ async def add_tournament(
         slug=form.slug,
         same_institution_rule=SameInstitutionRule.NEVER,
         panel_institution_rule=PanelInstitutionRule.AVOID,
+        feedback_expectations=form.format.rules.usual_feedback,
+        regulations=form.format.rules.usual_regulations,
     )
     try:
         tournament = await crud.create_tournament(session, tournament_create)
     except TabbitSlugTakenError:
-        tournaments = await crud.list_all_tournaments(session)
+        tournaments = await crud.list_tournaments(session)
         return templates.TemplateResponse(
             request=request,
             name="tournaments.html",
-            context={"tournaments": tournaments, "refused": form},
+            context={"tournaments": tournaments, "formats": [*Format], "refused": form},
             status_code=http.HTTPStatus.CONFLICT,
         )
 
@@ -107,14 +124,19 @@ async def tournament_page(
     session: SessionDep,
 ) -> Response:
     team_count = await team_crud.count_teams(session, tournament.id)
-    judges = await judge_crud.list_judges_in_tournament(session, tournament.id)
-    rooms = await room_crud.list_rooms_in_tournament(session, tournament.id)
-    categories = await break_category_crud.list_break_categories_in_tournament(
+    judges = await judge_crud.list_judges(session, tournament.id)
+    rooms = await room_crud.list_rooms(session, tournament.id)
+    categories = await break_category_crud.list_break_categories(
         session,
         tournament.id,
     )
     preliminary = [round_ for round_ in rounds if round_.kind == RoundKind.PRELIMINARY]
     elimination = [round_ for round_ in rounds if round_.kind == RoundKind.ELIMINATION]
+    can_add_preliminary_round = await round_crud.can_add_preliminary_round(
+        session,
+        tournament.id,
+    )
+    schedule = await get_draw_schedule(session, tournament.id)
     return templates.TemplateResponse(
         request=request,
         name="tournament.html",
@@ -127,11 +149,32 @@ async def tournament_page(
             "rounds": rounds,
             "current": current,
             "next_sequence": _first_gap_after_drawn(preliminary),
-            "is_elimination_round_drawn": any(
-                round_.progress.is_drawn for round_ in elimination
-            ),
+            "can_add_preliminary_round": can_add_preliminary_round,
             "next_elimination_sequence": _first_gap_after_drawn(elimination),
+            "is_drawn_in_advance": schedule == DrawnInAdvance(),
+            "format_pages": list_pages_of_format(tournament.format, schedule),
         },
+    )
+
+
+@tournaments_router.post("/tournaments/{slug}/smallest-panels")
+async def change_smallest_panels(
+    request: Request,
+    tournament: TournamentDep,
+    form: Annotated[SmallestPanelForm, Form()],
+    session: SessionDep,
+) -> Response:
+    try:
+        await round_crud.change_smallest_panels(
+            session,
+            tournament.id,
+            form.smallest_panel,
+        )
+    except TabbitEvenPanelError as exc:
+        raise HTTPException(http.HTTPStatus.CONFLICT) from exc
+    return RedirectResponse(
+        request.url_for("tournament_page", slug=tournament.slug),
+        status_code=http.HTTPStatus.SEE_OTHER,
     )
 
 

@@ -12,13 +12,13 @@ from tabbit.database.operations.judge_availability import list_judge_availabilit
 from tabbit.database.operations.panel import load_panels
 from tabbit.database.operations.panel import move_judges
 from tabbit.database.operations.standings import list_team_standings
-from tabbit.debating.british_parliamentary import debates_by_importance
+from tabbit.debating.debates import DebateId
 from tabbit.debating.judges import JudgeId
-from tabbit.debating.panels import DebateId
 from tabbit.debating.panels import Move
 from tabbit.debating.proposals import JudgeAllocation
 from tabbit.debating.proposals import JudgeRecord
 from tabbit.debating.proposals import Proposal
+from tabbit.debating.proposals import debates_by_importance
 from tabbit.debating.rounds import RoundKind
 from tabbit.exceptions import TabbitError
 
@@ -48,6 +48,8 @@ async def get_proposal(session: AsyncSession, round_id: int) -> Proposal:
             for entry in judges
         },
         debates_by_importance=by_importance,
+        panel_sizes=round_model.format.rules.panel_sizes,
+        smallest_panel=round_model.smallest_panel,
     )
     return await asyncio.to_thread(allocation.propose)
 
@@ -74,15 +76,22 @@ async def _count_judged_teams(
     session: AsyncSession,
     tournament_id: int,
 ) -> dict[int, dict[int, int]]:
-    """Count the debates of each team that each judge in a tournament is on, if any."""
+    """Count how often each judge in a tournament has judged each team, if ever.
+
+    It includes the debates that they are to judge.
+    """
     rows = await session.execute(
         select(models.DebateJudge.judge_id, models.DebateTeam.team_id, func.count())
         .join(
             models.DebateTeam,
             models.DebateTeam.debate_id == models.DebateJudge.debate_id,
         )
+        .join(models.Debate, models.Debate.id == models.DebateJudge.debate_id)
         .join(models.Round, models.Round.id == models.DebateJudge.round_id)
-        .where(models.Round.tournament_id == tournament_id)
+        .where(
+            models.Round.tournament_id == tournament_id,
+            models.is_judge_taking_part(models.DebateJudge),
+        )
         .group_by(models.DebateJudge.judge_id, models.DebateTeam.team_id),
     )
     times_judged: dict[int, dict[int, int]] = {}
@@ -111,7 +120,7 @@ async def _list_debates_by_importance(
             standings = await list_team_standings(session, round_model.tournament_id)
             return debates_by_importance(
                 team_ids,
-                [entry.standing for entry in standings],
+                {entry.team.id: entry.standing.score.bracket for entry in standings},
             )
         case RoundKind.ELIMINATION:
             return [list(team_ids)]

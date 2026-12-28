@@ -3,6 +3,8 @@ from dataclasses import dataclass
 from typing import final
 
 from tabbit.database.schemas.speaker import Speaker
+from tabbit.debating.teams import SeedingGroup
+from tabbit.debating.teams import TeamKind
 from tabbit.sentinel import Unset
 
 
@@ -12,6 +14,8 @@ class TeamCreate:
     tournament_id: int
     name: str
     abbreviation: str | None
+    kind: TeamKind
+    seeding_group: SeedingGroup
 
 
 @final
@@ -21,6 +25,8 @@ class Team:
     tournament_id: int
     name: str
     abbreviation: str | None
+    kind: TeamKind
+    seeding_group: SeedingGroup
 
 
 @final
@@ -30,7 +36,13 @@ class TeamDetails:
     tournament_id: int
     name: str
     abbreviation: str | None
+    kind: TeamKind
+    seeding_group: SeedingGroup
     speakers: Sequence[Speaker]
+
+    @property
+    def speaker_ids(self) -> set[int]:
+        return {speaker.id for speaker in self.speakers}
 
 
 @final
@@ -38,15 +50,8 @@ class TeamDetails:
 class TeamPatch:
     name: str | Unset = Unset
     abbreviation: str | Unset | None = Unset
-
-
-@final
-@dataclass(frozen=True, slots=True)
-class ListTeamsQuery:
-    offset: int
-    limit: int
-    name: str | None = None
-    tournament_id: int | None = None
+    kind: TeamKind | Unset = Unset
+    seeding_group: SeedingGroup | Unset = Unset
 
 
 @final
@@ -54,3 +59,4 @@ class ListTeamsQuery:
 class TeamAvailability:
     team: Team
     is_available: bool
+    has_withdrawn: bool

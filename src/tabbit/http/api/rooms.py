@@ -14,6 +14,7 @@ from tabbit.database.operations.room import TabbitRoomNameTakenError
 from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas import room as db_schemas
 from tabbit.database.session import SessionDep
+from tabbit.http.api.created import created_response
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.problems import NameTaken
 from tabbit.http.api.problems import RefusalError
@@ -21,8 +22,8 @@ from tabbit.http.api.problems import RoomInDraw
 from tabbit.http.api.problems import TournamentNotFound
 from tabbit.http.api.problems import conflict_response
 from tabbit.http.api.problems import not_found_response
+from tabbit.http.api.schemas.fields import InTournament
 from tabbit.http.api.schemas.fields import PositiveInt64
-from tabbit.http.api.schemas.room import ListRoomsQuery
 from tabbit.http.api.schemas.room import Room
 from tabbit.http.api.schemas.room import RoomCreate
 from tabbit.http.api.schemas.room import RoomPatch
@@ -36,7 +37,8 @@ rooms_router: Final = APIRouter(
 @rooms_router.post(
     "",
     status_code=http.HTTPStatus.CREATED,
-    responses=conflict_response(
+    responses=created_response()
+    | conflict_response(
         NameTaken,
         TournamentNotFound,
     ),
@@ -119,9 +121,9 @@ async def patch_room(
 
 @rooms_router.get("")
 async def list_rooms(
-    query: Annotated[ListRoomsQuery, Query()],
+    query: Annotated[InTournament, Query()],
     session: SessionDep,
 ) -> list[Room]:
-    db_query = db_schemas.ListRoomsQuery(**query.model_dump())
-    db_rooms = await crud.list_rooms(session, db_query)
+    """List a tournament's rooms, in the order that rounds use them."""
+    db_rooms = await crud.list_rooms(session, query.tournament_id)
     return [Room.model_validate(db_room) for db_room in db_rooms]

@@ -14,6 +14,7 @@ from tabbit.database.operations.conflict_kind import TabbitConflictKindNameTaken
 from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas import conflict_kind as db_schemas
 from tabbit.database.session import SessionDep
+from tabbit.http.api.created import created_response
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.problems import ConflictKindInUse
 from tabbit.http.api.problems import NameTaken
@@ -24,19 +25,20 @@ from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.conflict_kind import ConflictKind
 from tabbit.http.api.schemas.conflict_kind import ConflictKindCreate
 from tabbit.http.api.schemas.conflict_kind import ConflictKindPatch
-from tabbit.http.api.schemas.conflict_kind import ListConflictKindsQuery
+from tabbit.http.api.schemas.fields import InTournament
 from tabbit.http.api.schemas.fields import PositiveInt64
 
 conflict_kinds_router: Final = APIRouter(
     prefix="/conflict-kinds",
-    tags=[Tags.CONFLICT_KIND],
+    tags=[Tags.CONFLICT],
 )
 
 
 @conflict_kinds_router.post(
     "",
     status_code=http.HTTPStatus.CREATED,
-    responses=conflict_response(
+    responses=created_response()
+    | conflict_response(
         NameTaken,
         TournamentNotFound,
     ),
@@ -122,9 +124,8 @@ async def patch_conflict_kind(
 
 @conflict_kinds_router.get("")
 async def list_conflict_kinds(
-    query: Annotated[ListConflictKindsQuery, Query()],
+    query: Annotated[InTournament, Query()],
     session: SessionDep,
 ) -> list[ConflictKind]:
-    db_query = db_schemas.ListConflictKindsQuery(**query.model_dump())
-    db_kinds = await crud.list_conflict_kinds(session, db_query)
+    db_kinds = await crud.list_conflict_kinds(session, query.tournament_id)
     return [ConflictKind.model_validate(db_kind) for db_kind in db_kinds]

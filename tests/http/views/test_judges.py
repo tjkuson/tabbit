@@ -8,7 +8,15 @@ from tabbit.testing import http_client
 
 def _add_judge(client: TestClient) -> None:
     """Add a judge from Manchester, a team from Zagreb, and a kind of conflict."""
-    client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+    client.post(
+        "/",
+        data={
+            "name": "Manchester IV",
+            "slug": "iv",
+            "rounds": 1,
+            "format": "british_parliamentary",
+        },
+    )
     client.post("/tournaments/iv/institutions", data={"names": "Manchester\nZagreb"})
     client.post(
         "/tournaments/iv/judges",
@@ -23,10 +31,8 @@ def _add_judge(client: TestClient) -> None:
         "/tournaments/iv/teams",
         data={
             "name": "Zagreb A",
-            "first_speaker": "Milka Trnina",
-            "first_institution_id": 2,
-            "second_speaker": "Ada Lovelace",
-            "second_institution_id": 2,
+            "speaker_names": ["Milka Trnina", "Ada Lovelace"],
+            "institution_ids": [2, 2],
         },
     )
     client.post(
@@ -43,7 +49,7 @@ def test_judge_is_changed() -> None:
         client.post(
             "/tournaments/iv/judges/1",
             data={
-                "name": "Marie Stopes",
+                "name": "Mary Somerville",
                 "institution_id": "none",
                 "highest_role": "trainee",
                 "base_score": 3,
@@ -55,7 +61,7 @@ def test_judge_is_changed() -> None:
     assert "<td>Manchester</td>" in before.text
     assert "<td>Chair</td>" in before.text
     assert "<td>8</td>" in before.text
-    assert "Marie Stopes" in after.text
+    assert "Mary Somerville" in after.text
     assert "<td>None</td>" in after.text
     assert "<td>Trainee</td>" in after.text
     assert "<td>3</td>" in after.text
@@ -64,11 +70,19 @@ def test_judge_is_changed() -> None:
 def test_institution_has_to_be_chosen() -> None:
     """Forgetting it is refused, because that would hide the judge's conflicts."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         response = client.post(
             "/tournaments/iv/judges",
             data={
-                "name": "Marie Stopes",
+                "name": "Mary Somerville",
                 "institution_id": "",
                 "highest_role": "chair",
                 "base_score": 8,
@@ -104,6 +118,18 @@ def test_judge_page_shows_every_conflict() -> None:
     assert "Milka Trnina (Zagreb A): Former teammate (avoid)" in page.text
 
 
+def test_sending_a_conflict_form_twice_records_one_conflict() -> None:
+    """Recording a conflict that is already there leaves the one conflict."""
+    with http_client() as client:
+        _add_judge(client)
+        form = {"speaker_id": 1, "kind_id": 1}
+        client.post("/tournaments/iv/judges/1/speaker-conflicts", data=form)
+        page = client.post("/tournaments/iv/judges/1/speaker-conflicts", data=form)
+
+    assert page.status_code == http.HTTPStatus.OK
+    assert page.text.count("Milka Trnina (Zagreb A): Coach (never)") == 1
+
+
 def test_conflict_is_removed() -> None:
     """The judge's other conflicts are kept."""
     with http_client() as client:
@@ -116,10 +142,8 @@ def test_conflict_is_removed() -> None:
             "/tournaments/iv/judges/1/speaker-conflicts",
             data={"speaker_id": 1, "kind_id": 1},
         )
-        first = client.post(
-            "/tournaments/iv/judges/1/institution-conflicts/2/1/delete",
-        )
-        second = client.post("/tournaments/iv/judges/1/speaker-conflicts/1/1/delete")
+        first = client.post("/tournaments/iv/judges/1/conflicts/1/delete")
+        second = client.post("/tournaments/iv/judges/1/conflicts/2/delete")
 
     assert "Every speaker from Zagreb, or with a conflict with it" not in first.text
     assert "Milka Trnina (Zagreb A): Coach" in first.text
@@ -133,7 +157,7 @@ def test_conflict_between_two_judges_is_on_both_of_their_pages() -> None:
         client.post(
             "/tournaments/iv/judges",
             data={
-                "name": "Marie Stopes",
+                "name": "Mary Somerville",
                 "institution_id": "none",
                 "highest_role": "chair",
                 "base_score": 8,
@@ -148,13 +172,13 @@ def test_conflict_between_two_judges_is_on_both_of_their_pages() -> None:
             data={"other_judge_id": 2, "kind_id": 2},
         )
         other_page = client.get("/tournaments/iv/judges/2")
-        removed = client.post("/tournaments/iv/judges/2/judge-conflicts/1/2/delete")
+        removed = client.post("/tournaments/iv/judges/2/conflicts/1/delete")
         page = client.get("/tournaments/iv/judges/1")
 
-    assert "Marie Stopes (judge): Partner (never)" in recorded.text
+    assert "Mary Somerville (judge): Partner (never)" in recorded.text
     assert "Emmeline Pankhurst (judge): Partner (never)" in other_page.text
     assert "Emmeline Pankhurst (judge): Partner" not in removed.text
-    assert "Marie Stopes (judge): Partner" not in page.text
+    assert "Mary Somerville (judge): Partner" not in page.text
 
 
 def test_judge_cannot_have_a_conflict_with_themselves() -> None:
@@ -175,7 +199,7 @@ def test_judge_cannot_have_a_conflict_with_themselves() -> None:
         (
             "/tournaments/iv/judges",
             {
-                "name": "Marie Stopes",
+                "name": "Mary Somerville",
                 "institution_id": 3,
                 "highest_role": "chair",
                 "base_score": 8,
@@ -184,7 +208,7 @@ def test_judge_cannot_have_a_conflict_with_themselves() -> None:
         (
             "/tournaments/iv/judges/1",
             {
-                "name": "Marie Stopes",
+                "name": "Mary Somerville",
                 "institution_id": 3,
                 "highest_role": "chair",
                 "base_score": 8,
@@ -214,17 +238,25 @@ def test_judge_form_cannot_choose_what_is_gone(
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert "Nothing was changed" in response.text
-    assert "Marie Stopes" not in judges.text
+    assert "Mary Somerville" not in judges.text
 
 
 def test_conflict_needs_a_kind() -> None:
     """If the director has not added a kind yet, the page links to where they can."""
     with http_client() as client:
-        client.post("/", data={"name": "Manchester IV", "slug": "iv", "rounds": 1})
+        client.post(
+            "/",
+            data={
+                "name": "Manchester IV",
+                "slug": "iv",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
+        )
         client.post(
             "/tournaments/iv/judges",
             data={
-                "name": "Marie Stopes",
+                "name": "Mary Somerville",
                 "institution_id": "none",
                 "highest_role": "chair",
                 "base_score": 8,
@@ -248,14 +280,16 @@ def test_judge_is_deleted_with_their_conflicts() -> None:
             "/tournaments/iv/judges/1/speaker-conflicts",
             data={"speaker_id": 1, "kind_id": 1},
         )
-        client.put(
-            "/api/v1/rounds/1/judges/1",
-            json={"is_available": False},
+        client.patch(
+            "/api/v1/rounds/1/availability",
+            json={"judges": [{"judge_id": 1, "is_available": False}]},
         ).raise_for_status()
         response = client.post("/tournaments/iv/judges/1/delete")
+        page = client.get("/tournaments/iv/judges/1")
 
     assert response.url.path == "/tournaments/iv/judges"
     assert "0 judges" in response.text
+    assert page.status_code == http.HTTPStatus.NOT_FOUND
 
 
 def test_judge_is_only_found_in_their_own_tournament() -> None:
@@ -264,7 +298,12 @@ def test_judge_is_only_found_in_their_own_tournament() -> None:
         _add_judge(client)
         client.post(
             "/",
-            data={"name": "Zagreb Open", "slug": "zagrebopen", "rounds": 1},
+            data={
+                "name": "Zagreb Open",
+                "slug": "zagrebopen",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
         )
         response = client.get("/tournaments/zagrebopen/judges/1")
 
@@ -296,7 +335,12 @@ def test_score_cannot_change_after_a_round_of_another_tournament() -> None:
         _add_judge(client)
         client.post(
             "/",
-            data={"name": "Zagreb Open", "slug": "zagrebopen", "rounds": 1},
+            data={
+                "name": "Zagreb Open",
+                "slug": "zagrebopen",
+                "rounds": 1,
+                "format": "british_parliamentary",
+            },
         )
         response = client.post(
             "/tournaments/iv/judges/1/score-changes",

@@ -1,5 +1,6 @@
 import http
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tabbit.testing import http_client
@@ -7,7 +8,10 @@ from tabbit.testing import http_client
 
 def _add_teams(client: TestClient) -> None:
     """Add four teams and a room. Speakers 1 and 2 are in team 1, and so on."""
-    client.post("/api/v1/tournaments", json={"name": "Manchester IV", "slug": "iv"})
+    client.post(
+        "/api/v1/tournaments",
+        json={"name": "Manchester IV", "slug": "iv", "format": "british_parliamentary"},
+    )
     for team in ("Manchester A", "Imperial A", "Oxford A", "Zagreb A"):
         client.post("/api/v1/teams", json={"name": team, "tournament_id": 1})
     for name, team_id in (
@@ -27,17 +31,17 @@ def _add_teams(client: TestClient) -> None:
     client.post("/api/v1/rooms", json={"name": "Room 3.204", "tournament_id": 1})
 
 
-def _save_ballot(
+def _save_result(
     client: TestClient,
     debate_id: int,
     speeches: dict[int, list[dict[str, int]]],
 ) -> None:
-    """Save a ballot from the two speeches of each team, by the ID of the team."""
+    """Save a result from the two speeches of each team, by the ID of the team."""
     debate = client.get(f"/api/v1/debates/{debate_id}").json()
     response = client.put(
-        f"/api/v1/debates/{debate_id}/ballot",
+        f"/api/v1/debates/{debate_id}/result",
         json={
-            "type": "preliminary",
+            "type": "british_parliamentary_preliminary",
             "revision": 0,
             "speeches": {
                 position: speeches[team_id]
@@ -58,7 +62,7 @@ def test_speaker_standings_add_up_the_rounds() -> None:
                 json={"name": name, "sequence": sequence, "tournament_id": 1},
             )
         client.post("/api/v1/rounds/2/draw")
-        _save_ballot(
+        _save_result(
             client,
             debate_id=1,
             speeches={
@@ -69,7 +73,7 @@ def test_speaker_standings_add_up_the_rounds() -> None:
             },
         )
         client.post("/api/v1/rounds/1/draw")
-        _save_ballot(
+        _save_result(
             client,
             debate_id=2,
             speeches={
@@ -84,6 +88,7 @@ def test_speaker_standings_add_up_the_rounds() -> None:
     standings = response.json()
     assert response.status_code == http.HTTPStatus.OK
     assert standings[0] == {
+        "type": "british_parliamentary",
         "rank": 1,
         "speaker_id": 3,
         "total": 160,
@@ -116,7 +121,7 @@ def test_speakers_with_one_of_the_tags_are_ranked_among_themselves() -> None:
             json={"name": "Round 1", "sequence": 1, "tournament_id": 1},
         )
         client.post("/api/v1/rounds/1/draw")
-        _save_ballot(
+        _save_result(
             client,
             debate_id=1,
             speeches={
@@ -128,9 +133,8 @@ def test_speakers_with_one_of_the_tags_are_ranked_among_themselves() -> None:
         )
         for name in ("ESL", "EFL", "Novice"):
             client.post("/api/v1/tags", json={"name": name, "tournament_id": 1})
-        client.post("/api/v1/tags/1/speakers", json={"speaker_ids": [4, 8]})
-        client.post("/api/v1/tags/2/speakers", json={"speaker_ids": [6]})
-        client.post("/api/v1/tags/3/speakers", json={"speaker_ids": [1]})
+        for speaker_id, tag_id in [(4, 1), (8, 1), (6, 2), (1, 3)]:
+            client.patch(f"/api/v1/speakers/{speaker_id}", json={"tag_ids": [tag_id]})
         response = client.get(
             "/api/v1/tournaments/1/speaker-standings?tag_ids=1&tag_ids=2",
         )
@@ -145,7 +149,10 @@ def test_speaker_standings_leave_out_other_tournaments() -> None:
     """Nobody has spoken, so the only speaker of the second tournament is first."""
     with http_client() as client:
         for name, slug in (("Manchester IV", "iv"), ("Zagreb Open", "open")):
-            client.post("/api/v1/tournaments", json={"name": name, "slug": slug})
+            client.post(
+                "/api/v1/tournaments",
+                json={"name": name, "slug": slug, "format": "british_parliamentary"},
+            )
         for team, tournament_id in (("Manchester A", 1), ("Zagreb A", 2)):
             client.post(
                 "/api/v1/teams",
@@ -158,12 +165,21 @@ def test_speaker_standings_leave_out_other_tournaments() -> None:
             )
         standings = client.get("/api/v1/tournaments/2/speaker-standings").json()
 
-    assert standings == [{"rank": 1, "speaker_id": 2, "total": 0, "speeches": []}]
+    assert standings == [
+        {
+            "type": "british_parliamentary",
+            "rank": 1,
+            "speaker_id": 2,
+            "total": 0,
+            "speeches": [],
+        },
+    ]
 
 
-def test_missing_tournament_has_no_speaker_standings() -> None:
+@pytest.mark.parametrize("standings", ["speaker-standings", "reply-standings"])
+def test_missing_tournament_has_no_speaker_standings(standings: str) -> None:
     """Nothing has been added, so there is no tournament 1."""
     with http_client() as client:
-        response = client.get("/api/v1/tournaments/1/speaker-standings")
+        response = client.get(f"/api/v1/tournaments/1/{standings}")
 
     assert response.status_code == http.HTTPStatus.NOT_FOUND

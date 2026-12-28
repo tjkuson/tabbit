@@ -1,9 +1,11 @@
 {% extends "base.html" %}
-{% from "macros.html" import conflict_in_words, take_off_form %}
+{% from "macros.html" import conflict_in_words, count, take_off_form %}
 {% block title %}Judges for {{ round.name }} - {{ tournament.name }}{% endblock %}
 {% macro take_off(panel, seated) %}
 {% if seated.judge.id in judges_with_feedback %}
 <a href="{{ url_for('debate_feedback_page', slug=tournament.slug, debate_id=panel.debate.id) }}">Has feedback</a>
+{% elif seated.has_given_ballot %}
+Has given a ballot
 {% else %}
 {{ take_off_form(url_for('take_judge_off', slug=tournament.slug, debate_id=panel.debate.id, judge_id=seated.judge.id), seated.judge) }}
 {% endif %}
@@ -11,7 +13,7 @@
 {% block content %}
 <h1>Judges for <a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a></h1>
 
-{% set to_hold = panels | rejectattr("debate.has_ballot") | list %}
+{% set to_hold = panels | rejectattr("debate.is_decided") | list %}
 {% if spare_judges and to_hold %}
 <p><a href="{{ url_for('proposal_page', slug=tournament.slug, round_id=round.id) }}">Propose debates for the judges without one</a>.</p>
 {% endif %}
@@ -22,6 +24,16 @@
 <ul>
     {% for panel in without_chair %}
     <li>{{ panel.debate.room.name }}</li>
+    {% endfor %}
+</ul>
+{% endif %}
+
+{% if with_places_left %}
+<h2>Panels that need more judges</h2>
+<ul>
+    {% for panel in panels if panel.debate.id in with_places_left %}
+    {% set judge_count = with_places_left[panel.debate.id] %}
+    <li>{{ panel.debate.room.name }}: {{ count(judge_count, "judge") }} with a vote on a panel of {{ tournament.format.rules.panel_sizes.with_room_for(judge_count, smallest=round.smallest_panel) }}</li>
     {% endfor %}
 </ul>
 {% endif %}
@@ -64,6 +76,12 @@
 {% for panel in panels %}
 <h2>{{ panel.debate.room.name }}{% if panel.debate.id in debate_names %}: {{ debate_names[panel.debate.id] }}{% endif %}</h2>
 <p>{{ panel.debate.teams.values() | map(attribute="name") | join(", ") }}</p>
+{% if panel.debate.is_forfeit %}
+<p>This debate is a forfeit, so its judges are free to join another.</p>
+{% endif %}
+{% if panel.has_ballots %}
+<p>Its ballots are in, so only the judges in its result can have a vote. To change who they are, delete the result before a later round is drawn from it, and enter it again.</p>
+{% endif %}
 {% if panel.judges %}
 <ul>
     {% for seated in panel.judges %}
@@ -72,11 +90,13 @@
         {% for conflict in seated.accepted_conflicts %}
         <br>Accepted: {{ conflict_in_words(conflict) }}
         {% endfor %}
+        {% if seated.other_roles %}
         <form method="post" action="{{ url_for('change_role', slug=tournament.slug, debate_id=panel.debate.id, judge_id=seated.judge.id) }}">
-            {% for role in panel.free_roles if role != seated.role %}
+            {% for role in seated.other_roles %}
             <button name="role" value="{{ role.value }}">Make {{ seated.judge.name }} {{ role.value }}</button>
             {% endfor %}
         </form>
+        {% endif %}
         {{ take_off(panel, seated) }}
     </li>
     {% endfor %}
@@ -95,7 +115,7 @@
     </select>
     <label for="role-{{ panel.debate.id }}">Role</label>
     <select id="role-{{ panel.debate.id }}" name="role" required>
-        {% for role in panel.free_roles %}
+        {% for role in panel.roles_to_join %}
         <option value="{{ role.value }}">{{ role.value | capitalize }}</option>
         {% endfor %}
     </select>

@@ -3,9 +3,9 @@ from dataclasses import dataclass
 from typing import final
 
 from tabbit.database.schemas.break_category import BreakCategory
+from tabbit.database.schemas.standings import TeamStanding
 from tabbit.database.schemas.team import Team
 from tabbit.debating.breaks import Prospect
-from tabbit.debating.british_parliamentary import TeamStanding
 from tabbit.debating.elimination import NotReadyToDraw
 from tabbit.debating.elimination import ReadyToDraw
 

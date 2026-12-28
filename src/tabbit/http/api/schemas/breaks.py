@@ -14,6 +14,7 @@ from tabbit.debating import breaks
 from tabbit.debating import elimination
 from tabbit.http.api.schemas.fields import StrictPositiveInt64
 from tabbit.http.api.schemas.standings import TeamStanding
+from tabbit.http.api.schemas.standings import team_standing_from_schema
 
 
 class EligibleTeamBase(BaseModel):
@@ -24,7 +25,7 @@ class EligibleTeamBase(BaseModel):
 class Contender(EligibleTeamBase):
     """An eligible team that can break in the category."""
 
-    type: Literal["contender"] = "contender"
+    type: Literal["contender"]
 
 
 @final
@@ -34,14 +35,31 @@ class Excluded(EligibleTeamBase):
     It may also break in an earlier category.
     """
 
-    type: Literal["excluded"] = "excluded"
+    type: Literal["excluded"]
+
+
+@final
+class TooManySubstitutes(EligibleTeamBase):
+    """An eligible team that cannot break, because of rule 7.1(c) of the WSDC.
+
+    It has given more than one substitute speech in the preliminary rounds.
+    """
+
+    type: Literal["too_many_substitutes"]
+
+
+@final
+class Withdrew(EligibleTeamBase):
+    """An eligible team that cannot break, as it withdrew from the tournament."""
+
+    type: Literal["withdrew"]
 
 
 @final
 class BreaksEarlier(EligibleTeamBase):
     """An eligible team that breaks in an earlier category instead."""
 
-    type: Literal["breaks_earlier"] = "breaks_earlier"
+    type: Literal["breaks_earlier"]
     break_category_id: int = Field(
         description="The ID of the earliest such category that the team breaks in.",
         examples=[42],
@@ -49,20 +67,25 @@ class BreaksEarlier(EligibleTeamBase):
 
 
 type EligibleTeam = Annotated[
-    Contender | Excluded | BreaksEarlier,
+    Contender | Excluded | TooManySubstitutes | Withdrew | BreaksEarlier,
     Field(discriminator="type"),
 ]
 
 
 def eligible_team_from_schema(eligible: db_schemas.EligibleTeam) -> EligibleTeam:
-    standing = TeamStanding.from_domain(eligible.standing)
+    standing = team_standing_from_schema(eligible.standing)
     match eligible.prospect:
         case breaks.Contender():
-            return Contender(standing=standing)
+            return Contender(type="contender", standing=standing)
         case breaks.Excluded():
-            return Excluded(standing=standing)
+            return Excluded(type="excluded", standing=standing)
+        case breaks.TooManySubstitutes():
+            return TooManySubstitutes(type="too_many_substitutes", standing=standing)
+        case breaks.Withdrew():
+            return Withdrew(type="withdrew", standing=standing)
         case breaks.BreaksEarlier():
             return BreaksEarlier(
+                type="breaks_earlier",
                 standing=standing,
                 break_category_id=eligible.prospect.category_id,
             )
@@ -98,7 +121,10 @@ class Break(BaseModel):
         examples=[[3, 1, 4, 2]],
     )
     follows_standings: bool = Field(
-        description="Whether these are still the best contenders, from the best.",
+        description=(
+            "Whether these are still the best contenders, from the best. Once a round "
+            "of the category is drawn, the break stands even if they are not."
+        ),
         examples=[True],
     )
 
@@ -111,66 +137,11 @@ class Break(BaseModel):
 
 
 @final
-class DrawnCategory(BaseModel):
-    type: Literal["drawn"] = "drawn"
-    break_category_id: int = Field(examples=[42])
-    debate_ids: list[int] = Field(
-        description=(
-            "The IDs of the category's debates in the round, in order of number."
-        ),
-        examples=[[13, 14]],
-    )
-
-
-@final
-class ReadyCategory(BaseModel):
-    type: Literal["ready"] = "ready"
-    break_category_id: int = Field(examples=[42])
-    team_ids: list[list[int]] = Field(
-        description=(
-            "The IDs of the teams of each of the category's debates in the round, "
-            "in order of its number."
-        ),
-        examples=[[[1, 4, 5, 8], [2, 3, 6, 7]]],
-    )
-    advancing_per_debate: int = Field(
-        description="How many teams advance from each debate. A final has one.",
-        examples=[2],
-    )
-
-
-@final
 class NotReadyCategory(BaseModel):
-    type: Literal["not_ready"] = "not_ready"
     break_category_id: int = Field(examples=[42])
     reason: elimination.NotReadyToDraw = Field(
         examples=[elimination.NotReadyToDraw.BREAK_NOT_MADE],
     )
-
-
-type CategoryInRound = Annotated[
-    DrawnCategory | ReadyCategory | NotReadyCategory,
-    Field(discriminator="type"),
-]
-
-
-def planned_category_from_schema(
-    planned: db_schemas.PlannedCategory,
-) -> ReadyCategory | NotReadyCategory:
-    match planned.plan:
-        case elimination.ReadyToDraw():
-            return ReadyCategory(
-                break_category_id=planned.category.id,
-                team_ids=[list(team_ids) for team_ids in planned.plan.team_ids],
-                advancing_per_debate=planned.plan.advancing_per_debate,
-            )
-        case elimination.NotReadyToDraw():
-            return NotReadyCategory(
-                break_category_id=planned.category.id,
-                reason=planned.plan,
-            )
-        case _:  # pragma: no cover
-            assert_never(planned.plan)
 
 
 @final

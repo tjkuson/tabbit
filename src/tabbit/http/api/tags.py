@@ -9,28 +9,21 @@ from fastapi import Request
 from fastapi import Response
 
 from tabbit.database.operations import tag as crud
-from tabbit.database.operations.speaker import TabbitSpeakersNotFoundError
 from tabbit.database.operations.tag import TabbitTagInUseError
 from tabbit.database.operations.tag import TabbitTagNameTakenError
 from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas import tag as db_schemas
 from tabbit.database.session import SessionDep
-from tabbit.debating.judges import TabbitJudgesNotFoundError
+from tabbit.http.api.created import created_response
 from tabbit.http.api.enums import Tags
-from tabbit.http.api.problems import JudgesNotFound
 from tabbit.http.api.problems import NameTaken
 from tabbit.http.api.problems import RefusalError
-from tabbit.http.api.problems import SpeakersNotFound
 from tabbit.http.api.problems import TagInUse
 from tabbit.http.api.problems import TournamentNotFound
 from tabbit.http.api.problems import conflict_response
 from tabbit.http.api.problems import not_found_response
+from tabbit.http.api.schemas.fields import InTournament
 from tabbit.http.api.schemas.fields import PositiveInt64
-from tabbit.http.api.schemas.judge import Judge
-from tabbit.http.api.schemas.speaker import Speaker
-from tabbit.http.api.schemas.tag import AddJudgesToTag
-from tabbit.http.api.schemas.tag import AddSpeakersToTag
-from tabbit.http.api.schemas.tag import ListTagsQuery
 from tabbit.http.api.schemas.tag import Tag
 from tabbit.http.api.schemas.tag import TagCreate
 from tabbit.http.api.schemas.tag import TagPatch
@@ -44,7 +37,8 @@ tags_router: Final = APIRouter(
 @tags_router.post(
     "",
     status_code=http.HTTPStatus.CREATED,
-    responses=conflict_response(
+    responses=created_response()
+    | conflict_response(
         NameTaken,
         TournamentNotFound,
     ),
@@ -93,7 +87,7 @@ async def delete_tag(
     tag_id: PositiveInt64,
     session: SessionDep,
 ) -> None:
-    """Delete a tag, which takes it off every speaker and judge."""
+    """Delete a tag, which takes it off every speaker."""
     try:
         deleted_id = await crud.delete_tag(session, tag_id)
     except TabbitTagInUseError as exc:
@@ -128,125 +122,8 @@ async def patch_tag(
 
 @tags_router.get("")
 async def list_tags(
-    query: Annotated[ListTagsQuery, Query()],
+    query: Annotated[InTournament, Query()],
     session: SessionDep,
 ) -> list[Tag]:
-    db_query = db_schemas.ListTagsQuery(**query.model_dump())
-    db_tags = await crud.list_tags(session, db_query)
+    db_tags = await crud.list_tags(session, query.tournament_id)
     return [Tag.model_validate(db_tag) for db_tag in db_tags]
-
-
-@tags_router.post(
-    "/{tag_id}/speakers",
-    status_code=http.HTTPStatus.NO_CONTENT,
-    responses=conflict_response(
-        SpeakersNotFound,
-    )
-    | not_found_response("tag"),
-)
-async def add_speakers_to_tag(
-    tag_id: PositiveInt64,
-    add_speakers: AddSpeakersToTag,
-    session: SessionDep,
-) -> None:
-    """Add speakers to a tag. One who already has the tag keeps it."""
-    try:
-        result = await crud.add_speakers_to_tag(
-            session,
-            tag_id,
-            add_speakers.speaker_ids,
-        )
-    except TabbitSpeakersNotFoundError as exc:
-        refusal = SpeakersNotFound(speaker_ids=sorted(exc.speaker_ids))
-        raise RefusalError(refusal) from exc
-    if result is None:
-        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tag not found.")
-
-
-@tags_router.delete(
-    "/{tag_id}/speakers/{speaker_id}",
-    status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("speaker-tag association"),
-)
-async def remove_speaker_from_tag(
-    tag_id: PositiveInt64,
-    speaker_id: PositiveInt64,
-    session: SessionDep,
-) -> None:
-    result = await crud.remove_speaker_from_tag(session, tag_id, speaker_id)
-    if result is None:
-        raise HTTPException(
-            http.HTTPStatus.NOT_FOUND,
-            "The speaker did not have the tag.",
-        )
-
-
-@tags_router.get(
-    "/{tag_id}/speakers",
-    responses=not_found_response("tag"),
-)
-async def list_speakers_for_tag(
-    tag_id: PositiveInt64,
-    session: SessionDep,
-) -> list[Speaker]:
-    if await crud.get_tag(session, tag_id) is None:
-        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tag not found.")
-
-    db_speakers = await crud.list_speakers_for_tag(session, tag_id)
-    return [Speaker.model_validate(db_speaker) for db_speaker in db_speakers]
-
-
-@tags_router.post(
-    "/{tag_id}/judges",
-    status_code=http.HTTPStatus.NO_CONTENT,
-    responses=conflict_response(
-        JudgesNotFound,
-    )
-    | not_found_response("tag"),
-)
-async def add_judges_to_tag(
-    tag_id: PositiveInt64,
-    add_judges: AddJudgesToTag,
-    session: SessionDep,
-) -> None:
-    """Add judges to a tag. One who already has the tag keeps it."""
-    try:
-        result = await crud.add_judges_to_tag(session, tag_id, add_judges.judge_ids)
-    except TabbitJudgesNotFoundError as exc:
-        refusal = JudgesNotFound(judge_ids=sorted(exc.judge_ids))
-        raise RefusalError(refusal) from exc
-    if result is None:
-        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tag not found.")
-
-
-@tags_router.delete(
-    "/{tag_id}/judges/{judge_id}",
-    status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("judge-tag association"),
-)
-async def remove_judge_from_tag(
-    tag_id: PositiveInt64,
-    judge_id: PositiveInt64,
-    session: SessionDep,
-) -> None:
-    result = await crud.remove_judge_from_tag(session, tag_id, judge_id)
-    if result is None:
-        raise HTTPException(
-            http.HTTPStatus.NOT_FOUND,
-            "The judge did not have the tag.",
-        )
-
-
-@tags_router.get(
-    "/{tag_id}/judges",
-    responses=not_found_response("tag"),
-)
-async def list_judges_for_tag(
-    tag_id: PositiveInt64,
-    session: SessionDep,
-) -> list[Judge]:
-    if await crud.get_tag(session, tag_id) is None:
-        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tag not found.")
-
-    db_judges = await crud.list_judges_for_tag(session, tag_id)
-    return [Judge.model_validate(db_judge) for db_judge in db_judges]

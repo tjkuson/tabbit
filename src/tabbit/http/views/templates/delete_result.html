@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Delete result - {{ debate.round.name }} - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Delete the result for {{ debate.round.name }} in {{ debate.room.name }}</h1>
+{% if is_deletable %}
+<p>This cannot be undone.</p>
+<form method="post" action="{{ url_for('remove_result', slug=tournament.slug, debate_id=debate.id) }}">
+    <input type="hidden" name="revision" value="{{ debate.revision }}">
+    <button>Delete result</button>
+</form>
+{% else %}
+<p>The result cannot be deleted while a later round is drawn.</p>
+{% endif %}
+{% endblock %}

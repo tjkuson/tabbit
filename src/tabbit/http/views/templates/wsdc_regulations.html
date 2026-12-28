@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}WSDC settings - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>WSDC settings</h1>
+{% for refusal in refusals %}
+<p role="alert">This has not been saved. {{ refusal }}</p>
+{% endfor %}
+<form method="post" action="{{ url_for('change_regulations', slug=tournament.slug) }}">
+    <p>
+        <label for="draw-method">How preliminary rounds are drawn</label>
+        <select id="draw-method" name="draw_method" required>
+            {% for draw_method in draw_methods %}
+            <option value="{{ draw_method.value }}"{% if draw_method == chosen.draw_method %} selected{% endif %}>{{ draw_method.value | replace("_", " ") | capitalize }}</option>
+            {% endfor %}
+        </select>
+    </p>
+    <p>
+        <label for="ballot-count">How ballots won are counted</label>
+        <select id="ballot-count" name="ballot_count" required>
+            {% for ballot_count in ballot_counts %}
+            <option value="{{ ballot_count.value }}"{% if ballot_count == chosen.ballot_count %} selected{% endif %}>{{ ballot_count.value | replace("_", " ") | capitalize }}</option>
+            {% endfor %}
+        </select>
+    </p>
+    <button>Save</button>
+</form>
+{% endblock %}

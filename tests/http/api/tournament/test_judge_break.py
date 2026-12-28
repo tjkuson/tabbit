@@ -10,7 +10,11 @@ def _add_judges(client: TestClient) -> None:
     """Add a tournament with two judges, of whom only judge 1 breaks."""
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester IV", "slug": "manchesteriv"},
+        json={
+            "name": "Manchester IV",
+            "slug": "manchesteriv",
+            "format": "british_parliamentary",
+        },
     )
     for name in ("Ada Lovelace", "Emmeline Pankhurst"):
         client.post(
@@ -58,7 +62,7 @@ def _draw_the_final(client: TestClient) -> None:
             "kind": "elimination",
         },
     )
-    client.put("/api/v1/break-categories/1/rounds", json={"round_ids": [1]})
+    client.patch("/api/v1/break-categories/1", json={"round_ids": [1]})
     client.post("/api/v1/rounds/1/draw").raise_for_status()
 
 
@@ -72,15 +76,23 @@ def test_judge_break_replaces_the_one_before() -> None:
         )
         saved = client.get("/api/v1/tournaments/1/judge-break").json()
 
-    assert response.status_code == http.HTTPStatus.NO_CONTENT
-    assert saved == {"judge_ids": [2]}
+    assert response.status_code == http.HTTPStatus.OK
+    assert response.json() == {"judge_ids": [2]}
+    assert saved == response.json()
 
 
 def test_judge_of_another_tournament_cannot_break() -> None:
     """The refusal names the judge, and the break stays as it was."""
     with http_client() as client:
         _add_judges(client)
-        client.post("/api/v1/tournaments", json={"name": "Zagreb Open", "slug": "open"})
+        client.post(
+            "/api/v1/tournaments",
+            json={
+                "name": "Zagreb Open",
+                "slug": "open",
+                "format": "british_parliamentary",
+            },
+        )
         client.post(
             "/api/v1/judges",
             json={
@@ -131,7 +143,7 @@ def test_judge_who_does_not_break_cannot_judge_an_elimination_debate() -> None:
     with http_client() as client:
         _add_judges(client)
         _draw_the_final(client)
-        available = client.get("/api/v1/rounds/1/judges").json()
+        available = client.get("/api/v1/rounds/1/availability").json()["judges"]
         chair = {"type": "seat", "debate_id": 1, "role": "chair"}
         response = client.patch(
             "/api/v1/rounds/1/draw/judges",
@@ -147,8 +159,8 @@ def test_judge_who_does_not_break_cannot_judge_an_elimination_debate() -> None:
         )
 
     assert available == [
-        {"judge_id": 1, "availability": "available", "score": 8},
-        {"judge_id": 2, "availability": "not_in_judge_break", "score": 8},
+        {"judge_id": 1, "availability": "available"},
+        {"judge_id": 2, "availability": "not_in_judge_break"},
     ]
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json()["type"] == "/problems/judges-unavailable"

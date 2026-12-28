@@ -1,18 +1,19 @@
-{% from "macros.html" import changes_to_announce, count %}
+{% from "macros.html" import announce_form, changes_to_announce, count with context %}
 {% if round.progress.is_finished %}
-<p>Every ballot has been entered.</p>
+<p>Every result has been entered.</p>
 {% else %}
-<p>{{ round.progress.ballots }} of {{ count(round.progress.debates, "ballot") }} entered.</p>
+<p>{{ round.progress.held }} of {{ count(round.progress.held + round.progress.to_be_held, "result") }} entered.</p>
 {% endif %}
 
 <p><a href="{{ url_for('draw_page', slug=tournament.slug, round_id=round.id) }}">See the draw</a>.{% if not is_announced and not round.progress.is_finished %} It has not been announced.{% endif %}</p>
-<p><a href="{{ url_for('panels_page', slug=tournament.slug, round_id=round.id) }}">Put judges on the debates</a>.{% if debates_without_chair > 0 %} {{ count(debates_without_chair, "debate") }} {{ "is" if debates_without_chair == 1 else "are" }} without a chair.{% endif %}{% if absent_judges > 0 %} {{ count(absent_judges, "judge") }} on a debate {{ "is" if absent_judges == 1 else "are" }} not available.{% endif %}{% if debates_with_unaccepted_conflicts > 0 %} {{ count(debates_with_unaccepted_conflicts, "debate") }} {{ "has" if debates_with_unaccepted_conflicts == 1 else "have" }} a conflict that has not been accepted.{% endif %}</p>
+<p><a href="{{ url_for('panels_page', slug=tournament.slug, round_id=round.id) }}">Put judges on the debates</a>.{% if debates_without_chair > 0 %} {{ count(debates_without_chair, "debate") }} {{ "is" if debates_without_chair == 1 else "are" }} without a chair.{% endif %}{% if panels_with_places_left > 0 %} {{ count(panels_with_places_left, "panel") }} {{ "needs" if panels_with_places_left == 1 else "need" }} more judges.{% endif %}{% if absent_judges > 0 %} {{ count(absent_judges, "judge") }} on a debate {{ "is" if absent_judges == 1 else "are" }} not available.{% endif %}{% if debates_with_unaccepted_conflicts > 0 %} {{ count(debates_with_unaccepted_conflicts, "debate") }} {{ "has" if debates_with_unaccepted_conflicts == 1 else "have" }} a conflict that has not been accepted.{% endif %}</p>
 <p><a href="{{ url_for('round_feedback_page', slug=tournament.slug, round_id=round.id) }}">Enter feedback</a>.{% if missing_feedback > 0 %} {{ missing_feedback }} to enter.{% endif %}</p>
-{% if to_announce.moved_debates or to_announce.moved_judges %}
+{% if has_changes %}
 <h2>Changes to announce</h2>
 {{ changes_to_announce(to_announce) }}
-<form method="post" action="{{ url_for('announce_changes', slug=tournament.slug, round_id=round.id) }}">
-    <input type="hidden" name="changes" value="{{ changes.model_dump_json() }}">
-    <button>Mark these changes as announced</button>
-</form>
+{{ announce_form(
+    url_for("announce_draw", slug=tournament.slug, round_id=round.id),
+    draw,
+    "Mark these changes as announced"
+) }}
 {% endif %}

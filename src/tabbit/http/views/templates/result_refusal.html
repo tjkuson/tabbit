@@ -1,0 +1,34 @@
+{% if refusal is not none %}
+<div role="alert">
+    <p>This has not been saved.</p>
+    {% include "refusal_reasons.html" %}
+</div>
+{% endif %}
+{% if comparison %}
+<table>
+    <thead>
+        <tr>
+            <td></td>
+            <th scope="col">Saved result</th>
+            <th scope="col">Your result</th>
+            <td></td>
+        </tr>
+    </thead>
+    <tbody>
+        {% for part in comparison %}
+        <tr>
+            <th scope="row">{{ part.label }}</th>
+            <td>{{ part.saved }}</td>
+            <td>{{ part.typed }}</td>
+            <td>{% if part.is_different %}<strong>Different</strong>{% endif %}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+<p>
+    {% if refusal.can_replace %}
+    <button form="{{ form_id }}">Replace the saved result</button> or
+    {% endif %}
+    <a href="{{ result_page }}">open the saved result</a>
+</p>
+{% endif %}

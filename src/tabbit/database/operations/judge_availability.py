@@ -15,7 +15,6 @@ from tabbit.database import models
 from tabbit.database.operations.judge_score import score_in_round
 from tabbit.database.schemas.judge import JudgeAvailability
 from tabbit.debating.judges import Availability
-from tabbit.debating.rounds import Progress
 from tabbit.debating.rounds import RoundKind
 from tabbit.debating.rounds import TabbitRoundFinishedError
 
@@ -131,20 +130,17 @@ async def change_judge_availability(
     `changes` says whether each judge who changes is to be available, by judge ID.
 
     Raises:
-        TabbitRoundFinishedError: If every debate in a round has a ballot.
+        TabbitRoundFinishedError: If every debate in a round is decided.
     """
-    debate_counts = await session.execute(
-        select(
-            func.count(),
-            func.count().filter(models.Debate.ballot_revision > 0),
-        )
-        .where(models.Debate.round_id.in_(round_ids))
-        .group_by(models.Debate.round_id),
+    in_round = models.Debate.round_id == models.Round.id
+    finished_ids = await session.scalars(
+        select(models.Round.id).where(
+            models.Round.id.in_(round_ids),
+            exists().where(in_round),
+            ~exists().where(in_round, ~models.is_decided()),
+        ),
     )
-    rounds = [
-        Progress(debates=debates, ballots=ballots) for debates, ballots in debate_counts
-    ]
-    if any(progress.is_finished for progress in rounds):
+    if len(finished_ids.all()) > 0:
         raise TabbitRoundFinishedError
 
     await session.execute(

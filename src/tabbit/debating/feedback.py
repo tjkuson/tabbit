@@ -2,6 +2,7 @@ import enum
 from collections.abc import Collection
 from collections.abc import Mapping
 from dataclasses import dataclass
+from dataclasses import replace
 from typing import Self
 from typing import assert_never
 from typing import final
@@ -10,6 +11,12 @@ from tabbit.debating.judges import JudgeId
 from tabbit.debating.judges import JudgeRole
 from tabbit.debating.rounds import Adjudication
 from tabbit.debating.rounds import RoundKind
+from tabbit.exceptions import TabbitError
+
+
+@final
+class TabbitDebateHasFeedbackError(TabbitError):
+    pass
 
 
 @final
@@ -39,8 +46,6 @@ type Giver = FromTeam | FromJudge
 @final
 @dataclass(frozen=True, slots=True)
 class Path:
-    """Feedback from a giver on a judge of their debate."""
-
     giver: Giver
     judge_id: JudgeId
 
@@ -72,13 +77,18 @@ type Owed = OwedByTeam | OwedByJudge
 @final
 @dataclass(frozen=True, slots=True)
 class Debate:
-    """What the rules on feedback need to know about a debate."""
+    """What the rules on feedback need to know about a debate.
+
+    `roles` has every judge on its panel, and `judged_by` leaves out any who did not
+    see it through. Nobody judged a debate that was called off.
+    """
 
     team_ids: Collection[int]
     roles: Mapping[JudgeId, JudgeRole]
+    judged_by: Collection[JudgeId]
     round_kind: RoundKind
     adjudication: Adjudication
-    has_ballot: bool
+    is_decided: bool
 
     def has(self, giver: Giver) -> bool:
         match giver:
@@ -124,13 +134,25 @@ class FeedbackExpectations:
             trainee_on_trainee=Expectation.NOT_TAKEN,
         )
 
+    @classmethod
+    def wsdc(cls) -> Self:
+        """Give the usual expectations where trainees only watch.
+
+        The rules of WSDC do not say who gives feedback.
+        """
+        return replace(cls.wudc(), trainee_on_chair=Expectation.NOT_TAKEN)
+
     def for_path(self, path: Path, debate: Debate) -> Expectation:
-        """Say whether feedback from a giver on a judge of their debate is taken."""
+        """Say whether feedback is taken, which it is only on and from who judged."""
+        if path.judge_id not in debate.judged_by:
+            return Expectation.NOT_TAKEN
         judge_role = debate.roles[path.judge_id]
         match path.giver:
             case FromTeam():
                 return self.team_on_judge(judge_role, debate.adjudication)
-            case FromJudge(judge_id=giver_id) if giver_id == path.judge_id:
+            case FromJudge(judge_id=giver_id) if (
+                giver_id == path.judge_id or giver_id not in debate.judged_by
+            ):
                 return Expectation.NOT_TAKEN
             case FromJudge(judge_id=giver_id):
                 return self.judge_on_judge(debate.roles[giver_id], judge_role)
@@ -144,8 +166,8 @@ class FeedbackExpectations:
     ) -> Expectation:
         """Say whether a team's feedback on a judge of its debate is taken.
 
-        Only a judge with a vote delivers the adjudication, and teams hear none in
-        a closed round.
+        Only a judge with a vote delivers the adjudication, and teams hear none in a
+        closed round.
         """
         is_delivered = judge_role.has_vote and adjudication == Adjudication.OPEN
         return self.from_teams if is_delivered else Expectation.NOT_TAKEN
@@ -155,7 +177,6 @@ class FeedbackExpectations:
         giver_role: JudgeRole,
         judge_role: JudgeRole,
     ) -> Expectation:
-        """Say whether a judge's feedback on another judge of their debate is taken."""
         match giver_role, judge_role:
             case JudgeRole.CHAIR, JudgeRole.CHAIR:
                 return Expectation.NOT_TAKEN
@@ -207,7 +228,7 @@ class FeedbackExpectations:
         A team owes one piece, on any judge whom its feedback is expected on. None
         is owed until the debate has been held, or in an elimination round.
         """
-        if debate.round_kind != RoundKind.PRELIMINARY or not debate.has_ballot:
+        if debate.round_kind != RoundKind.PRELIMINARY or not debate.is_decided:
             return []
 
         return [*self._owed_by_teams(debate), *self._owed_by_judges(debate)]
@@ -219,15 +240,15 @@ class FeedbackExpectations:
             if any(
                 self.for_path(Path(FromTeam(team_id), judge_id), debate)
                 == Expectation.EXPECTED
-                for judge_id in debate.roles
+                for judge_id in debate.judged_by
             )
         ]
 
     def _owed_by_judges(self, debate: Debate) -> list[OwedByJudge]:
         return [
             OwedByJudge(giver_id=giver_id, judge_id=judge_id)
-            for giver_id in sorted(debate.roles)
-            for judge_id in sorted(debate.roles)
+            for giver_id in sorted(debate.judged_by)
+            for judge_id in sorted(debate.judged_by)
             if self.for_path(Path(FromJudge(giver_id), judge_id), debate)
             == Expectation.EXPECTED
         ]

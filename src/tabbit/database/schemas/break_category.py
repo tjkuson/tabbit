@@ -1,9 +1,10 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import final
 
 from tabbit.debating.breaks import Eligibility
 from tabbit.debating.breaks import MultipleBreaks
-from tabbit.debating.elimination import BreakSize
+from tabbit.debating.elimination import Bracket
 from tabbit.sentinel import Unset
 
 
@@ -13,9 +14,11 @@ class BreakCategoryCreate:
     tournament_id: int
     name: str
     sequence: int
-    size: BreakSize
+    size: int
     multiple_breaks: MultipleBreaks
     eligibility: Eligibility
+    round_ids: frozenset[int] = frozenset()
+    excluded_team_ids: frozenset[int] = frozenset()
 
 
 @final
@@ -25,9 +28,11 @@ class BreakCategory:
     tournament_id: int
     name: str
     sequence: int
-    size: BreakSize
+    bracket: Bracket
     multiple_breaks: MultipleBreaks
     eligibility: Eligibility
+    round_ids: Sequence[int]
+    excluded_team_ids: frozenset[int]
 
 
 @final
@@ -35,14 +40,8 @@ class BreakCategory:
 class BreakCategoryPatch:
     name: str | Unset = Unset
     sequence: int | Unset = Unset
-    size: BreakSize | Unset = Unset
+    size: int | Unset = Unset
     multiple_breaks: MultipleBreaks | Unset = Unset
     eligibility: Eligibility | Unset = Unset
-
-
-@final
-@dataclass(frozen=True, slots=True)
-class ListBreakCategoriesQuery:
-    offset: int
-    limit: int
-    tournament_id: int | None = None
+    round_ids: frozenset[int] | Unset = Unset
+    excluded_team_ids: frozenset[int] | Unset = Unset
