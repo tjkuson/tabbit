@@ -13,7 +13,7 @@ def test_rooms_are_used_in_the_order_given() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "manchesteriv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         for team in ("Manchester A", "Imperial A", "Oxford A", "Zagreb A"):
@@ -56,7 +56,7 @@ def test_order_has_every_room_once(
             json={
                 "name": "Manchester IV",
                 "slug": "manchesteriv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         for room in ("Simon 3.40", "Simon 3.41", "Simon 3.42"):
@@ -79,7 +79,7 @@ def test_order_leaves_out_other_tournaments() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "manchesteriv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post(
@@ -87,7 +87,7 @@ def test_order_leaves_out_other_tournaments() -> None:
             json={
                 "name": "Zagreb Open",
                 "slug": "zagrebopen",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post("/api/v1/rooms", json={"name": "Simon 3.40", "tournament_id": 1})

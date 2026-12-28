@@ -7,16 +7,16 @@ from pydantic import ConfigDict
 from pydantic import Field
 from pydantic import field_validator
 
-from tabbit.debating.debates import DebateId
 from tabbit.debating.draw_edits import Edit
 from tabbit.debating.rounds import Adjudication
+from tabbit.debating.rounds import DebateId
 from tabbit.debating.rounds import Preparation
 from tabbit.debating.rounds import PreparationChoice
 from tabbit.debating.rounds import RoundKind
 from tabbit.http.api.schemas.fields import DebateRevision
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import StrictPositiveInt64
-from tabbit.http.api.schemas.team_ids import TeamIds
+from tabbit.http.api.schemas.positions import TeamIds
 
 
 class RoundBase(BaseModel):
@@ -59,8 +59,8 @@ class RoundCreate(RoundBase):
             "The fewest judges with a vote that each debate in the round should have, "
             "though it can be held with fewer. Panels in WSDC are odd, so this has to "
             "be too. If it is left out, it is the same as in the round before. A first "
-            "round has three for WSDC, as the rules of the format say, and one for "
-            "British Parliamentary."
+            "round has three for WSDC, as the rules of the format say, and one for the "
+            "other formats."
         ),
         examples=[3],
     )
@@ -115,7 +115,7 @@ class RoundPatch(BaseModel):
 
 @final
 class KeptBreak(BaseModel):
-    """A break that stands, though it no longer has the best teams that can break."""
+    """A break that stands, though it no longer follows the standings."""
 
     model_config = ConfigDict(extra="forbid")
 

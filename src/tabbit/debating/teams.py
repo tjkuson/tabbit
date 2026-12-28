@@ -1,7 +1,9 @@
+import collections
 import enum
 from collections.abc import Collection
 from collections.abc import Mapping
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import final
 
 from tabbit.exceptions import TabbitError
@@ -27,6 +29,32 @@ class SeedingGroup(enum.Enum):
     C = "c"
     D = "d"
     UNSEEDED = "unseeded"
+
+
+NoInstitution = sentinel("NoInstitution")
+
+
+def institution_of_most(
+    institution_ids: Collection[int | None],
+) -> int | NoInstitution:
+    """Give the institution of a team, from that of each of its speakers.
+
+    A team is from an institution if more than half of its speakers are.
+    """
+    speaker_counts = collections.Counter(institution_ids)
+    for institution_id, speaker_count in speaker_counts.items():
+        if institution_id is not None and 2 * speaker_count > len(institution_ids):
+            return institution_id
+    return NoInstitution
+
+
+@final
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Entrant:
+    """What the rules for a draw can go by about a team, before it debates."""
+
+    seeding_group: SeedingGroup = SeedingGroup.UNSEEDED
+    institution_id: int | NoInstitution = NoInstitution
 
 
 @final

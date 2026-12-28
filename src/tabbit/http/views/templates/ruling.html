@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "macros.html" import position_name %}
+{% block title %}Ruling - {{ debate.round.name }} - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Ruling for {{ debate.round.name }} in {{ debate.room.name }}</h1>
+{% set result_page = url_for("ruling_page", slug=tournament.slug, debate_id=debate.id) %}
+{% set form_id = "ruling" %}
+{% include "result_refusal.html" %}
+<form id="ruling" method="post" action="{{ url_for('save_ruling', slug=tournament.slug, debate_id=debate.id) }}">
+    <input type="hidden" name="revision" value="{{ debate.revision }}">
+    {% for team in debate.teams.values() %}
+    <input type="hidden" name="team_ids" value="{{ team.id }}">
+    {% endfor %}
+    {% if winner_counts | max > 0 %}
+    <fieldset>
+        <legend>{% if winner_counts | min == 0 %}Teams that win, if the debate counts{% elif winner_counts | max == 1 %}The team that wins{% else %}The {{ winner_counts | max }} teams that advance{% endif %}</legend>
+        {% for position, team in debate.teams.items() %}
+        <p>
+            <input id="team-{{ team.id }}" type="checkbox" name="winning_team_ids" value="{{ team.id }}"{% if team.id in draft.winning_team_ids %} checked{% endif %}>
+            <label for="team-{{ team.id }}">{{ team.name }} ({{ position_name(position) }})</label>
+        </p>
+        {% endfor %}
+    </fieldset>
+    {% endif %}
+    <p>
+        <label for="reason">Reason</label>
+        <input id="reason" name="reason" value="{{ draft.reason }}" size="60" autocomplete="off" required>
+    </p>
+    <button>{{ "Replace the saved result" if comparison and refusal.can_replace else "Save ruling" }}</button>
+</form>
+{% if debate.has_result %}
+<p><a href="{{ url_for('delete_result_page', slug=tournament.slug, debate_id=debate.id) }}">Delete this result</a>.</p>
+{% endif %}
+{% endblock %}

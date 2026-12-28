@@ -80,7 +80,7 @@ class Debate:
     """What the rules on feedback need to know about a debate.
 
     `roles` has every judge on its panel, and `judged_by` leaves out any who did not
-    see it through. Nobody judged a debate that was called off.
+    see it through. `is_judged` says whether that panel has decided the debate.
     """
 
     team_ids: Collection[int]
@@ -88,7 +88,7 @@ class Debate:
     judged_by: Collection[JudgeId]
     round_kind: RoundKind
     adjudication: Adjudication
-    is_decided: bool
+    is_judged: bool
 
     def has(self, giver: Giver) -> bool:
         match giver:
@@ -135,10 +135,10 @@ class FeedbackExpectations:
         )
 
     @classmethod
-    def wsdc(cls) -> Self:
-        """Give the usual expectations where trainees only watch.
+    def not_from_trainees(cls) -> Self:
+        """Give the expectations of the Australs Debating and Judging Manual.
 
-        The rules of WSDC do not say who gives feedback.
+        They are the usual ones wherever trainees only watch.
         """
         return replace(cls.wudc(), trainee_on_chair=Expectation.NOT_TAKEN)
 
@@ -226,9 +226,9 @@ class FeedbackExpectations:
         """List the feedback owed for a debate, by its teams and then by its judges.
 
         A team owes one piece, on any judge whom its feedback is expected on. None
-        is owed until the debate has been held, or in an elimination round.
+        is owed unless a panel has decided the debate, or in an elimination round.
         """
-        if debate.round_kind != RoundKind.PRELIMINARY or not debate.is_decided:
+        if debate.round_kind != RoundKind.PRELIMINARY or not debate.is_judged:
             return []
 
         return [*self._owed_by_teams(debate), *self._owed_by_judges(debate)]

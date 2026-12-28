@@ -10,9 +10,9 @@ from pydantic import ConfigDict
 from pydantic import Json
 from pydantic import ValidationError
 
-from tabbit.debating.debates import DebateId
 from tabbit.debating.judges import JudgeRole
 from tabbit.debating.panels import Seat
+from tabbit.debating.rounds import DebateId
 from tabbit.debating.rounds import TabbitOtherDrawError
 from tabbit.http.api.schemas.fields import NonNegativeInt64
 from tabbit.http.api.schemas.fields import PositiveInt64

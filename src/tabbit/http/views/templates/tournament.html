@@ -71,9 +71,12 @@
     </datalist>
     <button>Add elimination round</button>
 </form>
-{% for page in format_pages %}
-<p><a href="{{ url_for(page.route, slug=tournament.slug) }}">{{ page.label }}</a>.</p>
-{% endfor %}
+{% if is_drawn_in_advance %}
+<p><a href="{{ url_for('preliminary_draw_page', slug=tournament.slug) }}">Draw for every preliminary round</a>.</p>
+{% endif %}
+{% if has_settings %}
+<p><a href="{{ url_for('regulations_page', slug=tournament.slug) }}">{{ tournament.format.rules.name }} settings</a>.</p>
+{% endif %}
 {% if rounds %}
 <p><a href="{{ url_for('availability_page', slug=tournament.slug, grid='teams') }}">Plan who is available for each round</a>.</p>
 {% endif %}

@@ -10,6 +10,7 @@
         <tr>
             <th scope="col">Rank</th>
             <th scope="col">Team</th>
+            <th scope="col">Debates</th>
             {% for score_name in scores[standings[0].team.id] %}
             <th scope="col">{{ score_name }}</th>
             {% endfor %}
@@ -20,6 +21,7 @@
         <tr>
             <td>{{ entry.standing.rank }}</td>
             <th scope="row"><a href="{{ url_for('team_page', slug=tournament.slug, team_id=entry.team.id) }}">{{ entry.team.name }}</a>{{ swing_mark(entry.team) }}</th>
+            <td>{{ entry.standing.record.debate_count }}</td>
             {% for score in scores[entry.team.id].values() %}
             <td>{{ score }}</td>
             {% endfor %}

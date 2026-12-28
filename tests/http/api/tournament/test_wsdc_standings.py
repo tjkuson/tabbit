@@ -13,7 +13,11 @@ def _hold_debate(client: TestClient, *, absent_judges: int = 0) -> None:
     """
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester Schools", "slug": "schools", "format": "wsdc"},
+        json={
+            "name": "Manchester Schools",
+            "slug": "schools",
+            "regulations": {"format": "wsdc"},
+        },
     )
     for team_id, team, kind in ((1, "Manchester", "competing"), (2, "Zagreb", "swing")):
         client.post(
@@ -85,6 +89,7 @@ def _hold_debate(client: TestClient, *, absent_judges: int = 0) -> None:
             "ballots": [
                 {
                     "judge_id": 1,
+                    "vote": "proposition" if proposition == 1 else "opposition",
                     "marks": {
                         "proposition": marks[proposition],
                         "opposition": marks[opposition],
@@ -104,22 +109,26 @@ def test_teams_are_ranked_by_what_the_judges_gave_them() -> None:
 
     assert standings == [
         {
-            "type": "wsdc",
             "rank": 1,
             "team_id": 1,
-            "wins": 1,
+            "debate_count": 1,
+            "scores": [
+                {"measure": "wins", "value": 1},
+                {"measure": "ballots", "value": 3},
+                {"measure": "average_score", "value": 255.5},
+            ],
             "pending_forfeits": 0,
-            "ballots": 3,
-            "average_score": 255.5,
         },
         {
-            "type": "wsdc",
             "rank": 2,
             "team_id": 2,
-            "wins": 0,
+            "debate_count": 1,
+            "scores": [
+                {"measure": "wins", "value": 0},
+                {"measure": "ballots", "value": 0},
+                {"measure": "average_score", "value": 245},
+            ],
             "pending_forfeits": 0,
-            "ballots": 0,
-            "average_score": 245,
         },
     ]
 
@@ -132,11 +141,13 @@ def test_speakers_are_ranked_by_the_speeches_that_were_their_own() -> None:
 
     assert standings == [
         {
-            "type": "wsdc",
+            "type": "ranked",
             "rank": 1,
             "speaker_id": 1,
-            "average_score": 73,
-            "speeches": [{"round_id": 1, "debate_id": 1, "score": 73}],
+            "ranked_by": "average",
+            "total": 73,
+            "average": 73,
+            "marks": [{"round_id": 1, "debate_id": 1, "mark": 73}],
         },
     ]
 
@@ -149,11 +160,13 @@ def test_replies_are_ranked_apart_from_other_speeches() -> None:
 
     assert standings == [
         {
-            "type": "wsdc",
+            "type": "ranked",
             "rank": 1,
             "speaker_id": 2,
-            "average_score": 36.5,
-            "speeches": [{"round_id": 1, "debate_id": 1, "score": 36.5}],
+            "ranked_by": "average",
+            "total": 36.5,
+            "average": 36.5,
+            "marks": [{"round_id": 1, "debate_id": 1, "mark": 36.5}],
         },
     ]
 
@@ -186,12 +199,12 @@ def test_tournament_chooses_how_ballots_are_counted() -> None:
         [by_the_rules, _] = client.get("/api/v1/tournaments/1/team-standings").json()
         client.patch(
             "/api/v1/tournaments/1",
-            json={"ballot_count": "out_of_three"},
+            json={"regulations": {"format": "wsdc", "ballot_count": "out_of_three"}},
         ).raise_for_status()
         [out_of_three, _] = client.get("/api/v1/tournaments/1/team-standings").json()
 
-    assert by_the_rules["ballots"] == 5
-    assert out_of_three["ballots"] == 3
+    assert by_the_rules["scores"][1] == {"measure": "ballots", "value": 5}
+    assert out_of_three["scores"][1] == {"measure": "ballots", "value": 3}
 
 
 def test_british_parliamentary_has_no_reply_standings() -> None:
@@ -202,7 +215,7 @@ def test_british_parliamentary_has_no_reply_standings() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "iv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         response = client.get("/api/v1/tournaments/1/reply-standings")

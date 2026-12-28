@@ -4,12 +4,4 @@
 <p>{{ team.name }} has {{ substitutes }} substitute speech{{ "" if substitutes == 1 else "es" }}, left out of the speaker standings. More than one in the preliminary rounds keeps a team from breaking.</p>
 {% endif %}
 {% endfor %}
-{% if outcomes %}
-<ul>
-    {% for team in debate.teams.values() %}
-    <li>{{ team.name }}: {{ outcomes[team.id] }}</li>
-    {% endfor %}
-</ul>
-{% else %}
-<p>The decision will appear here.</p>
-{% endif %}
+{% include "decision.html" %}

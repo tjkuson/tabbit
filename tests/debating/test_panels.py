@@ -3,7 +3,6 @@ from collections.abc import Mapping
 
 import pytest
 
-from tabbit.debating.debates import DebateId
 from tabbit.debating.judges import AcceptedConflictWithJudge
 from tabbit.debating.judges import ConflictLevel
 from tabbit.debating.judges import ConflictWithJudge
@@ -21,6 +20,7 @@ from tabbit.debating.panels import Panels
 from tabbit.debating.panels import Seat
 from tabbit.debating.panels import TabbitConflictsNotAcceptedError
 from tabbit.debating.panels import Unplaced
+from tabbit.debating.rounds import DebateId
 from tabbit.debating.rounds import DebateStatus
 
 

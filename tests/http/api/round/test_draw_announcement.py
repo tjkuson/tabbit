@@ -16,7 +16,7 @@ def _draw_round(client: TestClient, *, teams: int) -> None:
         json={
             "name": "Manchester IV",
             "slug": "manchesteriv",
-            "format": "british_parliamentary",
+            "regulations": {"format": "british_parliamentary"},
         },
     )
     for team_id in range(1, teams + 1):
@@ -106,6 +106,7 @@ def _save_result(client: TestClient) -> None:
         json={
             "type": "british_parliamentary_preliminary",
             "revision": 0,
+            "ranking": [*points],
             "speeches": speeches,
         },
     ).raise_for_status()
@@ -308,7 +309,7 @@ def test_announcement_cannot_give_a_judge_who_is_not_in_the_tournament() -> None
             json={
                 "name": "Imperial IV",
                 "slug": "imperialiv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post(
@@ -602,7 +603,7 @@ def test_round_without_a_draw_cannot_be_announced() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "manchesteriv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post(

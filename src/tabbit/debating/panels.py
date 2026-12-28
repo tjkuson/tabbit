@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import assert_never
 from typing import final
 
-from tabbit.debating.debates import DebateId
+from tabbit.debating.ballots import NoCastingVote
 from tabbit.debating.judges import AcceptedConflict
 from tabbit.debating.judges import Conflict
 from tabbit.debating.judges import ConflictLevel
@@ -22,6 +22,7 @@ from tabbit.debating.judges import ReasonWithSpeaker
 from tabbit.debating.judges import Speaker
 from tabbit.debating.judges import TabbitJudgesNotFoundError
 from tabbit.debating.results import TabbitTeamWithdrewError
+from tabbit.debating.rounds import DebateId
 from tabbit.debating.rounds import DebateStatus
 from tabbit.debating.rounds import TabbitOtherDrawError
 from tabbit.exceptions import TabbitError
@@ -158,19 +159,29 @@ class JudgedDebate:
     """A debate, and the panel that its result has, if each judge gave a ballot.
 
     Only the judges on that panel can then have a vote in the debate, and those who
-    gave a ballot keep theirs.
+    gave a ballot keep theirs. A chair who settled level votes stays in the chair, as
+    somebody else in it might have voted for the other team.
     """
 
     team_ids: Collection[int]
     speakers: Collection[Speaker]
     status: DebateStatus
     panel: Mapping[JudgeId, Attendance]
+    settled_by: JudgeId | NoCastingVote = NoCastingVote
 
     def has_ballot_from(self, judge_id: JudgeId) -> bool:
         return self.panel.get(judge_id) == Attendance.GAVE_BALLOT
 
     def can_have_vote(self, judge_id: JudgeId) -> bool:
         return len(self.panel) == 0 or judge_id in self.panel
+
+    def can_have_role(self, judge_id: JudgeId, role: JudgeRole) -> bool:
+        if judge_id == self.settled_by:
+            return role == JudgeRole.CHAIR
+        elif role.has_vote:
+            return self.can_have_vote(judge_id)
+        else:
+            return not self.has_ballot_from(judge_id)
 
 
 @final
@@ -290,6 +301,7 @@ class Panels:
             return []
 
         seat = self.seats[judge_id]
+        debate = self.debates[seat.debate_id]
         others = {
             other_id: other_seat
             for other_id, other_seat in self.seats.items()
@@ -298,20 +310,8 @@ class Panels:
         return [
             role
             for role in self._open_roles(seat.debate_id, others)
-            if role != seat.role and self._can_have_role(judge_id, seat.debate_id, role)
+            if role != seat.role and debate.can_have_role(judge_id, role)
         ]
-
-    def _can_have_role(
-        self,
-        judge_id: JudgeId,
-        debate_id: DebateId,
-        role: JudgeRole,
-    ) -> bool:
-        debate = self.debates[debate_id]
-        if role.has_vote:
-            return debate.can_have_vote(judge_id)
-        else:
-            return not debate.has_ballot_from(judge_id)
 
     def _open_roles(
         self,
@@ -339,6 +339,14 @@ class Panels:
         }
         return staying | arriving
 
+    def debates_with_another_chair(
+        self,
+        after: Mapping[JudgeId, Seat],
+    ) -> set[DebateId]:
+        """List the debates that would have another judge in the chair, or nobody."""
+        changed = self.seats.items() ^ after.items()
+        return {seat.debate_id for _, seat in changed if seat.role == JudgeRole.CHAIR}
+
     def check_moves(self, moves: Mapping[JudgeId, Move]) -> None:
         """Check that judges can make their moves, all at the same time.
 
@@ -350,7 +358,8 @@ class Panels:
             TabbitJudgesHaveFeedbackError: If a judge has given or received feedback
                 in a debate that they would leave.
             TabbitJudgesHaveBallotsError: If a judge would lose their vote in a
-                debate for which they have given a ballot.
+                debate for which they have given a ballot, or the chair of one that
+                they settled.
             TabbitBallotsEnteredError: If a judge would get a vote in a debate that
                 was decided by ballots from a panel without them.
             TabbitChairTakenError: If a debate would have more than one chair.
@@ -396,7 +405,7 @@ class Panels:
             for judge_id, move in moves.items()
             for debate_id, debate in self.debates.items()
             if debate.has_ballot_from(judge_id)
-            and not _has_vote_in(debate_id, move.destination)
+            and not _keeps_vote(judge_id, debate_id, debate, move.destination)
         ]
         if len(losing_votes) > 0:
             raise TabbitJudgesHaveBallotsError(sorted(losing_votes))
@@ -482,6 +491,21 @@ def _has_vote_in(debate_id: DebateId, place: Place) -> bool:
     match place:
         case Seat(role=role):
             return place.debate_id == debate_id and role.has_vote
+        case Unplaced():
+            return False
+        case _:  # pragma: no cover
+            assert_never(place)
+
+
+def _keeps_vote(
+    judge_id: JudgeId,
+    debate_id: DebateId,
+    debate: JudgedDebate,
+    place: Place,
+) -> bool:
+    match place:
+        case Seat(role=role):
+            return place.debate_id == debate_id and debate.can_have_role(judge_id, role)
         case Unplaced():
             return False
         case _:  # pragma: no cover

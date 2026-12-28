@@ -18,7 +18,7 @@ from tabbit.database.operations import toss as crud
 from tabbit.database.schemas.debate import DebateDetails
 from tabbit.database.schemas.tournament import Tournament
 from tabbit.database.session import SessionDep
-from tabbit.debating.debates import AnyPosition
+from tabbit.debating.formats import AnyPosition
 from tabbit.debating.positions import TabbitTeamNotInDebateError
 from tabbit.debating.rounds import TabbitDebateChangedError
 from tabbit.http.api.schemas.fields import NonNegativeInt64

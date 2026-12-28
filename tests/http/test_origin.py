@@ -12,7 +12,7 @@ def test_own_pages_can_make_changes() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "manchesteriv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
 

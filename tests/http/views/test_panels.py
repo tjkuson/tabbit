@@ -118,6 +118,7 @@ def _save_result(client: TestClient, *, debate_id: int) -> None:
         json={
             "type": "british_parliamentary_preliminary",
             "revision": 0,
+            "ranking": [*points],
             "speeches": speeches,
         },
     ).raise_for_status()

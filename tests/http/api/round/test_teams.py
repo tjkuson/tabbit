@@ -9,7 +9,11 @@ def _add_teams_and_rounds(client: TestClient, *, teams: int) -> None:
     """Add a tournament with two rounds, and teams that have one speaker each."""
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester IV", "slug": "iv", "format": "british_parliamentary"},
+        json={
+            "name": "Manchester IV",
+            "slug": "iv",
+            "regulations": {"format": "british_parliamentary"},
+        },
     )
     for team_id in range(1, teams + 1):
         client.post(
@@ -54,6 +58,7 @@ def _save_results(client: TestClient) -> None:
             json={
                 "type": "british_parliamentary_preliminary",
                 "revision": 0,
+                "ranking": [*points],
                 "speeches": speeches,
             },
         ).raise_for_status()

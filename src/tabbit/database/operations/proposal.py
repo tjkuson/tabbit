@@ -12,13 +12,13 @@ from tabbit.database.operations.judge_availability import list_judge_availabilit
 from tabbit.database.operations.panel import load_panels
 from tabbit.database.operations.panel import move_judges
 from tabbit.database.operations.standings import list_team_standings
-from tabbit.debating.debates import DebateId
 from tabbit.debating.judges import JudgeId
 from tabbit.debating.panels import Move
 from tabbit.debating.proposals import JudgeAllocation
 from tabbit.debating.proposals import JudgeRecord
 from tabbit.debating.proposals import Proposal
 from tabbit.debating.proposals import debates_by_importance
+from tabbit.debating.rounds import DebateId
 from tabbit.debating.rounds import RoundKind
 from tabbit.exceptions import TabbitError
 
@@ -120,7 +120,7 @@ async def _list_debates_by_importance(
             standings = await list_team_standings(session, round_model.tournament_id)
             return debates_by_importance(
                 team_ids,
-                {entry.team.id: entry.standing.score.bracket for entry in standings},
+                {entry.team.id: entry.standing.record.bracket for entry in standings},
             )
         case RoundKind.ELIMINATION:
             return [list(team_ids)]

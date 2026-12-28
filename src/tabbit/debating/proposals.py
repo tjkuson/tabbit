@@ -3,11 +3,11 @@ from collections.abc import Collection
 from collections.abc import Mapping
 from collections.abc import Sequence
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import assert_never
 from typing import final
 
 from tabbit.debating._pairing import cheapest_pairs_between
-from tabbit.debating.debates import DebateId
 from tabbit.debating.judges import AcceptedConflict
 from tabbit.debating.judges import Conflict
 from tabbit.debating.judges import ConflictLevel
@@ -20,6 +20,7 @@ from tabbit.debating.panels import Move
 from tabbit.debating.panels import Panels
 from tabbit.debating.panels import Place
 from tabbit.debating.panels import Seat
+from tabbit.debating.rounds import DebateId
 from tabbit.debating.rounds import DebateStatus
 from tabbit.exceptions import TabbitError
 
@@ -849,15 +850,15 @@ def _count_teams_and_judges(conflicts: Sequence[Conflict]) -> int:
 
 def debates_by_importance(
     team_ids: Mapping[DebateId, Collection[int]],
-    points: Mapping[int, int],
+    brackets: Mapping[int, int | Fraction],
 ) -> list[list[DebateId]]:
     """Group debates that are as important as each other, from the most important.
 
-    A debate is more important the more points its teams have between them, and
-    `points` gives each team's. Those that are as important stay in the order given.
+    A debate is more important the higher the brackets of its teams are, added up.
+    Those that are as important stay in the order given.
     """
     totals = {
-        debate_id: sum(points[team_id] for team_id in of_debate)
+        debate_id: sum(brackets[team_id] for team_id in of_debate)
         for debate_id, of_debate in team_ids.items()
     }
     from_most = sorted(set(totals.values()), reverse=True)

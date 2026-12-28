@@ -14,16 +14,16 @@ from pydantic import field_validator
 from tabbit.debating import announcements
 from tabbit.debating import panels
 from tabbit.debating.announcements import DeletedTeam
-from tabbit.debating.debates import AnyPosition
-from tabbit.debating.debates import DebateId
+from tabbit.debating.formats.wsdc import Side
 from tabbit.debating.judges import JudgeId
 from tabbit.debating.judges import JudgeRole
-from tabbit.debating.wsdc import Side
+from tabbit.debating.rounds import DebateId
 from tabbit.http.api.schemas.fields import NonBlankStr
 from tabbit.http.api.schemas.fields import StrictPositiveInt64
 from tabbit.http.api.schemas.panel import Unplaced
-from tabbit.http.api.schemas.team_ids import TeamIds
-from tabbit.http.api.schemas.team_ids import team_ids_from_domain
+from tabbit.http.api.schemas.positions import AnyPosition
+from tabbit.http.api.schemas.positions import TeamIds
+from tabbit.http.api.schemas.positions import team_ids_from_domain
 
 
 @final

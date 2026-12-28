@@ -3,11 +3,11 @@ import random
 
 import pytest
 
-from tabbit.debating.debates import DebateId
 from tabbit.debating.rooms import PlacedDebate
 from tabbit.debating.rooms import RoomAllocation
 from tabbit.debating.rooms import TabbitRoomShortageError
 from tabbit.debating.rooms import give_out_rooms
+from tabbit.debating.rounds import DebateId
 from tabbit.debating.rounds import DebateStatus
 
 

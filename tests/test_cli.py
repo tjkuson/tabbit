@@ -42,7 +42,7 @@ def test_tournament_survives_restart(tmp_path: Path) -> None:
             json={
                 "name": "Oxford IV",
                 "slug": "oxfordiv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
     with _launch(data_dir, "--no-browser") as url:

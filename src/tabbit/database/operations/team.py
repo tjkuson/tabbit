@@ -4,6 +4,7 @@ from typing import final
 from sqlalchemy import delete
 from sqlalchemy import exists
 from sqlalchemy import func
+from sqlalchemy import or_
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -42,7 +43,7 @@ class TabbitTeamInDrawError(TabbitError):
 
 
 @final
-class TabbitTeamBreaksError(TabbitError):
+class TabbitTeamInBreakError(TabbitError):
     pass
 
 
@@ -96,15 +97,15 @@ async def delete_team(
 
     Raises:
         TabbitTeamInDrawError: If the team is in a debate.
-        TabbitTeamBreaksError: If the team is in a break.
+        TabbitTeamInBreakError: If a break names the team.
     """
     is_in_draw = await session.scalars(
         select(exists().where(models.DebateTeam.team_id == team_id)),
     )
     if is_in_draw.one():
         raise TabbitTeamInDrawError
-    if await _is_breaking(session, team_id):
-        raise TabbitTeamBreaksError
+    if await is_in_break(session, team_id):
+        raise TabbitTeamInBreakError
 
     return await session.scalar(
         delete(models.Team).where(models.Team.id == team_id).returning(models.Team.id),
@@ -120,7 +121,8 @@ async def patch_team(
 
     Raises:
         TabbitTeamNameTakenError: If another team in the tournament has the new name.
-        TabbitTeamBreaksError: If the team is in a break and would become a swing team.
+        TabbitTeamInBreakError: If a break names the team, and it would become a
+            swing team.
         TabbitNoSeededRoundsError: If the team would have a seeding group, and the
             tournament's format has no seeded rounds.
     """
@@ -135,8 +137,8 @@ async def patch_team(
     if team_patch.abbreviation is not Unset:
         team_model.abbreviation = team_patch.abbreviation
     if team_patch.kind is not Unset:
-        if team_patch.kind == TeamKind.SWING and await _is_breaking(session, team_id):
-            raise TabbitTeamBreaksError
+        if team_patch.kind == TeamKind.SWING and await is_in_break(session, team_id):
+            raise TabbitTeamInBreakError
         team_model.kind = team_patch.kind
     if team_patch.seeding_group is not Unset:
         tournament_model = await session.get_one(
@@ -222,11 +224,18 @@ async def list_team_details(
     return [team_model.to_details() for team_model in team_models]
 
 
-async def _is_breaking(session: AsyncSession, team_id: int) -> bool:
-    is_breaking = await session.scalars(
-        select(exists().where(models.BreakingTeam.team_id == team_id)),
+async def is_in_break(session: AsyncSession, team_id: int) -> bool:
+    """Say whether a break names a team, even if the team does not break."""
+    is_in_break = await session.scalars(
+        select(
+            or_(
+                exists().where(models.BreakingTeam.team_id == team_id),
+                exists().where(models.PassedOverTeam.team_id == team_id),
+                exists().where(models.TiedTeam.team_id == team_id),
+            ),
+        ),
     )
-    return is_breaking.one()
+    return is_in_break.one()
 
 
 async def _is_name_taken(

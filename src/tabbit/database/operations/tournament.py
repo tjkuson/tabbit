@@ -1,17 +1,18 @@
-from typing import assert_never
 from typing import final
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
-from tabbit.database.operations.wsdc import check_regulations
+from tabbit.database.operations.draw_schedule import count_teams_at_start
+from tabbit.database.operations.drawn_rounds import is_any_round_drawn
+from tabbit.database.operations.formats import list_marks_given
+from tabbit.database.operations.formats import new_tournament
 from tabbit.database.schemas.tournament import Tournament
 from tabbit.database.schemas.tournament import TournamentCreate
 from tabbit.database.schemas.tournament import TournamentPatch
-from tabbit.debating import british_parliamentary
-from tabbit.debating import wsdc
-from tabbit.debating.formats import Regulations
+from tabbit.debating.regulations import Stage
+from tabbit.debating.rounds import RoundKind
 from tabbit.exceptions import TabbitError
 from tabbit.sentinel import Unset
 
@@ -23,11 +24,6 @@ class TabbitSlugTakenError(TabbitError):
 
 @final
 class TabbitTournamentNotFoundError(TabbitError):
-    pass
-
-
-@final
-class TabbitSettingNotInFormatError(TabbitError):
     pass
 
 
@@ -43,7 +39,7 @@ async def create_tournament(
     if await get_tournament_by_slug(session, tournament_create.slug) is not None:
         raise TabbitSlugTakenError(f"The slug {tournament_create.slug} is taken.")
 
-    tournament_model = _new_model(tournament_create.regulations)
+    tournament_model = new_tournament(tournament_create.regulations)
     tournament_model.name = tournament_create.name
     tournament_model.abbreviation = tournament_create.abbreviation
     tournament_model.slug = tournament_create.slug
@@ -53,41 +49,6 @@ async def create_tournament(
     session.add(tournament_model)
     await session.flush()
     return tournament_model.to_schema()
-
-
-def _new_model(regulations: Regulations) -> models.Tournament:
-    match regulations:
-        case british_parliamentary.Regulations():
-            return models.BritishParliamentaryTournament()
-        case wsdc.Regulations():
-            return models.WsdcTournament(
-                draw_method=regulations.draw_method,
-                ballot_count=regulations.ballot_count,
-            )
-        case _:  # pragma: no cover
-            assert_never(regulations)
-
-
-async def _change_regulations(
-    session: AsyncSession,
-    tournament_model: models.Tournament,
-    draw_method: wsdc.DrawMethod | Unset,
-    ballot_count: wsdc.BallotCount | Unset,
-) -> None:
-    if draw_method is Unset and ballot_count is Unset:
-        return
-    if not isinstance(tournament_model, models.WsdcTournament):
-        raise TabbitSettingNotInFormatError
-
-    current = tournament_model.regulations()
-    regulations = wsdc.Regulations(
-        draw_method=current.draw_method if draw_method is Unset else draw_method,
-        ballot_count=current.ballot_count if ballot_count is Unset else ballot_count,
-    )
-    await check_regulations(session, tournament_model.id, regulations)
-    tournament_model.draw_method = regulations.draw_method
-    tournament_model.ballot_count = regulations.ballot_count
-    await session.flush()
 
 
 async def get_tournament(
@@ -118,27 +79,25 @@ async def patch_tournament(
     session: AsyncSession,
     tournament_id: int,
     tournament_patch: TournamentPatch,
-) -> Tournament | None:
-    """Patch a tournament.
+) -> Tournament:
+    """Patch a tournament, which has to exist.
 
     Raises:
         TabbitSlugTakenError: If another tournament has the new slug.
-        TabbitSettingNotInFormatError: If the format does not have one of the settings.
-        TabbitDrawMethodInUseError: If a preliminary round is drawn, and the others
+        TabbitOtherFormatError: If the regulations are for another format.
+        TabbitDrawMethodInUseError: If some preliminary rounds are drawn, and the others
             would be drawn in another way.
+        TabbitGivenMarksNotAllowedError: If judges have given marks that would not be on
+            the scale.
         TabbitBallotCountInUseError: If an elimination round is drawn, from teams that
             were ranked by how ballots are counted now.
+        TabbitBreakRuleInUseError: If an elimination round is drawn, from teams that
+            broke by the current rule.
     """
-    tournament_model = await session.get(models.Tournament, tournament_id)
-    if tournament_model is None:
-        return None
-
-    await _change_regulations(
-        session,
-        tournament_model,
-        tournament_patch.draw_method,
-        tournament_patch.ballot_count,
-    )
+    tournament_model = await session.get_one(models.Tournament, tournament_id)
+    if tournament_patch.regulations is not Unset:
+        stage = await _get_stage(session, tournament_model)
+        tournament_model.change_regulations(tournament_patch.regulations, stage)
     if tournament_patch.slug is not Unset:
         slug_owner = await get_tournament_by_slug(session, tournament_patch.slug)
         if slug_owner is not None and slug_owner.id != tournament_id:
@@ -161,6 +120,25 @@ async def patch_tournament(
 
     await session.flush()
     return tournament_model.to_schema()
+
+
+async def _get_stage(
+    session: AsyncSession,
+    tournament_model: models.Tournament,
+) -> Stage:
+    tournament_id = tournament_model.id
+    return Stage(
+        team_count=await count_teams_at_start(session, tournament_id),
+        has_preliminary_draw=await is_any_round_drawn(
+            session, tournament_id, RoundKind.PRELIMINARY
+        ),
+        marks_given=await list_marks_given(
+            session, tournament_model.format, tournament_id
+        ),
+        has_elimination_draw=await is_any_round_drawn(
+            session, tournament_id, RoundKind.ELIMINATION
+        ),
+    )
 
 
 async def list_tournaments(

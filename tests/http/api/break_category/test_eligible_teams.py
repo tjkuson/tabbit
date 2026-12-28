@@ -13,7 +13,7 @@ def _add_teams(client: TestClient, *, teams: int) -> None:
         json={
             "name": "Manchester IV",
             "slug": "manchesteriv",
-            "format": "british_parliamentary",
+            "regulations": {"format": "british_parliamentary"},
         },
     )
     for team_id in range(1, teams + 1):
@@ -24,7 +24,10 @@ def _add_teams(client: TestClient, *, teams: int) -> None:
 
 
 def _finish_a_round(client: TestClient, *, points: dict[int, int]) -> None:
-    """Hold a round of one debate, where each team's only speaker gets these points."""
+    """Hold a round of one debate, where each team's only speaker gets these points.
+
+    The teams are from first place to last.
+    """
     for team_id in (1, 2, 3, 4):
         client.post(
             "/api/v1/speakers",
@@ -36,6 +39,7 @@ def _finish_a_round(client: TestClient, *, points: dict[int, int]) -> None:
         json={"name": "Round 1", "sequence": 1, "tournament_id": 1},
     )
     team_ids = client.post("/api/v1/rounds/1/draw").json()[0]["team_ids"]
+    positions = {team_id: position for position, team_id in team_ids.items()}
     speeches = {
         position: [{"speaker_id": team_id, "points": points[team_id]}] * 2
         for position, team_id in team_ids.items()
@@ -45,6 +49,7 @@ def _finish_a_round(client: TestClient, *, points: dict[int, int]) -> None:
         json={
             "type": "british_parliamentary_preliminary",
             "revision": 0,
+            "ranking": [positions[team_id] for team_id in points],
             "speeches": speeches,
         },
     ).raise_for_status()
@@ -108,7 +113,7 @@ def test_eligible_teams_are_ranked_by_the_standings() -> None:
     """They are in order of rank, whether or not they can break."""
     with http_client() as client:
         _add_teams(client, teams=4)
-        _finish_a_round(client, points={1: 65, 2: 80, 3: 75, 4: 70})
+        _finish_a_round(client, points={2: 80, 3: 75, 4: 70, 1: 65})
         _add_category(client, "Open", sequence=1)
         client.patch("/api/v1/break-categories/1", json={"excluded_team_ids": [3]})
         eligible = client.get("/api/v1/break-categories/1/eligible-teams").json()
@@ -155,7 +160,7 @@ def test_team_of_another_tournament_cannot_be_excluded() -> None:
             json={
                 "name": "Zagreb Open",
                 "slug": "open",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post("/api/v1/teams", json={"name": "Zagreb A", "tournament_id": 2})
@@ -184,7 +189,10 @@ def test_category_can_pass_over_teams_that_break_in_an_earlier_one(
     with http_client() as client:
         _add_teams(client, teams=8)
         _add_category(client, "Open", sequence=1)
-        client.put("/api/v1/break-categories/1/break", json={"team_ids": [1, 2, 3, 4]})
+        client.put(
+            "/api/v1/break-categories/1/break",
+            json={"team_ids": [1, 2, 3, 4], "ties": [[1, 2, 3, 4, 5, 6, 7, 8]]},
+        ).raise_for_status()
         client.post(
             "/api/v1/break-categories",
             json={
@@ -210,8 +218,17 @@ def test_eligible_teams_are_listed_with_whether_each_can_break() -> None:
         _add_teams(client, teams=8)
         _add_category(client, "Open", sequence=1)
         _add_category(client, "ESL", sequence=2)
-        client.put("/api/v1/break-categories/2/break", json={"team_ids": [3, 4, 5, 6]})
-        client.put("/api/v1/break-categories/1/break", json={"team_ids": [1, 2, 3, 4]})
+        client.put(
+            "/api/v1/break-categories/2/break",
+            json={
+                "team_ids": [3, 4, 5, 6],
+                "ties": [[3, 4, 5, 6, 1, 2, 7, 8]],
+            },
+        ).raise_for_status()
+        client.put(
+            "/api/v1/break-categories/1/break",
+            json={"team_ids": [1, 2, 3, 4], "ties": [[1, 2, 3, 4, 5, 6, 7, 8]]},
+        ).raise_for_status()
         client.post(
             "/api/v1/break-categories",
             json={

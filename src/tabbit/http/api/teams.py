@@ -12,14 +12,14 @@ from tabbit.database.operations import team as crud
 from tabbit.database.operations import withdrawal as withdrawal_crud
 from tabbit.database.operations.round import TabbitLaterRoundDrawnError
 from tabbit.database.operations.round import TabbitRoundNotFoundError
-from tabbit.database.operations.team import TabbitTeamBreaksError
+from tabbit.database.operations.team import TabbitTeamInBreakError
 from tabbit.database.operations.team import TabbitTeamInDrawError
 from tabbit.database.operations.team import TabbitTeamNameTakenError
 from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.operations.withdrawal import TabbitDebateCannotBeMissedError
 from tabbit.database.schemas import team as db_schemas
 from tabbit.database.session import SessionDep
-from tabbit.debating.formats import TabbitNoSeededRoundsError
+from tabbit.debating.format_rules import TabbitNoSeededRoundsError
 from tabbit.debating.rooms import TabbitRoomShortageError
 from tabbit.debating.rounds import TabbitEliminationRoundError
 from tabbit.http.api.created import created_response
@@ -32,7 +32,7 @@ from tabbit.http.api.problems import NoSeededRounds
 from tabbit.http.api.problems import RefusalError
 from tabbit.http.api.problems import RoomShortage
 from tabbit.http.api.problems import RoundNotFound
-from tabbit.http.api.problems import TeamBreaks
+from tabbit.http.api.problems import TeamInBreak
 from tabbit.http.api.problems import TeamInDraw
 from tabbit.http.api.problems import TournamentNotFound
 from tabbit.http.api.problems import conflict_response
@@ -104,7 +104,7 @@ async def get_team(
 @teams_router.delete(
     "/{team_id}",
     status_code=http.HTTPStatus.NO_CONTENT,
-    responses=not_found_response("team") | conflict_response(TeamInDraw, TeamBreaks),
+    responses=not_found_response("team") | conflict_response(TeamInDraw, TeamInBreak),
 )
 async def delete_team(
     team_id: PositiveInt64,
@@ -114,8 +114,8 @@ async def delete_team(
         deleted_id = await crud.delete_team(session, team_id)
     except TabbitTeamInDrawError as exc:
         raise RefusalError(TeamInDraw()) from exc
-    except TabbitTeamBreaksError as exc:
-        raise RefusalError(TeamBreaks()) from exc
+    except TabbitTeamInBreakError as exc:
+        raise RefusalError(TeamInBreak()) from exc
     if deleted_id is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Team not found.")
 
@@ -125,7 +125,7 @@ async def delete_team(
     responses=not_found_response("team")
     | conflict_response(
         NameTaken,
-        TeamBreaks,
+        TeamInBreak,
         NoSeededRounds,
     ),
 )
@@ -140,8 +140,8 @@ async def patch_team(
         db_team = await crud.patch_team(session, team_id, db_patch)
     except TabbitTeamNameTakenError as exc:
         raise RefusalError(NameTaken()) from exc
-    except TabbitTeamBreaksError as exc:
-        raise RefusalError(TeamBreaks()) from exc
+    except TabbitTeamInBreakError as exc:
+        raise RefusalError(TeamInBreak()) from exc
     except TabbitNoSeededRoundsError as exc:
         raise RefusalError(NoSeededRounds()) from exc
     if db_team is None:

@@ -1,24 +1,56 @@
 import pytest
 
-from tabbit.debating import british_parliamentary
-from tabbit.debating import wsdc
-from tabbit.debating.debates import Debate
-from tabbit.debating.debates import decide
+from tabbit.debating.formats import Debate
+from tabbit.debating.formats import TabbitResultKindError
+from tabbit.debating.formats import australs
+from tabbit.debating.formats import british_parliamentary
+from tabbit.debating.formats import decide
+from tabbit.debating.formats import wsdc
+from tabbit.debating.formats.wsdc import Side
 from tabbit.debating.positions import BracketPlace
 from tabbit.debating.positions import TabbitTeamNotInDebateError
 from tabbit.debating.positions import TeamPositions
-from tabbit.debating.results import TabbitResultKindError
 from tabbit.debating.results import TabbitTeamWithdrewError
+from tabbit.debating.roster import Roster
 from tabbit.debating.rounds import DrawnInAdvance
-from tabbit.debating.wsdc import Side
 
 
 @pytest.mark.parametrize(
     "debate",
     [
         pytest.param(
+            wsdc.PreliminaryDebate(positions=TeamPositions.in_order(Side, [1, 2])),
+            id="WSDC",
+        ),
+        pytest.param(
+            wsdc.EliminationDebateBeforeToss(
+                positions=TeamPositions.in_order(BracketPlace, [1, 2]),
+            ),
+            id="WSDC before the toss",
+        ),
+        pytest.param(
             wsdc.EliminationDebate(positions=TeamPositions.in_order(Side, [1, 2])),
-            id="another format",
+            id="WSDC elimination",
+        ),
+        pytest.param(
+            australs.PreliminaryDebate(
+                positions=TeamPositions.in_order(australs.Side, [1, 2]),
+                marking=australs.MarkingScale.usual(),
+            ),
+            id="Australs",
+        ),
+        pytest.param(
+            australs.EliminationDebateBeforeToss(
+                positions=TeamPositions.in_order(BracketPlace, [1, 2]),
+            ),
+            id="Australs before the toss",
+        ),
+        pytest.param(
+            australs.EliminationDebate(
+                positions=TeamPositions.in_order(australs.Side, [1, 2]),
+                marking=australs.MarkingScale.usual(),
+            ),
+            id="Australs elimination",
         ),
         pytest.param(
             british_parliamentary.PreliminaryDebate(
@@ -38,15 +70,16 @@ def test_debate_does_not_take_the_result_of_another_kind(debate: Debate) -> None
     )
 
     with pytest.raises(TabbitResultKindError):
-        decide(debate, result)
+        decide(debate, result, Roster(speaker_ids={}, judge_roles={}))
 
 
 def test_team_from_another_debate_cannot_be_absent() -> None:
     """Both teams would have won."""
     debate = wsdc.PreliminaryDebate(positions=TeamPositions.in_order(Side, [1, 2]))
+    walkover = wsdc.Walkover(frozenset({3}))
 
     with pytest.raises(TabbitTeamNotInDebateError):
-        decide(debate, wsdc.Walkover(frozenset({3})))
+        debate.decide(walkover, Roster(speaker_ids={}, judge_roles={}))
 
 
 def test_debate_that_a_team_withdrew_before_takes_no_result() -> None:
@@ -55,9 +88,10 @@ def test_debate_that_a_team_withdrew_before_takes_no_result() -> None:
         positions=TeamPositions.in_order(Side, [1, 2]),
         outcome=wsdc.Forfeit(frozenset({2}), DrawnInAdvance()),
     )
+    walkover = wsdc.Walkover(frozenset({2}))
 
     with pytest.raises(TabbitTeamWithdrewError):
-        decide(debate, wsdc.Walkover(frozenset({2})))
+        debate.decide(walkover, Roster(speaker_ids={}, judge_roles={}))
 
 
 def test_absent_team_loses_an_elimination_debate_without_a_toss() -> None:
@@ -70,13 +104,39 @@ def test_absent_team_loses_an_elimination_debate_without_a_toss() -> None:
     assert debate.advancing_team_ids() == [1]
 
 
-def test_nobody_goes_through_before_a_debate_is_decided() -> None:
-    debate = british_parliamentary.EliminationDebate(
-        positions=TeamPositions.in_order(
-            british_parliamentary.Position,
-            [1, 2, 3, 4],
+@pytest.mark.parametrize(
+    "debate",
+    [
+        pytest.param(
+            british_parliamentary.EliminationDebate(
+                positions=TeamPositions.in_order(
+                    british_parliamentary.Position,
+                    [1, 2, 3, 4],
+                ),
+                advancing_count=2,
+            ),
+            id="British Parliamentary",
         ),
-        advancing_count=2,
-    )
-
+        pytest.param(
+            australs.EliminationDebateBeforeToss(
+                positions=TeamPositions.in_order(BracketPlace, [1, 2]),
+            ),
+            id="Australs before the toss",
+        ),
+        pytest.param(
+            australs.EliminationDebate(
+                positions=TeamPositions.in_order(australs.Side, [1, 2]),
+                marking=australs.MarkingScale.usual(),
+            ),
+            id="Australs",
+        ),
+    ],
+)
+def test_nobody_goes_through_before_a_debate_is_decided(
+    debate: (
+        british_parliamentary.EliminationDebate
+        | australs.EliminationDebateBeforeToss
+        | australs.EliminationDebate
+    ),
+) -> None:
     assert debate.advancing_team_ids() == []

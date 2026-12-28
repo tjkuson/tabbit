@@ -10,9 +10,9 @@ from tabbit.database.operations.debate import list_debate_statuses
 from tabbit.database.operations.room import list_rooms
 from tabbit.database.schemas.room import Room
 from tabbit.database.schemas.room import RoomAvailability
-from tabbit.debating.debates import DebateId
 from tabbit.debating.rooms import PlacedDebate
 from tabbit.debating.rooms import RoomAllocation
+from tabbit.debating.rounds import DebateId
 
 
 async def list_room_availability(

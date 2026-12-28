@@ -13,7 +13,7 @@ def _draw_round(client: TestClient, *, teams: int) -> None:
         json={
             "name": "Manchester IV",
             "slug": "manchesteriv",
-            "format": "british_parliamentary",
+            "regulations": {"format": "british_parliamentary"},
         },
     )
     client.post("/api/v1/institutions", json={"name": "Manchester", "tournament_id": 1})
@@ -82,6 +82,7 @@ def _save_result(client: TestClient, *, debate_id: int) -> None:
         json={
             "type": "british_parliamentary_preliminary",
             "revision": 0,
+            "ranking": [*points],
             "speeches": speeches,
         },
     ).raise_for_status()
@@ -543,11 +544,11 @@ def test_debates_of_an_elimination_round_are_as_important_as_each_other() -> Non
             )
         client.put(
             "/api/v1/break-categories/1/break",
-            json={"team_ids": best_first[:4]},
+            json={"team_ids": best_first[:4], "ties": [best_first[:4]]},
         ).raise_for_status()
         client.put(
             "/api/v1/break-categories/2/break",
-            json={"team_ids": best_first[4:]},
+            json={"team_ids": best_first[4:], "ties": [best_first[4:]]},
         ).raise_for_status()
         client.post(
             "/api/v1/rounds",
@@ -579,7 +580,7 @@ def test_round_without_a_draw_has_no_proposal() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "manchesteriv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post(

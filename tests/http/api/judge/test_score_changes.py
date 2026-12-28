@@ -13,7 +13,11 @@ def _add_judge_and_rounds(client: TestClient) -> None:
     """
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester IV", "slug": "iv", "format": "british_parliamentary"},
+        json={
+            "name": "Manchester IV",
+            "slug": "iv",
+            "regulations": {"format": "british_parliamentary"},
+        },
     )
     client.post(
         "/api/v1/judges",
@@ -157,7 +161,7 @@ def test_score_changes_only_for_a_judge_after_a_round_of_their_tournament(
             json={
                 "name": "Imperial IV",
                 "slug": "ic",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post(

@@ -39,12 +39,12 @@ from tabbit.database.schemas.team import Team
 from tabbit.database.schemas.team import TeamAvailability
 from tabbit.database.schemas.tournament import Tournament
 from tabbit.database.session import SessionDep
-from tabbit.debating.debates import DebateId
 from tabbit.debating.draw_edits import Edit
 from tabbit.debating.feedback import TabbitDebateHasFeedbackError
 from tabbit.debating.results import TabbitTeamWithdrewError
 from tabbit.debating.rooms import TabbitDebateHeldError
 from tabbit.debating.rooms import TabbitRoomShortageError
+from tabbit.debating.rounds import DebateId
 from tabbit.debating.rounds import DebateStatus
 from tabbit.debating.rounds import RoundKind
 from tabbit.debating.rounds import TabbitDebateChangedError

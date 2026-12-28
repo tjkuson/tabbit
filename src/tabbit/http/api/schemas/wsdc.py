@@ -1,7 +1,7 @@
-"""The results and standings of WSDC tournaments."""
+"""The results of WSDC debates."""
 
+from collections.abc import Mapping
 from fractions import Fraction
-from typing import Annotated
 from typing import Literal
 from typing import Self
 from typing import final
@@ -9,29 +9,20 @@ from typing import final
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
-from pydantic import Strict
 from pydantic import field_validator
 from pydantic import model_validator
 
-from tabbit.database.schemas.standings import DebateInRound
-from tabbit.debating import wsdc
+from tabbit.debating.ballots import JudgeBallot
+from tabbit.debating.ballots import NoCastingVote
+from tabbit.debating.ballots import PanelBallots
+from tabbit.debating.formats import wsdc
+from tabbit.debating.formats.wsdc import Side
 from tabbit.debating.judges import JudgeId
+from tabbit.debating.positions import ByPosition
 from tabbit.http.api.schemas.fields import DebateRevision
+from tabbit.http.api.schemas.fields import HalfMark
 from tabbit.http.api.schemas.fields import StrictPositiveInt64
-
-HalfMark = Annotated[
-    float,
-    Strict(),
-    Field(multiple_of=0.5, allow_inf_nan=False),
-]
-
-
-@final
-class Sides[T](BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    proposition: T
-    opposition: T
+from tabbit.http.api.schemas.positions import WsdcSide
 
 
 @final
@@ -162,12 +153,16 @@ class WsdcTeamMarks(BaseModel):
 
 @final
 class WsdcJudgeBallot(BaseModel):
-    """One judge's marks, where the team with the higher total has their vote."""
-
     model_config = ConfigDict(extra="forbid")
 
     judge_id: StrictPositiveInt64 = Field(examples=[42])
-    marks: Sides[WsdcTeamMarks]
+    vote: WsdcSide = Field(
+        description=(
+            "The side that the judge has written down as the winner. It has to be the "
+            "one with the higher total, or there is a mistake in the ballot."
+        ),
+    )
+    marks: Mapping[WsdcSide, WsdcTeamMarks] = Field(min_length=len(Side))
 
     @model_validator(mode="after")
     def check_debating_rules(self) -> Self:
@@ -175,22 +170,23 @@ class WsdcJudgeBallot(BaseModel):
         return self
 
     @classmethod
-    def from_domain(cls, judge_id: JudgeId, ballot: wsdc.JudgeBallot) -> Self:
+    def from_domain(
+        cls,
+        judge_id: JudgeId,
+        ballot: JudgeBallot[Side, wsdc.TeamMarks],
+    ) -> Self:
         return cls(
             judge_id=judge_id,
-            marks=Sides(
-                proposition=WsdcTeamMarks.from_domain(ballot.marks.proposition),
-                opposition=WsdcTeamMarks.from_domain(ballot.marks.opposition),
-            ),
+            vote=ballot.vote,
+            marks={
+                side: WsdcTeamMarks.from_domain(marks)
+                for side, marks in ballot.marks.values.items()
+            },
         )
 
-    def to_domain(self) -> wsdc.JudgeBallot:
-        return wsdc.JudgeBallot(
-            wsdc.Sides(
-                proposition=self.marks.proposition.to_domain(),
-                opposition=self.marks.opposition.to_domain(),
-            ),
-        )
+    def to_domain(self) -> JudgeBallot[Side, wsdc.TeamMarks]:
+        marks = {side: marks.to_domain() for side, marks in self.marks.items()}
+        return JudgeBallot.handed_in(self.vote, ByPosition(Side, frozendict(marks)))
 
 
 @final
@@ -257,7 +253,7 @@ class WsdcPanelDecision(BaseModel):
 
     type: Literal["wsdc_panel_decision"]
     revision: DebateRevision
-    speakers: Sides[WsdcSpeakers]
+    speakers: Mapping[WsdcSide, WsdcSpeakers] = Field(min_length=len(Side))
     ballots: list[WsdcJudgeBallot] = Field(min_length=1)
     absent_judge_ids: list[StrictPositiveInt64] = Field(
         description=(
@@ -302,40 +298,36 @@ class WsdcPanelDecision(BaseModel):
         return cls(
             type="wsdc_panel_decision",
             revision=revision,
-            speakers=Sides(
-                proposition=WsdcSpeakers.from_domain(decision.speakers.proposition),
-                opposition=WsdcSpeakers.from_domain(decision.speakers.opposition),
-            ),
+            speakers={
+                side: WsdcSpeakers.from_domain(speakers)
+                for side, speakers in decision.speakers.values.items()
+            },
             ballots=[
                 WsdcJudgeBallot.from_domain(judge_id, ballot)
-                for judge_id, ballot in sorted(decision.by_judge.items())
+                for judge_id, ballot in sorted(decision.ballots.by_judge.items())
             ],
             absent_judge_ids=sorted(decision.absent),
             senior_judge_id=(
                 None
-                if decision.senior_judge_id is wsdc.NoSeniorJudge
-                else decision.senior_judge_id
+                if decision.casting_vote is NoCastingVote
+                else decision.casting_vote
             ),
         )
 
     def to_domain(self) -> wsdc.PanelDecision:
+        speakers = {side: named.to_domain() for side, named in self.speakers.items()}
+        by_judge = {
+            JudgeId(ballot.judge_id): ballot.to_domain() for ballot in self.ballots
+        }
         return wsdc.PanelDecision(
-            speakers=wsdc.Sides(
-                proposition=self.speakers.proposition.to_domain(),
-                opposition=self.speakers.opposition.to_domain(),
-            ),
-            by_judge=frozendict(
-                {
-                    JudgeId(ballot.judge_id): ballot.to_domain()
-                    for ballot in self.ballots
-                },
-            ),
-            absent=frozenset(JudgeId(judge_id) for judge_id in self.absent_judge_ids),
-            senior_judge_id=(
-                wsdc.NoSeniorJudge
+            speakers=ByPosition(Side, frozendict(speakers)),
+            ballots=PanelBallots(frozendict(by_judge)),
+            casting_vote=(
+                NoCastingVote
                 if self.senior_judge_id is None
                 else JudgeId(self.senior_judge_id)
             ),
+            absent=frozenset(JudgeId(judge_id) for judge_id in self.absent_judge_ids),
         )
 
 
@@ -441,101 +433,3 @@ class WsdcUnopposedTeamResult(BaseModel):
 
     type: Literal["wsdc_unopposed"]
     team_id: int = Field(examples=[42])
-
-
-@final
-class WsdcTeamStanding(BaseModel):
-    type: Literal["wsdc"]
-    rank: int = Field(
-        description="The team's rank, which is shared by teams that are level.",
-        examples=[1],
-    )
-    team_id: int = Field(examples=[42])
-    wins: int = Field(
-        description="The number of debates that the team won.", examples=[7]
-    )
-    pending_forfeits: int = Field(
-        description=(
-            "The number of debates that are not counted yet, as the team's opponent "
-            "withdrew from the tournament. By rule 6.4(d), the team's other "
-            "preliminary debates decide these, so they count towards `wins` and "
-            "`ballots` once all of the others are decided."
-        ),
-        examples=[0],
-    )
-    ballots: float = Field(
-        description=(
-            "The judges' ballots that the team won, as the tournament's regulations "
-            "count them."
-        ),
-        examples=[21],
-    )
-    average_score: float = Field(
-        description=(
-            "What the judges gave the team's speeches in a debate, on average. A "
-            "walkover does not change it."
-        ),
-        examples=[256.25],
-    )
-
-    @classmethod
-    def from_domain(cls, standing: wsdc.TeamStanding) -> Self:
-        return cls(
-            type="wsdc",
-            rank=standing.rank,
-            team_id=standing.team_id,
-            wins=standing.score.wins,
-            pending_forfeits=standing.pending_forfeits,
-            ballots=float(standing.score.ballots),
-            average_score=float(standing.score.average_score),
-        )
-
-
-@final
-class WsdcCountedSpeech(BaseModel):
-    round_id: int = Field(examples=[3])
-    debate_id: int = Field(examples=[12])
-    score: float = Field(
-        description="What the judges gave the speech, on average.",
-        examples=[72.5],
-    )
-
-
-@final
-class WsdcSpeakerStanding(BaseModel):
-    type: Literal["wsdc"]
-    rank: int = Field(
-        description="The speaker's rank, which is shared by speakers that are level.",
-        examples=[1],
-    )
-    speaker_id: int = Field(examples=[42])
-    average_score: float = Field(
-        description="The average score of the speaker's counted speeches.",
-        examples=[72.5],
-    )
-    speeches: list[WsdcCountedSpeech] = Field(
-        description=(
-            "The speeches that count, which are those that were not substitute "
-            "speeches, in the order of the rounds."
-        ),
-    )
-
-    @classmethod
-    def from_domain(
-        cls,
-        standing: wsdc.SpeakerStanding[DebateInRound],
-    ) -> Self:
-        return cls(
-            type="wsdc",
-            rank=standing.rank,
-            speaker_id=standing.speaker_id,
-            average_score=float(standing.score.average),
-            speeches=[
-                WsdcCountedSpeech(
-                    round_id=debate.round_id,
-                    debate_id=debate.debate_id,
-                    score=float(score),
-                )
-                for debate, score in standing.score.score_by_debate.items()
-            ],
-        )

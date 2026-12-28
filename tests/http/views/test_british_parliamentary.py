@@ -1,4 +1,5 @@
 import http
+from collections.abc import Sequence
 
 import pytest
 from fastapi.testclient import TestClient
@@ -36,6 +37,7 @@ def _fill_in_result(
     *,
     zagreb_speakers: tuple[str, str] = ("7", "8"),
     zagreb_points: tuple[str, str] = ("71", "72"),
+    ranking: Sequence[int] = range(1, 9),
     revision: int = 0,
 ) -> dict[str, int | str]:
     """Fill in a result that ranks the teams in the order that they were added."""
@@ -51,6 +53,9 @@ def _fill_in_result(
     }
     result: dict[str, int | str] = {"revision": revision}
     team_ids = client.get(f"/api/v1/debates/{debate_id}").json()["team_ids"]
+    ranked = [team_id for team_id in ranking if team_id in team_ids.values()]
+    for place, team_id in enumerate(ranked, start=1):
+        result[f"places.{team_id}"] = place
     for position, team_id in team_ids.items():
         first, second = speeches[team_id]
         result[f"positions.{position}"] = team_id
@@ -131,7 +136,7 @@ def test_round_page_lists_its_own_debates() -> None:
 
 
 def test_saved_result_opens_for_correction() -> None:
-    """The form starts with the speaker and points of each speech, in order."""
+    """The form starts with the places, and each speech's speaker and points in order."""
     with http_client() as client:
         _draw_debates(client)
         result = _fill_in_result(client)
@@ -143,13 +148,14 @@ def test_saved_result_opens_for_correction() -> None:
             "/tournaments/iv/debates/1/british-parliamentary-preliminary-result"
         ).text
 
+    of_manchester = page[page.index('id="places.1"') :]
     assert (
-        page.index('value="1" selected')
-        < page.index('value="81"')
-        < page.index('value="2" selected')
-        < page.index('value="78"')
+        of_manchester.index('value="1" selected')
+        < of_manchester.index('value="81"')
+        < of_manchester.index('value="2" selected')
+        < of_manchester.index('value="78"')
     )
-    assert page.count("selected") == 8
+    assert page.count("selected") == 12
     assert 'name="revision" value="1"' in page
 
 
@@ -162,7 +168,9 @@ def test_result_is_corrected() -> None:
             "/tournaments/iv/debates/1/british-parliamentary-preliminary-result",
             data=result,
         )
-        correction = _fill_in_result(client, zagreb_points=("90", "72"), revision=1)
+        correction = _fill_in_result(
+            client, zagreb_points=("90", "72"), ranking=[4, 1, 2, 3], revision=1
+        )
         response = client.post(
             "/tournaments/iv/debates/1/british-parliamentary-preliminary-result",
             data=correction,
@@ -181,7 +189,9 @@ def test_result_saved_elsewhere_is_not_replaced() -> None:
             "/tournaments/iv/debates/1/british-parliamentary-preliminary-result",
             data=result,
         )
-        other = _fill_in_result(client, zagreb_points=("90", "72"))
+        other = _fill_in_result(
+            client, zagreb_points=("90", "72"), ranking=[4, 1, 2, 3]
+        )
         response = client.post(
             "/tournaments/iv/debates/1/british-parliamentary-preliminary-result",
             data=other,
@@ -237,7 +247,9 @@ def test_old_page_says_that_an_edited_debate_has_a_result() -> None:
     with http_client() as client:
         _draw_debates(client)
         result = _fill_in_result(client)
-        other = _fill_in_result(client, zagreb_points=("90", "72"))
+        other = _fill_in_result(
+            client, zagreb_points=("90", "72"), ranking=[4, 1, 2, 3]
+        )
         client.post(result_page, data=result).raise_for_status()
         drawn = client.get("/api/v1/debates/1").json()["team_ids"]
         edited = drawn | {
@@ -316,6 +328,7 @@ def test_saved_result_counts_in_the_speaker_standings() -> None:
         page = client.get("/tournaments/iv/speaker-standings")
 
     text = " ".join(page.text.split())
+    assert "Rank by total" in text
     assert (
         '<td>1</td> <th scope="row">Alan Turing</th> '
         '<td><a href="http://testserver/tournaments/iv/teams/1">Manchester A</a></td> '
@@ -419,7 +432,7 @@ def test_refused_result_stays_in_the_form() -> None:
 
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
     assert 'value="81"' in response.text
-    assert response.text.count("selected") == 8
+    assert response.text.count("selected") == 12
 
 
 def test_tied_teams_are_named() -> None:
@@ -435,6 +448,42 @@ def test_tied_teams_are_named() -> None:
     assert "Oxford A" in response.text
     assert "Zagreb A" in response.text
     assert "Manchester A" not in response.text
+
+
+@pytest.mark.parametrize(
+    ("places", "reasons"),
+    [
+        pytest.param(
+            {"places.1": 2, "places.2": 1},
+            [
+                "Manchester A is second on the ballot, but first by its points.",
+                "Imperial A is first on the ballot, but second by its points.",
+            ],
+            id="another order",
+        ),
+        pytest.param(
+            {"places.1": 2, "places.3": ""},
+            [
+                "have the same place.",
+                "Oxford A has no place.",
+            ],
+            id="places typed wrongly",
+        ),
+    ],
+)
+def test_places_on_the_ballot_are_checked_against_the_points(
+    places: dict[str, int | str],
+    reasons: list[str],
+) -> None:
+    """Whoever types the ballot can only slip in one of them without being told."""
+    result_page = "/tournaments/iv/debates/1/british-parliamentary-preliminary-result"
+    with http_client() as client:
+        _draw_debates(client)
+        response = client.post(result_page, data=_fill_in_result(client) | places)
+
+    assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
+    for reason in reasons:
+        assert reason in response.text
 
 
 def test_result_waits_for_speakers() -> None:

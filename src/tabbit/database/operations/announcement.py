@@ -18,10 +18,10 @@ from tabbit.debating.announcements import DeletedTeam
 from tabbit.debating.announcements import Draw
 from tabbit.debating.announcements import DrawnDebate
 from tabbit.debating.announcements import Unannounced
-from tabbit.debating.debates import DebateId
 from tabbit.debating.judges import JudgeId
 from tabbit.debating.judges import JudgeRole
 from tabbit.debating.positions import TabbitPositionsNotInFormatError
+from tabbit.debating.rounds import DebateId
 from tabbit.debating.rounds import DebateStatus
 from tabbit.debating.rounds import RoundKind
 from tabbit.exceptions import TabbitError

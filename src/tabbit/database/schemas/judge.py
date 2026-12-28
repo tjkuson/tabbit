@@ -7,11 +7,11 @@ from tabbit.database.schemas.conflict import JudgeInstitutionConflict
 from tabbit.database.schemas.conflict import JudgeSpeakerConflict
 from tabbit.database.schemas.conflict_kind import ConflictKind
 from tabbit.database.schemas.institution import Institution
-from tabbit.debating.debates import DebateId
 from tabbit.debating.judges import Availability
 from tabbit.debating.judges import Conflict
 from tabbit.debating.judges import JudgeRole
 from tabbit.debating.panels import Place
+from tabbit.debating.rounds import DebateId
 from tabbit.sentinel import Unset
 
 

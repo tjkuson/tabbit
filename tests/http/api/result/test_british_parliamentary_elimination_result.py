@@ -12,7 +12,7 @@ def _draw_first_round(client: TestClient, *, teams: int, rounds: int) -> None:
         json={
             "name": "Manchester IV",
             "slug": "manchesteriv",
-            "format": "british_parliamentary",
+            "regulations": {"format": "british_parliamentary"},
         },
     )
     for team_id in range(1, teams + 1):
@@ -39,7 +39,10 @@ def _draw_first_round(client: TestClient, *, teams: int, rounds: int) -> None:
     )
     client.put(
         "/api/v1/break-categories/1/break",
-        json={"team_ids": list(range(1, teams + 1))},
+        json={
+            "team_ids": list(range(1, teams + 1)),
+            "ties": [list(range(1, teams + 1))],
+        },
     )
     for sequence in range(1, rounds + 1):
         client.post(
@@ -128,6 +131,34 @@ def test_correction_replaces_the_teams_that_advance() -> None:
         "revision": 2,
         "advancing": ["opening_government", "opening_opposition"],
     }
+
+
+def test_old_result_that_is_sent_again_after_a_correction_is_refused() -> None:
+    """Somebody else has changed it, and then changed it back, since it was sent."""
+    with http_client() as client:
+        _draw_first_round(client, teams=4, rounds=1)
+        for revision, winner in enumerate(
+            ("opening_government", "opening_opposition", "opening_government"),
+        ):
+            client.put(
+                "/api/v1/debates/1/result",
+                json={
+                    "type": "british_parliamentary_elimination",
+                    "revision": revision,
+                    "advancing": [winner],
+                },
+            ).raise_for_status()
+        response = client.put(
+            "/api/v1/debates/1/result",
+            json={
+                "type": "british_parliamentary_elimination",
+                "revision": 0,
+                "advancing": ["opening_government"],
+            },
+        )
+
+    assert response.status_code == http.HTTPStatus.CONFLICT
+    assert response.json()["type"] == "/problems/debate-changed"
 
 
 def test_sending_the_same_result_twice_saves_it_once() -> None:
@@ -274,6 +305,7 @@ def test_elimination_debate_cannot_have_a_result_with_speaker_points() -> None:
             json={
                 "type": "british_parliamentary_preliminary",
                 "revision": 0,
+                "ranking": [*points],
                 "speeches": speeches,
             },
         )

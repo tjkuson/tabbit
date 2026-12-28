@@ -13,7 +13,7 @@ def test_tournament_is_found_by_its_slug() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "manchesteriv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post(
@@ -21,7 +21,7 @@ def test_tournament_is_found_by_its_slug() -> None:
             json={
                 "name": "Zagreb Open",
                 "slug": "zagrebopen",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         found = client.get("/api/v1/tournaments", params={"slug": "zagrebopen"})
@@ -39,7 +39,7 @@ def test_tournament_can_keep_its_slug() -> None:
             json={
                 "name": "Manchester Open",
                 "slug": "manchesteriv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         response = client.patch(
@@ -59,10 +59,10 @@ def test_slug_is_plain_letters_and_digits(slug: str) -> None:
             json={
                 "name": "Zagreb Open",
                 "slug": slug,
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
 
     [error] = response.json()["errors"]
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
-    assert error["loc"] == ["body", "british_parliamentary", "slug"]
+    assert error["loc"] == ["body", "slug"]

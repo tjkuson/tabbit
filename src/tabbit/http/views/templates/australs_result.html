@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% from "macros.html" import position_name, winner_field %}
+{% block title %}Result - {{ debate.round.name }} - {{ tournament.name }}{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', path='vendor/htmx-4.0.2.js') }}" defer></script>
+{% endblock %}
+{% block content %}
+{% set result_page = url_for("australs_result_page", slug=tournament.slug, debate_id=debate.id) %}
+{% set form_id = "result" %}
+<h1>Result for {{ debate.round.name }} in {{ debate.room.name }}</h1>
+{% include "result_refusal.html" %}
+{% for team in debate.teams.values() if not team.speakers %}
+<p>{{ team.name }} has no speakers. <a href="{{ url_for('team_page', slug=tournament.slug, team_id=team.id) }}" target="_blank">Add them</a> (opens in a new tab).</p>
+{% endfor %}
+{% if debate.round.kind.value == "elimination" %}
+<p><a href="{{ url_for('toss_page', slug=tournament.slug, debate_id=debate.id) }}" target="_blank">Correct the toss</a> (opens in a new tab).</p>
+{% endif %}
+{% if judges %}
+<form
+    id="result"
+    method="post"
+    action="{{ url_for('save_australs_result', slug=tournament.slug, debate_id=debate.id) }}"
+    hx-query="{{ url_for('australs_result_totals', slug=tournament.slug, debate_id=debate.id) }}"
+    hx-trigger="input delay:200ms"
+    hx-target="#decision"
+    hx-status:4xx="select:'main > *'"
+    hx-sync="this:replace"
+    hx-validate="false"
+>
+    <input type="hidden" name="revision" value="{{ debate.revision }}">
+    {% for side, team in debate.teams.items() %}
+    <input type="hidden" name="sides.{{ side.value }}" value="{{ team.id }}">
+    <fieldset>
+        <legend>{{ position_name(side) }}: {{ team.name }}</legend>
+        {% for speech in speeches %}
+        {% set name = "speakers." ~ team.id ~ "." ~ speech.value %}
+        <p>
+            <label for="{{ name }}">{{ speech.label | capitalize }}</label>
+            <select id="{{ name }}" name="{{ name }}" required>
+                <option value="">Choose a speaker</option>
+                {% for speaker in team.speakers %}
+                <option value="{{ speaker.id }}"{% if speaker.id == draft.speakers_of(team).get(speech) %} selected{% endif %}>{{ speaker.name }}</option>
+                {% endfor %}
+            </select>
+        </p>
+        {% endfor %}
+        {% if debate.round.kind.value == "preliminary" %}
+        {% set name = "iron_person." ~ team.id %}
+        {% set iron_person = draft.iron_person.get(team.id) %}
+        <p>
+            <label for="{{ name }}">Iron-person</label>
+            <select id="{{ name }}" name="{{ name }}">
+                <option value="">No, three speakers</option>
+                <option value="given"{% if iron_person and iron_person.value == "given" %} selected{% endif %}>Yes, with permission</option>
+                <option value="not_given"{% if iron_person and iron_person.value == "not_given" %} selected{% endif %}>Yes, without permission</option>
+            </select>
+        </p>
+        {% endif %}
+    </fieldset>
+    {% endfor %}
+    <p>A main speech gets a mark {{ marking.substantive }}. A reply gets one {{ marking.reply }}.</p>
+    {% for judge in judges %}
+    {% set ballot = draft.ballot_of(judge) %}
+    {% set prefix = "ballots." ~ judge.id %}
+    <fieldset>
+        <legend>{{ judge.name }} ({{ debate.judge_roles[judge.id].value }})</legend>
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Speech</th>
+                    {% for team in debate.teams.values() %}
+                    <th scope="col">{{ team.name }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for speech in speeches %}
+                <tr>
+                    <th scope="row">{{ speech.label | capitalize }}</th>
+                    {% for team in debate.teams.values() %}
+                    <td><input name="{{ prefix }}.marks.{{ team.id }}.{{ speech.value }}" value="{{ ballot.marks_of(team).get(speech, '') }}" size="4" inputmode="decimal" autocomplete="off" aria-label="{{ judge.name }}, {{ team.name }}, {{ speech.label }}" required></td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {{ winner_field(prefix ~ ".vote", debate.teams.values(), ballot.vote, is_required=true) }}
+        <div id="totals-{{ judge.id }}">{% include "australs_ballot_totals.html" %}</div>
+    </fieldset>
+    {% endfor %}
+    <div id="decision" role="status">
+        {% include "decision.html" %}
+    </div>
+    <button>{{ "Replace the saved result" if comparison and refusal.can_replace else "Save result" }}</button>
+</form>
+{% else %}
+<p><a href="{{ url_for('panels_page', slug=tournament.slug, round_id=debate.round.id) }}">Put judges on the debate</a> before you enter their ballots.</p>
+{% endif %}
+{% if debate.has_result %}
+<p><a href="{{ url_for('delete_result_page', slug=tournament.slug, debate_id=debate.id) }}">Delete this result</a>.</p>
+{% endif %}
+{% endblock %}

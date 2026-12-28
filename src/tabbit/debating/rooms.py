@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import final
 
-from tabbit.debating.debates import DebateId
+from tabbit.debating.rounds import DebateId
 from tabbit.debating.rounds import DebateStatus
 from tabbit.debating.rounds import TabbitOtherDrawError
 from tabbit.debating.rounds import TabbitRoundFinishedError

@@ -12,7 +12,7 @@ def _create_round(client: TestClient, *, teams: int) -> int:
         json={
             "name": "Manchester IV",
             "slug": "manchesteriv",
-            "format": "british_parliamentary",
+            "regulations": {"format": "british_parliamentary"},
         },
     )
     tournament_id = response.json()["id"]
@@ -48,7 +48,7 @@ def test_draw_has_every_team_in_its_tournament() -> None:
             json={
                 "name": "Zagreb Open",
                 "slug": "zagrebopen",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post("/api/v1/teams", json={"name": "Zagreb A", "tournament_id": 2})
@@ -140,7 +140,7 @@ def test_next_round_is_drawn_from_the_results() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "manchesteriv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         speaker_ids: dict[int, list[int]] = {}
@@ -185,6 +185,7 @@ def test_next_round_is_drawn_from_the_results() -> None:
                 json={
                     "type": "british_parliamentary_preliminary",
                     "revision": 0,
+                    "ranking": [*points],
                     "speeches": speeches,
                 },
             )
@@ -219,6 +220,7 @@ def test_next_round_does_not_wait_for_an_elimination_round() -> None:
             json={
                 "type": "british_parliamentary_preliminary",
                 "revision": 0,
+                "ranking": [*points],
                 "speeches": {
                     position: [
                         {"speaker_id": team_id, "points": points[position]},
@@ -302,7 +304,7 @@ def test_draw_in_another_tournament_does_not_stop_a_round() -> None:
             json={
                 "name": "Zagreb Open",
                 "slug": "zagrebopen",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         response = client.post(
@@ -397,7 +399,7 @@ def test_deleting_draw_keeps_other_rounds() -> None:
             json={
                 "name": "Zagreb Open",
                 "slug": "zagrebopen",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         for name in ("Zagreb A", "Zagreb B", "Zagreb C", "Zagreb D"):

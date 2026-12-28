@@ -19,4 +19,3 @@ class Tags(enum.Enum):
     TAG = "tag"
     TEAM = "team"
     TOURNAMENT = "tournament"
-    WSDC = "wsdc"

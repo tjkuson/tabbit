@@ -10,15 +10,12 @@ def _add_teams(client: TestClient, *, rounds: int) -> None:
     """Add four teams and two rooms to a tournament that draws round by round."""
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester Schools", "slug": "schools", "format": "wsdc"},
-    )
-    client.patch(
-        "/api/v1/tournaments/1",
         json={
-            "draw_method": "round_by_round",
-            "ballot_count": "every_ballot",
+            "name": "Manchester Schools",
+            "slug": "schools",
+            "regulations": {"format": "wsdc", "draw_method": "round_by_round"},
         },
-    ).raise_for_status()
+    )
     for team in ("Manchester", "Imperial", "Oxford", "Zagreb"):
         client.post("/api/v1/teams", json={"name": team, "tournament_id": 1})
     for room in ("Room 3.204", "Room 4.209"):
@@ -108,7 +105,9 @@ def test_debate_is_forfeited_by_a_team_that_withdrew() -> None:
         ).raise_for_status()
         forfeited = client.get("/api/v1/debates/1").json()
 
+    assert debate["result_types"] == ["wsdc_panel_decision", "wsdc_walkover", "ruling"]
     assert forfeited["status"] == "forfeited"
+    assert forfeited["result_types"] == []
     assert forfeited["team_results"] == [
         {
             "type": "wsdc_walkover",
@@ -131,7 +130,7 @@ def test_forfeit_waits_for_other_debates_if_every_round_is_drawn_in_advance() ->
         _add_teams(client, rounds=2)
         client.patch(
             "/api/v1/tournaments/1",
-            json={"draw_method": "in_advance"},
+            json={"regulations": {"format": "wsdc", "draw_method": "in_advance"}},
         ).raise_for_status()
         debate, *_ = client.post("/api/v1/tournaments/1/preliminary-draw").json()
         left_id = debate["team_ids"]["proposition"]
@@ -146,7 +145,8 @@ def test_forfeit_waits_for_other_debates_if_every_round_is_drawn_in_advance() ->
     [_, unopposed] = forfeited["team_results"]
     [of_team] = [entry for entry in standings if entry["team_id"] == stayed_id]
     assert unopposed == {"type": "wsdc_unopposed", "team_id": stayed_id}
-    assert (of_team["wins"], of_team["pending_forfeits"]) == (0, 1)
+    assert of_team["scores"][0] == {"measure": "wins", "value": 0}
+    assert of_team["pending_forfeits"] == 1
 
 
 def test_forfeited_debate_takes_no_judge_or_result() -> None:
@@ -184,7 +184,7 @@ def test_forfeited_debate_takes_no_judge_or_result() -> None:
         )
         result = client.put(
             "/api/v1/debates/1/result",
-            json={"type": "wsdc_walkover", "revision": 0, "absent_team_ids": [team_id]},
+            json={"type": "wsdc_walkover", "revision": 1, "absent_team_ids": [team_id]},
         )
         saved = client.get("/api/v1/debates/1/result")
 
@@ -267,7 +267,7 @@ def test_british_parliamentary_team_cannot_miss_a_debate_that_is_drawn() -> None
             json={
                 "name": "Manchester IV",
                 "slug": "iv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         for team in ("Manchester A", "Imperial A", "Oxford A", "Zagreb A"):
@@ -342,7 +342,10 @@ def test_what_decided_the_break_is_kept_once_a_final_is_drawn() -> None:
             json={"type": "wsdc_walkover", "revision": 0, "absent_team_ids": [2]},
         ).raise_for_status()
         _add_break_category(client)
-        client.put("/api/v1/break-categories/1/break", json={"team_ids": [1, 2]})
+        client.put(
+            "/api/v1/break-categories/1/break",
+            json={"team_ids": [1, 2], "ties": [[1, 2]]},
+        )
         client.post(
             "/api/v1/rounds",
             json={
@@ -359,7 +362,7 @@ def test_what_decided_the_break_is_kept_once_a_final_is_drawn() -> None:
         undecided = client.delete("/api/v1/debates/1/result", params={"revision": 1})
         recounted = client.patch(
             "/api/v1/tournaments/1",
-            json={"ballot_count": "out_of_three"},
+            json={"regulations": {"format": "wsdc", "ballot_count": "out_of_three"}},
         )
 
     assert withdrawn.json()["type"] == "/problems/later-round-drawn"

@@ -31,6 +31,18 @@
 </ul>
 {% endmacro %}
 
+{% macro winner_field(name, teams, chosen, is_required) %}
+<p>
+    <label for="{{ name }}">Winner on the ballot</label>
+    <select id="{{ name }}" name="{{ name }}"{% if is_required %} required{% endif %}>
+        <option value="">Choose a team</option>
+        {% for team in teams %}
+        <option value="{{ team.id }}"{% if team.id == chosen %} selected{% endif %}>{{ team.name }}</option>
+        {% endfor %}
+    </select>
+</p>
+{% endmacro %}
+
 {% macro swing_mark(team) %}{% if team.kind.value == "swing" %} (swing team){% endif %}{% endmacro %}
 
 {% macro ordinal(sequence) %}{{ {1: "First", 2: "Second", 3: "Third"}[sequence] }}{% endmacro %}

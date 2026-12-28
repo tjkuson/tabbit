@@ -1,9 +1,21 @@
 import enum
+from collections.abc import Iterable
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
+from typing import NewType
 from typing import final
 
 from tabbit.exceptions import TabbitError
+
+DebateId = NewType("DebateId", int)
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class DebateInRound:
+    round_id: int
+    debate_id: DebateId
 
 
 @final
@@ -74,6 +86,22 @@ class DrawnRoundByRound:
 
 
 type DrawSchedule = DrawnInAdvance | DrawnRoundByRound
+
+
+@final
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PreliminaryRound[Debate]:
+    """A preliminary round, which has no debates until it is drawn."""
+
+    id: int
+    preparation: Preparation
+    debates: Mapping[DebateId, Debate]
+
+
+def list_debates[Debate](
+    rounds: Iterable[PreliminaryRound[Debate]],
+) -> list[Debate]:
+    return [debate for round_ in rounds for debate in round_.debates.values()]
 
 
 @final

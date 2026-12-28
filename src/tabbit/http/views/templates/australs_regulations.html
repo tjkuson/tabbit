@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% macro marks_fields(name, label, marks) %}
+<fieldset>
+    <legend>{{ label }}</legend>
+    <p>
+        <label for="{{ name }}.lowest">Lowest</label>
+        <input id="{{ name }}.lowest" name="{{ name }}.lowest" type="number" min="0" max="1000" value="{{ marks.lowest }}" required>
+    </p>
+    <p>
+        <label for="{{ name }}.highest">Highest</label>
+        <input id="{{ name }}.highest" name="{{ name }}.highest" type="number" min="0" max="1000" value="{{ marks.highest }}" required>
+    </p>
+    <p>
+        <label for="{{ name }}.step">Given in</label>
+        <select id="{{ name }}.step" name="{{ name }}.step" required>
+            {% for step in mark_steps %}
+            <option value="{{ step.value }}"{% if step == marks.step %} selected{% endif %}>{{ step | string | capitalize }}</option>
+            {% endfor %}
+        </select>
+    </p>
+</fieldset>
+{% endmacro %}
+{% block title %}Australs settings - {{ tournament.name }}{% endblock %}
+{% block content %}
+<h1>Australs settings</h1>
+{% for refusal in refusals %}
+<p role="alert">This has not been saved. {{ refusal }}</p>
+{% endfor %}
+<form method="post" action="{{ url_for('change_regulations', slug=tournament.slug) }}">
+    {{ marks_fields("substantive", "Marks for a main speech", chosen.substantive) }}
+    {{ marks_fields("reply", "Marks for a reply", chosen.reply) }}
+    <p>
+        <label for="team-ranking">Rank teams by</label>
+        <select id="team-ranking" name="team_ranking" required>
+            {% for team_ranking in team_rankings %}
+            <option value="{{ team_ranking.value }}"{% if team_ranking == chosen.team_ranking %} selected{% endif %}>{{ team_ranking.value | replace("_", " ") | capitalize }}</option>
+            {% endfor %}
+        </select>
+    </p>
+    <p>
+        <label for="pull-up">Team that goes up to a bracket with an odd number of teams</label>
+        <select id="pull-up" name="pull_up" required>
+            {% for pull_up in pull_ups %}
+            <option value="{{ pull_up.value }}"{% if pull_up == chosen.pull_up %} selected{% endif %}>{{ pull_up.value | replace("_", " ") | capitalize }}</option>
+            {% endfor %}
+        </select>
+    </p>
+    <fieldset>
+        <legend>Teams that break</legend>
+        <p>
+            <label for="break-rule">Break rule</label>
+            <select id="break-rule" name="break_rule" required>
+                <option value="institution_cap"{% if chosen.break_rule == "institution_cap" %} selected{% endif %}>The best teams, with a cap for each institution</option>
+                <option value="best_teams"{% if chosen.break_rule == "best_teams" %} selected{% endif %}>The best teams</option>
+            </select>
+        </p>
+        <p>
+            <label for="most-teams">Most teams from an institution, in a break of up to 16</label>
+            <input id="most-teams" name="most_teams" type="number" min="1" value="{{ chosen.most_teams }}" required>
+        </p>
+        <p>
+            <label for="wins-to-replace">Wins that a team needs to replace one over the cap</label>
+            <input id="wins-to-replace" name="wins_to_replace" type="number" min="0" value="{{ chosen.wins_to_replace }}" required>
+        </p>
+        <p>
+            <label for="most-iron-person-rounds">Most rounds that a team can be short of a speaker in and still break</label>
+            <input id="most-iron-person-rounds" name="most_iron_person_rounds" type="number" min="0" value="{{ chosen.most_iron_person_rounds }}" required>
+        </p>
+    </fieldset>
+    <p>
+        <label for="most-missed-rounds">Most rounds that a speaker can miss and still be ranked</label>
+        <input id="most-missed-rounds" name="most_missed_rounds" type="number" min="0" value="{{ chosen.most_missed_rounds }}" required>
+    </p>
+    <button>Save</button>
+</form>
+{% endblock %}

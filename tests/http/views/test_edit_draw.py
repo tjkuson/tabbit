@@ -300,7 +300,7 @@ def test_teams_stay_once_the_final_is_drawn() -> None:
         ).raise_for_status()
         client.post(
             "/tournaments/schools/breaks/1/break",
-            data={"team_ids": [drawn["proposition"], 4]},
+            data={"choice": f'{{"team_ids": [{drawn["proposition"]}, 4], "ties": []}}'},
         ).raise_for_status()
         client.post(
             "/tournaments/schools/rounds/elimination",

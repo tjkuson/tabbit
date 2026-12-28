@@ -12,32 +12,41 @@ from tabbit.database.operations import debate as debate_crud
 from tabbit.database.operations import result as crud
 from tabbit.database.operations.round import TabbitLaterRoundDrawnError
 from tabbit.database.session import SessionDep
+from tabbit.debating.ballots import TabbitNoCastingVoteError
 from tabbit.debating.feedback import TabbitDebateHasFeedbackError
+from tabbit.debating.formats import TabbitResultKindError
+from tabbit.debating.formats.australs import TabbitIronPersonError
+from tabbit.debating.formats.australs import TabbitMarksNotAllowedError
+from tabbit.debating.formats.british_parliamentary import TabbitNobodyWinsError
+from tabbit.debating.formats.wsdc import TabbitNoWinnerError
 from tabbit.debating.positions import TabbitTeamNotInDebateError
 from tabbit.debating.results import TabbitAdvancingCountError
 from tabbit.debating.results import TabbitJudgesWithoutBallotError
 from tabbit.debating.results import TabbitJudgesWithoutVoteError
-from tabbit.debating.results import TabbitResultKindError
 from tabbit.debating.results import TabbitSidesNotSetError
 from tabbit.debating.results import TabbitSpeakerNotOnTeamError
 from tabbit.debating.results import TabbitTeamWithdrewError
 from tabbit.debating.results import Undecided
 from tabbit.debating.rounds import TabbitDebateChangedError
-from tabbit.debating.wsdc import TabbitNoWinnerError
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.problems import AdvancingCountMismatch
 from tabbit.http.api.problems import DebateChanged
 from tabbit.http.api.problems import DebateHasFeedback
 from tabbit.http.api.problems import DebateWithoutWinner
+from tabbit.http.api.problems import IronPersonTeam
 from tabbit.http.api.problems import JudgesWithoutBallot
 from tabbit.http.api.problems import JudgesWithoutVote
 from tabbit.http.api.problems import LaterRoundDrawn
+from tabbit.http.api.problems import MarksNotAllowed
+from tabbit.http.api.problems import NobodyWins
 from tabbit.http.api.problems import RefusalError
+from tabbit.http.api.problems import RefusedMark
 from tabbit.http.api.problems import ResultKindMismatch
 from tabbit.http.api.problems import SidesNotSet
 from tabbit.http.api.problems import SpeakerNotOnTeam
 from tabbit.http.api.problems import TeamsNotInDebate
 from tabbit.http.api.problems import TeamWithdrew
+from tabbit.http.api.problems import VotesLevel
 from tabbit.http.api.problems import conflict_response
 from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.fields import NonNegativeInt64
@@ -63,9 +72,13 @@ results_router: Final = APIRouter(
         SpeakerNotOnTeam,
         JudgesWithoutVote,
         JudgesWithoutBallot,
+        VotesLevel,
+        MarksNotAllowed,
+        IronPersonTeam,
         DebateHasFeedback,
         AdvancingCountMismatch,
         DebateWithoutWinner,
+        NobodyWins,
         LaterRoundDrawn,
     )
     | {
@@ -83,8 +96,8 @@ async def put_result(
 ) -> Result:
     """Save a debate's first result, or correct its latest one.
 
-    Sending a result that is already saved changes nothing. A tournament's format
-    decides which kinds of result its debates take.
+    Sending the same result again changes nothing, unless the debate has changed since
+    it was saved. A tournament's format decides which kinds of result its debates take.
     """
     details = await debate_crud.get_debate_details(session, debate_id)
     if details is None:
@@ -93,7 +106,7 @@ async def put_result(
     if not details.has_result:
         response.status_code = http.HTTPStatus.CREATED
     try:
-        await crud.save_result(
+        decided = await crud.decide_debate(
             session,
             details,
             result.to_domain(),
@@ -101,6 +114,13 @@ async def put_result(
         )
     except TabbitResultKindError as exc:
         raise RefusalError(ResultKindMismatch()) from exc
+    except TabbitMarksNotAllowedError as exc:
+        refusal = MarksNotAllowed(
+            marks=[RefusedMark.from_domain(refused) for refused in exc.refused],
+        )
+        raise RefusalError(refusal) from exc
+    except TabbitIronPersonError as exc:
+        raise RefusalError(IronPersonTeam(team_ids=sorted(exc.team_ids))) from exc
     except TabbitTeamWithdrewError as exc:
         raise RefusalError(TeamWithdrew()) from exc
     except TabbitSidesNotSetError as exc:
@@ -116,15 +136,20 @@ async def put_result(
     except TabbitJudgesWithoutBallotError as exc:
         refusal = JudgesWithoutBallot(judge_ids=sorted(exc.judge_ids))
         raise RefusalError(refusal) from exc
+    except TabbitNoCastingVoteError as exc:
+        raise RefusalError(VotesLevel()) from exc
     except TabbitDebateHasFeedbackError as exc:
         raise RefusalError(DebateHasFeedback()) from exc
     except TabbitNoWinnerError as exc:
         raise RefusalError(DebateWithoutWinner()) from exc
+    except TabbitNobodyWinsError as exc:
+        raise RefusalError(NobodyWins()) from exc
     except TabbitAdvancingCountError as exc:
         refusal = AdvancingCountMismatch(advancing_count=exc.advancing_count)
         raise RefusalError(refusal) from exc
     except TabbitLaterRoundDrawnError as exc:
         raise RefusalError(LaterRoundDrawn()) from exc
+    await crud.save_decision(session, details, decided)
     return await get_result(debate_id, session)
 
 

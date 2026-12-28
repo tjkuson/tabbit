@@ -9,15 +9,12 @@ def _add_teams(client: TestClient, *, teams: int, rounds: int) -> None:
     """Add teams to a new tournament that draws round by round."""
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester Schools", "slug": "schools", "format": "wsdc"},
-    )
-    client.patch(
-        "/api/v1/tournaments/1",
         json={
-            "draw_method": "round_by_round",
-            "ballot_count": "every_ballot",
+            "name": "Manchester Schools",
+            "slug": "schools",
+            "regulations": {"format": "wsdc", "draw_method": "round_by_round"},
         },
-    ).raise_for_status()
+    )
     for number in range(1, teams + 1):
         client.post(
             "/api/v1/teams",
@@ -81,10 +78,7 @@ def test_way_that_rounds_are_drawn_cannot_change_once_one_is() -> None:
         client.post("/api/v1/rounds/1/draw").raise_for_status()
         response = client.patch(
             "/api/v1/tournaments/1",
-            json={
-                "draw_method": "in_advance",
-                "ballot_count": "every_ballot",
-            },
+            json={"regulations": {"format": "wsdc", "draw_method": "in_advance"}},
         )
 
     assert response.status_code == http.HTTPStatus.CONFLICT
@@ -170,7 +164,7 @@ def test_break_that_the_standings_have_overtaken_is_drawn_only_if_it_stands() ->
         ).raise_for_status()
         client.put(
             "/api/v1/break-categories/1/break",
-            json={"team_ids": [winner, loser]},
+            json={"team_ids": [winner, loser], "ties": [[winner, loser]]},
         ).raise_for_status()
         client.put(
             "/api/v1/debates/1/result",

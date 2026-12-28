@@ -12,7 +12,7 @@
     <input id="name" name="name" value="{{ refused.name if refused is not none else team.name }}" autocomplete="off" required>
     <button>Rename team</button>
 </form>
-{% if not breaks_in %}
+{% if not is_in_break %}
 <form method="post" action="{{ url_for('change_team_kind', slug=tournament.slug, team_id=team.id) }}">
     <label for="kind">Kind of team</label>
     <select id="kind" name="kind" required>
@@ -141,7 +141,7 @@
 </table>
 {% else %}
 <p>This team has not been in a draw yet.</p>
-{% if not breaks_in %}
+{% if not is_in_break %}
 {{ delete_form(
     url_for("remove_team", slug=tournament.slug, team_id=team.id),
     "Delete " ~ team.name,

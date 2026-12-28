@@ -12,6 +12,7 @@ from tabbit.http.api.institutions import institutions_router
 from tabbit.http.api.judges import judges_router
 from tabbit.http.api.motions import motions_router
 from tabbit.http.api.panels import panels_router
+from tabbit.http.api.preliminary_draws import preliminary_draws_router
 from tabbit.http.api.problems import InvalidRequest
 from tabbit.http.api.recorded_conflicts import recorded_conflicts_router
 from tabbit.http.api.results import results_router
@@ -21,7 +22,6 @@ from tabbit.http.api.speakers import speakers_router
 from tabbit.http.api.tags import tags_router
 from tabbit.http.api.teams import teams_router
 from tabbit.http.api.tournaments import tournaments_router
-from tabbit.http.api.wsdc import wsdc_router
 
 api_router: Final = APIRouter(
     prefix="/api/v1",
@@ -44,4 +44,4 @@ api_router.include_router(speakers_router)
 api_router.include_router(tags_router)
 api_router.include_router(teams_router)
 api_router.include_router(tournaments_router)
-api_router.include_router(wsdc_router)
+api_router.include_router(preliminary_draws_router)

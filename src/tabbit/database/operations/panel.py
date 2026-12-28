@@ -19,9 +19,10 @@ from tabbit.database.operations.feedback import list_judges_with_feedback
 from tabbit.database.operations.judge_availability import list_judge_availability
 from tabbit.database.operations.judge_availability import list_judge_ids_missing_round
 from tabbit.database.operations.judge_availability import misses_round
+from tabbit.database.operations.revision import record_change
 from tabbit.database.schemas.judge import JudgePlace
 from tabbit.database.schemas.judge import RoundPanels
-from tabbit.debating.debates import DebateId
+from tabbit.debating.ballots import NoCastingVote
 from tabbit.debating.judges import AcceptedConflict
 from tabbit.debating.judges import Conflict
 from tabbit.debating.judges import ConflictLevel
@@ -43,6 +44,7 @@ from tabbit.debating.panels import JudgedDebate
 from tabbit.debating.panels import Move
 from tabbit.debating.panels import Panels
 from tabbit.debating.panels import Seat
+from tabbit.debating.rounds import DebateId
 
 
 async def list_judge_places(
@@ -197,7 +199,7 @@ async def move_judges(
         TabbitJudgesHaveFeedbackError: If a judge would leave a debate in which
             they have given or received feedback.
         TabbitJudgesHaveBallotsError: If a judge would lose their vote in a debate
-            for which they have given a ballot.
+            for which they have given a ballot, or the chair of one that they settled.
         TabbitBallotsEnteredError: If a judge would get a vote in a debate that was
             decided by ballots from a panel without them.
         TabbitChairTakenError: If a debate would have more than one chair.
@@ -246,6 +248,10 @@ async def move_judges(
         if judge_id not in kept
     )
     await session.flush()
+
+    if round_model.format.rules.chair_settles_level_votes:
+        for debate_id in panels.debates_with_another_chair(after):
+            await record_change(session, debate_id)
 
     joining = [judge_id for judge_id, move in moves.items() if move.joins_debate]
     for judge_id in joining:
@@ -323,6 +329,7 @@ async def load_panels(session: AsyncSession, round_model: models.Round) -> Panel
     attendances: dict[int, dict[JudgeId, Attendance]] = {}
     for debate_id, judge_id, attendance in panel_rows:
         attendances.setdefault(debate_id, {})[JudgeId(judge_id)] = attendance
+    settled_by = await _list_chairs_who_settled(session, round_model)
     debates = {}
     for debate_model in debate_models:
         speaker_models = [
@@ -337,6 +344,7 @@ async def load_panels(session: AsyncSession, round_model: models.Round) -> Panel
             speakers=[speaker_model.to_domain() for speaker_model in in_order_of_id],
             status=statuses[debate_id],
             panel=attendances.get(debate_id, {}),
+            settled_by=settled_by.get(debate_id, NoCastingVote),
         )
     seats = await list_seats(session, round_model.id)
     with_feedback = await list_judges_with_feedback(session, round_model.id)
@@ -359,6 +367,25 @@ async def load_panels(session: AsyncSession, round_model: models.Round) -> Panel
         ),
         with_feedback=with_feedback,
     )
+
+
+async def _list_chairs_who_settled(
+    session: AsyncSession,
+    round_model: models.Round,
+) -> dict[DebateId, JudgeId]:
+    """Give the chair of each debate that a chair settled, as the votes were level."""
+    if not round_model.format.rules.chair_settles_level_votes:
+        return {}
+
+    rows = await session.execute(
+        select(models.Ballot.debate_id, models.Ballot.judge_id)
+        .join(models.Debate, models.Debate.id == models.Ballot.debate_id)
+        .where(
+            models.Debate.round_id == round_model.id,
+            models.Ballot.has_casting_vote,
+        ),
+    )
+    return {DebateId(debate_id): JudgeId(judge_id) for debate_id, judge_id in rows}
 
 
 async def _list_accepted_with_speakers(

@@ -28,7 +28,7 @@ def test_rounds_are_listed_in_sequence() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "manchesteriv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         for sequence in (2, 1):
@@ -53,7 +53,7 @@ def test_deleting_a_round_deletes_its_motions() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "manchesteriv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post(
@@ -79,7 +79,7 @@ def test_preliminary_rounds_are_listed_before_elimination_rounds() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "manchesteriv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post(

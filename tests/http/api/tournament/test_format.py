@@ -56,7 +56,7 @@ def test_british_parliamentary_has_no_seeded_or_prepared_rounds(
             json={
                 "name": "Manchester IV",
                 "slug": "iv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post("/api/v1/teams", json={"name": "Imperial A", "tournament_id": 1})
@@ -90,14 +90,19 @@ def test_wsdc_tournament_starts_with_the_settings_chosen_for_it() -> None:
             json={
                 "name": "Manchester Schools",
                 "slug": "schools",
-                "format": "wsdc",
-                "draw_method": "in_advance",
-                "ballot_count": "out_of_three",
+                "regulations": {
+                    "format": "wsdc",
+                    "draw_method": "in_advance",
+                    "ballot_count": "out_of_three",
+                },
             },
         ).json()
 
-    assert created["draw_method"] == "in_advance"
-    assert created["ballot_count"] == "out_of_three"
+    assert created["regulations"] == {
+        "format": "wsdc",
+        "draw_method": "in_advance",
+        "ballot_count": "out_of_three",
+    }
 
 
 def test_director_changes_how_a_wsdc_tournament_is_run() -> None:
@@ -105,44 +110,74 @@ def test_director_changes_how_a_wsdc_tournament_is_run() -> None:
     with http_client() as client:
         created = client.post(
             "/api/v1/tournaments",
-            json={"name": "Manchester Schools", "slug": "schools", "format": "wsdc"},
+            json={
+                "name": "Manchester Schools",
+                "slug": "schools",
+                "regulations": {"format": "wsdc"},
+            },
         ).json()
         changed = client.patch(
             "/api/v1/tournaments/1",
-            json={"draw_method": "round_by_round"},
+            json={"regulations": {"format": "wsdc", "draw_method": "round_by_round"}},
         )
 
-    assert created["draw_method"] == "by_team_count"
     assert created["draw_schedule"] == "in_advance"
-    assert created["ballot_count"] == "every_ballot"
+    assert created["regulations"] == {
+        "format": "wsdc",
+        "draw_method": "by_team_count",
+        "ballot_count": "every_ballot",
+    }
     assert changed.json() == created | {
-        "draw_method": "round_by_round",
         "draw_schedule": "round_by_round",
+        "regulations": created["regulations"] | {"draw_method": "round_by_round"},
     }
 
 
+def test_regulations_can_be_sent_back_as_they_are() -> None:
+    """Whoever changes the name can send everything that the tournament had."""
+    with http_client() as client:
+        created = client.post(
+            "/api/v1/tournaments",
+            json={
+                "name": "Manchester Open",
+                "slug": "open",
+                "regulations": {"format": "british_parliamentary"},
+            },
+        ).json()
+        changed = client.patch(
+            "/api/v1/tournaments/1",
+            json={"name": "Manchester IV", "regulations": created["regulations"]},
+        )
+
+    assert changed.json() == created | {"name": "Manchester IV"}
+
+
 @pytest.mark.parametrize(
-    "setting",
+    ("format_", "other"),
     [
-        pytest.param({"draw_method": "in_advance"}, id="draw-method"),
-        pytest.param({"ballot_count": "out_of_three"}, id="ballot-count"),
+        ("british_parliamentary", "wsdc"),
+        ("wsdc", "australs"),
+        ("australs", "british_parliamentary"),
     ],
 )
-def test_british_parliamentary_has_no_wsdc_settings(setting: dict[str, str]) -> None:
-    """They would have no effect, so they are refused rather than ignored."""
+def test_tournament_keeps_its_format(format_: str, other: str) -> None:
+    """Its teams, draws, and results could not follow it to another."""
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
             json={
                 "name": "Manchester IV",
                 "slug": "iv",
-                "format": "british_parliamentary",
+                "regulations": {"format": format_},
             },
         )
-        response = client.patch("/api/v1/tournaments/1", json=setting)
+        response = client.patch(
+            "/api/v1/tournaments/1",
+            json={"regulations": {"format": other}},
+        )
 
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert response.json()["type"] == "/problems/setting-not-in-format"
+    assert response.json()["type"] == "/problems/other-format"
 
 
 def test_wsdc_tournament_starts_with_what_its_rules_say() -> None:
@@ -150,7 +185,11 @@ def test_wsdc_tournament_starts_with_what_its_rules_say() -> None:
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Manchester Schools", "slug": "schools", "format": "wsdc"},
+            json={
+                "name": "Manchester Schools",
+                "slug": "schools",
+                "regulations": {"format": "wsdc"},
+            },
         )
         for sequence in (1, 2, 3):
             client.post(
@@ -186,7 +225,11 @@ def test_new_round_has_the_smallest_panel_of_the_round_before() -> None:
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Manchester Schools", "slug": "schools", "format": "wsdc"},
+            json={
+                "name": "Manchester Schools",
+                "slug": "schools",
+                "regulations": {"format": "wsdc"},
+            },
         )
         client.post(
             "/api/v1/rounds",
@@ -216,7 +259,11 @@ def test_panels_of_a_wsdc_round_are_odd() -> None:
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
-            json={"name": "Manchester Schools", "slug": "schools", "format": "wsdc"},
+            json={
+                "name": "Manchester Schools",
+                "slug": "schools",
+                "regulations": {"format": "wsdc"},
+            },
         )
         created = client.post("/api/v1/rounds", json=round_ | {"smallest_panel": 4})
         client.post("/api/v1/rounds", json=round_).raise_for_status()

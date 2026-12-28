@@ -13,16 +13,13 @@ from typing import final
 from typing import override
 
 from sqlalchemy import CheckConstraint
-from sqlalchemy import ColumnElement
 from sqlalchemy import Enum
 from sqlalchemy import Float
 from sqlalchemy import ForeignKey
 from sqlalchemy import ForeignKeyConstraint
 from sqlalchemy import Index
-from sqlalchemy import Integer
 from sqlalchemy import UniqueConstraint
 from sqlalchemy import and_
-from sqlalchemy import cast
 from sqlalchemy import column
 from sqlalchemy import or_
 from sqlalchemy.orm import Mapped
@@ -31,18 +28,33 @@ from sqlalchemy.orm import relationship
 
 from tabbit.database.enums import TableName
 from tabbit.database.models._base import Base
-from tabbit.database.models._shared import AbsentJudge
 from tabbit.database.models._shared import Ballot
+from tabbit.database.models._shared import BreakDebate
+from tabbit.database.models._shared import Debate
 from tabbit.database.models._shared import DebateResult
-from tabbit.database.models._shared import PanelMember
+from tabbit.database.models._shared import PanelDecision
+from tabbit.database.models._shared import Round
+from tabbit.database.models._shared import Ruling
 from tabbit.database.models._shared import Tournament
-from tabbit.debating import wsdc
+from tabbit.database.models._shared import is_allowed
+from tabbit.database.models._shared import list_rounds
+from tabbit.database.schemas.debate import DebateDetails
 from tabbit.debating.formats import Format
+from tabbit.debating.formats import Regulations
+from tabbit.debating.formats import ResultKind
+from tabbit.debating.formats import TabbitResultKindError
+from tabbit.debating.formats import wsdc
+from tabbit.debating.formats.wsdc import Side
 from tabbit.debating.judges import JudgeId
-from tabbit.debating.results import ResultKind
-from tabbit.debating.rounds import RoundKind
-from tabbit.debating.wsdc import Side
-from tabbit.debating.wsdc import Sides
+from tabbit.debating.positions import BracketPlace
+from tabbit.debating.positions import ByPosition
+from tabbit.debating.positions import TeamPositions
+from tabbit.debating.positions import positions_after_toss
+from tabbit.debating.regulations import Stage
+from tabbit.debating.regulations import TabbitOtherFormatError
+from tabbit.debating.results import Undecided
+from tabbit.debating.rounds import DrawSchedule
+from tabbit.debating.teams import Entrant
 
 
 @final
@@ -80,30 +92,88 @@ class WsdcTournament(Tournament):
             ballot_count=self.ballot_count,
         )
 
+    @classmethod
+    def from_regulations(cls, regulations: wsdc.Regulations) -> Self:
+        model = cls()
+        model._adopt(regulations)
+        return model
 
-@final
-class WsdcStart(Base):
-    """How many teams a WSDC tournament started with, which some of its rules go by.
+    @override
+    def change_regulations(self, regulations: Regulations, stage: Stage, /) -> None:
+        if not isinstance(regulations, wsdc.Regulations):
+            raise TabbitOtherFormatError
+        self.regulations().check_change(regulations, stage)
+        self._adopt(regulations)
 
-    It counts the competing teams when the first draw was made, without any that had
-    withdrawn from Round 1. If that draw is deleted, the next first draw counts them
-    again.
-    """
+    def _adopt(self, regulations: wsdc.Regulations) -> None:
+        self.draw_method = regulations.draw_method
+        self.ballot_count = regulations.ballot_count
 
-    __tablename__ = TableName.WSDC_START
-    __table_args__ = (
-        ForeignKeyConstraint(
-            ["tournament_id", "format"],
-            [f"{TableName.TOURNAMENT}.id", f"{TableName.TOURNAMENT}.format"],
-            ondelete="CASCADE",
-        ),
-        CheckConstraint(f"format = '{Format.WSDC.name}'", name="ck_wsdc_start_format"),
-        CheckConstraint("team_count >= 0", name="ck_wsdc_start_team_count"),
-    )
+    @override
+    def to_preliminary(
+        self,
+        debate: Debate,
+        schedule: DrawSchedule,
+    ) -> wsdc.PreliminaryDebate:
+        positions = debate.positions_drawn(Side)
+        withdrawn = debate.withdrawn()
+        if len(withdrawn) > 0:
+            outcome = wsdc.Forfeit(withdrawn, schedule)
+        else:
+            outcome = _to_outcome(positions, debate.result)
+        return wsdc.PreliminaryDebate(positions=positions, outcome=outcome)
 
-    tournament_id: Mapped[int] = mapped_column(primary_key=True)
-    format: Mapped[Format] = mapped_column(Enum(Format))
-    team_count: Mapped[int]
+    @override
+    def to_elimination(
+        self,
+        debate: Debate,
+        break_debate: BreakDebate,
+    ) -> wsdc.EliminationDebateBeforeToss | wsdc.EliminationDebate:
+        places = debate.positions_drawn(BracketPlace)
+        if debate.toss is None:
+            match debate.result:
+                case WsdcWalkover() | Ruling():
+                    outcome = debate.result.to_domain()
+                case None:
+                    outcome = Undecided
+                case _:  # pragma: no cover
+                    raise TabbitResultKindError
+            return wsdc.EliminationDebateBeforeToss(positions=places, outcome=outcome)
+        else:
+            positions = positions_after_toss(places, Side, debate.toss.first_team_id)
+            return wsdc.EliminationDebate(
+                positions=positions,
+                outcome=_to_outcome(positions, debate.result),
+            )
+
+    @override
+    def to_tab(
+        self,
+        entrants: Mapping[int, Entrant],
+        rounds: Mapping[Round, Sequence[Debate]],
+        schedule: DrawSchedule,
+    ) -> wsdc.Tab:
+        return wsdc.Tab(
+            entrants=entrants,
+            rounds=list_rounds(rounds, self.to_preliminary, schedule),
+            regulations=self.regulations(),
+            schedule=schedule,
+        )
+
+
+def _to_outcome(
+    positions: TeamPositions[Side],
+    result: DebateResult | None,
+) -> wsdc.Result | Undecided:
+    match result:
+        case WsdcPanelDecision():
+            return result.to_domain(positions)
+        case WsdcWalkover() | Ruling():
+            return result.to_domain()
+        case None:
+            return Undecided
+        case _:  # pragma: no cover
+            raise TabbitResultKindError
 
 
 @final
@@ -112,6 +182,17 @@ class WsdcWalkover(DebateResult):
 
     absent_teams: Mapped[list[WsdcAbsentTeam]] = relationship(lazy="raise")
 
+    @classmethod
+    def from_domain(cls, details: DebateDetails, walkover: wsdc.Walkover) -> Self:
+        return cls(
+            debate_id=details.id,
+            round_kind=details.round.kind,
+            format=Format.WSDC,
+            absent_teams=[
+                WsdcAbsentTeam(team_id=team_id) for team_id in walkover.absent
+            ],
+        )
+
     def to_domain(self) -> wsdc.Walkover:
         return wsdc.Walkover(
             frozenset(absent_team.team_id for absent_team in self.absent_teams),
@@ -119,36 +200,10 @@ class WsdcWalkover(DebateResult):
 
 
 @final
-class WsdcPanelDecision(DebateResult):
-    """The senior judge, if there is one, has to be one of those with a ballot.
+class WsdcPanelDecision(PanelDecision):
+    """The casting vote is that of the senior judge."""
 
-    SQLite checks that at the end of the transaction, as the ballots are saved after
-    this.
-    """
-
-    __tablename__ = TableName.WSDC_PANEL_DECISION
-    __table_args__ = (
-        ForeignKeyConstraint(
-            ["debate_id", "result_kind"],
-            [f"{TableName.DEBATE_RESULT}.debate_id", f"{TableName.DEBATE_RESULT}.kind"],
-            ondelete="CASCADE",
-        ),
-        ForeignKeyConstraint(
-            ["debate_id", "senior_judge_id"],
-            [f"{TableName.BALLOT}.debate_id", f"{TableName.BALLOT}.judge_id"],
-            deferrable=True,
-            initially="DEFERRED",
-        ),
-        CheckConstraint(
-            f"result_kind = '{ResultKind.WSDC_PANEL_DECISION.name}'",
-            name="ck_wsdc_panel_decision_result_kind",
-        ),
-    )
     __mapper_args__ = frozendict(polymorphic_identity=ResultKind.WSDC_PANEL_DECISION)
-
-    debate_id: Mapped[int] = mapped_column(primary_key=True)
-    result_kind: Mapped[ResultKind] = mapped_column(Enum(ResultKind))
-    senior_judge_id: Mapped[int | None]
 
     announced_speakers: Mapped[list[WsdcAnnouncedSpeaker]] = relationship(
         order_by="WsdcAnnouncedSpeaker.sequence",
@@ -158,92 +213,50 @@ class WsdcPanelDecision(DebateResult):
         order_by="WsdcSpeech.sequence",
         lazy="raise",
     )
-    panel: Mapped[list[PanelMember]] = relationship(lazy="raise")
 
     @classmethod
-    def from_domain(
-        cls,
-        tournament_id: int,
-        debate_id: int,
-        round_kind: RoundKind,
-        team_ids: Mapping[Side, int],
-        decision: wsdc.PanelDecision,
-    ) -> Self:
-        ballots = {
-            judge_id: Ballot(tournament_id=tournament_id, judge_id=judge_id)
-            for judge_id in decision.by_judge
-        }
-        absent_judges = [
-            AbsentJudge(tournament_id=tournament_id, judge_id=judge_id)
-            for judge_id in decision.absent
-        ]
-        announced = {
-            side: [
+    def from_domain(cls, details: DebateDetails, decision: wsdc.PanelDecision) -> Self:
+        model = cls(
+            debate_id=details.id,
+            round_kind=details.round.kind,
+            format=Format.WSDC,
+        )
+        ballots = model.record_panel(
+            details.round.tournament_id,
+            gave=decision.ballots.by_judge.keys(),
+            absent=decision.absent,
+            casting_vote=decision.casting_vote,
+        )
+        for side in Side:
+            speakers = decision.speakers.of(side)
+            announced = [
                 WsdcAnnouncedSpeaker(
-                    team_id=team_id,
+                    team_id=details.teams[side].id,
                     sequence=sequence,
                     speaker_id=speaker_id,
                 )
-                for sequence, speaker_id in enumerate(
-                    decision.speakers.of(side).announced,
-                    start=1,
-                )
+                for sequence, speaker_id in enumerate(speakers.announced, start=1)
             ]
-            for side, team_id in team_ids.items()
-        }
-        return cls(
-            debate_id=debate_id,
-            round_kind=round_kind,
-            format=Format.WSDC,
-            senior_judge_id=(
-                None
-                if decision.senior_judge_id is wsdc.NoSeniorJudge
-                else decision.senior_judge_id
-            ),
-            panel=[*ballots.values(), *absent_judges],
-            announced_speakers=[
-                speaker for of_team in announced.values() for speaker in of_team
-            ],
-            speeches=[
-                speech
-                for side in team_ids
-                for speech in WsdcSpeech.from_team(
-                    announced[side],
-                    decision.speakers.of(side),
-                    [
-                        WsdcMarks.from_team(ballots[judge_id], ballot.marks.of(side))
-                        for judge_id, ballot in decision.by_judge.items()
-                    ],
-                )
-            ],
-        )
-
-    def to_domain(self, team_ids: Mapping[Side, int]) -> wsdc.PanelDecision:
-        proposition_id = team_ids[Side.PROPOSITION]
-        opposition_id = team_ids[Side.OPPOSITION]
-        opposition_marks = self._marks_of(opposition_id)
-        by_judge = {
-            judge_id: wsdc.JudgeBallot(
-                Sides(proposition=marks, opposition=opposition_marks[judge_id]),
+            model.announced_speakers += announced
+            model.speeches += WsdcSpeech.from_team(
+                announced,
+                speakers,
+                [
+                    WsdcMarks.from_team(ballots[judge_id], ballot.marks.of(side))
+                    for judge_id, ballot in decision.ballots.by_judge.items()
+                ],
             )
-            for judge_id, marks in self._marks_of(proposition_id).items()
-        }
+        return model
+
+    def to_domain(self, positions: TeamPositions[Side]) -> wsdc.PanelDecision:
+        team_ids = [positions.team_ids[side] for side in Side]
         return wsdc.PanelDecision(
-            speakers=Sides(
-                proposition=self._speakers_of(proposition_id),
-                opposition=self._speakers_of(opposition_id),
+            speakers=ByPosition.in_order(Side, map(self._speakers_of, team_ids)),
+            ballots=self.to_ballots(
+                ByPosition.in_order(Side, map(self._marks_of, team_ids)),
             ),
-            by_judge=frozendict(by_judge),
-            absent=frozenset(
-                JudgeId(member.judge_id)
-                for member in self.panel
-                if isinstance(member, AbsentJudge)
-            ),
-            senior_judge_id=(
-                wsdc.NoSeniorJudge
-                if self.senior_judge_id is None
-                else JudgeId(self.senior_judge_id)
-            ),
+            casting_vote=self.casting_vote,
+            absent=self.absent(),
         )
 
     def _speakers_of(self, team_id: int) -> wsdc.TeamSpeakers:
@@ -302,6 +315,18 @@ class WsdcAnnouncedSpeaker(Base):
             "speaker_id",
             name="uq_wsdc_announced_speaker_debate_team_speaker",
         ),
+        ForeignKeyConstraint(
+            ["debate_id", "result_kind"],
+            [
+                f"{TableName.PANEL_DECISION}.debate_id",
+                f"{TableName.PANEL_DECISION}.result_kind",
+            ],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            f"result_kind = '{ResultKind.WSDC_PANEL_DECISION.name}'",
+            name="ck_wsdc_announced_speaker_result_kind",
+        ),
         CheckConstraint(
             "sequence BETWEEN 1 AND 3",
             name="ck_wsdc_announced_speaker_sequence",
@@ -309,13 +334,11 @@ class WsdcAnnouncedSpeaker(Base):
         Index("ix_wsdc_announced_speaker_team_id_speaker_id", "team_id", "speaker_id"),
     )
 
-    debate_id: Mapped[int] = mapped_column(
-        ForeignKey(f"{TableName.WSDC_PANEL_DECISION}.debate_id", ondelete="CASCADE"),
-        primary_key=True,
-    )
+    debate_id: Mapped[int] = mapped_column(primary_key=True)
     team_id: Mapped[int] = mapped_column(primary_key=True)
     sequence: Mapped[int] = mapped_column(primary_key=True)
     speaker_id: Mapped[int]
+    result_kind: Mapped[ResultKind] = mapped_column(Enum(ResultKind))
 
 
 @final
@@ -337,7 +360,7 @@ class WsdcSpeech(Base):
     )
 
     debate_id: Mapped[int] = mapped_column(
-        ForeignKey(f"{TableName.WSDC_PANEL_DECISION}.debate_id", ondelete="CASCADE"),
+        ForeignKey(f"{TableName.PANEL_DECISION}.debate_id", ondelete="CASCADE"),
         primary_key=True,
     )
     team_id: Mapped[int] = mapped_column(primary_key=True)
@@ -370,15 +393,6 @@ class WsdcSpeech(Base):
         ]
 
 
-def _is_allowed(
-    mark: ColumnElement[float], range_: wsdc.MarkRange
-) -> ColumnElement[bool]:
-    return and_(
-        mark.between(range_.lowest, range_.highest),
-        mark * 2 == cast(mark * 2, Integer),
-    )
-
-
 @final
 class WsdcMarks(Base):
     """What one judge gave a speech in a WSDC debate.
@@ -407,20 +421,20 @@ class WsdcMarks(Base):
             or_(
                 and_(
                     column("sequence") <= 3,
-                    _is_allowed(
+                    is_allowed(
                         column("style", Float), wsdc.SubstantiveMarks.style_range
                     ),
-                    _is_allowed(
+                    is_allowed(
                         column("content", Float), wsdc.SubstantiveMarks.content_range
                     ),
-                    _is_allowed(
+                    is_allowed(
                         column("strategy", Float), wsdc.SubstantiveMarks.strategy_range
                     ),
-                    _is_allowed(
+                    is_allowed(
                         column("points_of_information", Float),
                         wsdc.SubstantiveMarks.points_of_information_range,
                     ),
-                    _is_allowed(
+                    is_allowed(
                         column("style", Float)
                         + column("content", Float)
                         + column("strategy", Float)
@@ -430,11 +444,9 @@ class WsdcMarks(Base):
                 ),
                 and_(
                     column("sequence") == 4,
-                    _is_allowed(column("style", Float), wsdc.ReplyMarks.style_range),
-                    _is_allowed(
-                        column("content", Float), wsdc.ReplyMarks.content_range
-                    ),
-                    _is_allowed(
+                    is_allowed(column("style", Float), wsdc.ReplyMarks.style_range),
+                    is_allowed(column("content", Float), wsdc.ReplyMarks.content_range),
+                    is_allowed(
                         column("strategy", Float), wsdc.ReplyMarks.strategy_range
                     ),
                     column("points_of_information") == 0,

@@ -15,7 +15,7 @@ def _add_two_of_each(client: TestClient) -> None:
                 "name": f"{city} Open",
                 "abbreviation": city,
                 "slug": f"open{tournament_id}",
-                "format": "wsdc",
+                "regulations": {"format": "wsdc"},
             },
         )
         client.post(
@@ -107,7 +107,11 @@ def _add_two_of_each(client: TestClient) -> None:
                 "name": "Imperial IV",
                 "abbreviation": "IIV",
                 "slug": "imperialiv",
-                "format": "wsdc",
+                "regulations": {
+                    "format": "wsdc",
+                    "draw_method": "in_advance",
+                    "ballot_count": "every_ballot",
+                },
                 "same_institution_rule": "avoid",
                 "panel_institution_rule": "never",
             },
@@ -262,7 +266,7 @@ def test_only_the_fields_sent_are_changed(
             {
                 "name": "Imperial IV",
                 "slug": "imperialiv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         ),
         ("/api/v1/teams", {"name": "Imperial A", "tournament_id": 1}),
@@ -411,7 +415,7 @@ def test_lists_are_filtered_in_a_tournament(path: str) -> None:
             {
                 "name": "Imperial IV",
                 "slug": "imperialiv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
             {"slug": "imperialiv"},
             "/problems/slug-taken",
