@@ -37,6 +37,11 @@ its other debates (rule 6.4(d)). The rules go by the number of teams, and leave 
 with exactly 24. Tabbit uses rule 6.4(d) if every preliminary round was drawn in advance, and
 section 4.5 if not.
 
+## Debates without ballots
+
+The rules do not say what happens if a debate ends without ballots. The tab director can enter who
+won, which counts as a win by 3-0.
+
 ## Substitute speeches
 
 - Rule 5.3(b) has judges mark a substitute speech like any other, but rule 1.5 of the Judging

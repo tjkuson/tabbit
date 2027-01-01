@@ -8,8 +8,10 @@ from tabbit.database.operations.tournament import create_tournament
 from tabbit.database.schemas.tournament import TournamentCreate
 from tabbit.database.session import create_schema
 from tabbit.database.session import open_engine
-from tabbit.debating.british_parliamentary import Position
 from tabbit.debating.formats import Format
+from tabbit.debating.formats import wsdc
+from tabbit.debating.formats.british_parliamentary import Position
+from tabbit.debating.formats.wsdc import Side
 from tabbit.debating.judges import JudgeRole
 from tabbit.debating.judges import PanelInstitutionRule
 from tabbit.debating.judges import SameInstitutionRule
@@ -20,7 +22,6 @@ from tabbit.debating.rounds import PreparationChoice
 from tabbit.debating.rounds import RoundKind
 from tabbit.debating.teams import SeedingGroup
 from tabbit.debating.teams import TeamKind
-from tabbit.debating.wsdc import Side
 
 
 async def _add_final(session: AsyncSession) -> None:
@@ -37,7 +38,7 @@ async def _add_final(session: AsyncSession) -> None:
             same_institution_rule=SameInstitutionRule.NEVER,
             panel_institution_rule=PanelInstitutionRule.AVOID,
             feedback_expectations=Format.WSDC.rules.usual_feedback,
-            regulations=Format.WSDC.rules.usual_regulations,
+            regulations=wsdc.Regulations(),
         ),
     )
     session.add_all(

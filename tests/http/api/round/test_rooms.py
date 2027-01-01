@@ -13,7 +13,7 @@ def _create_rounds(client: TestClient, *, teams: int, rooms: int) -> None:
         json={
             "name": "Manchester IV",
             "slug": "manchesteriv",
-            "format": "british_parliamentary",
+            "regulations": {"format": "british_parliamentary"},
         },
     )
     for team_id in range(1, teams + 1):
@@ -59,6 +59,7 @@ def _save_result(client: TestClient, debate_id: int) -> None:
         json={
             "type": "british_parliamentary_preliminary",
             "revision": 0,
+            "ranking": [*points],
             "speeches": speeches,
         },
     ).raise_for_status()
@@ -142,7 +143,7 @@ def test_round_does_not_start_with_the_rooms_of_another_tournament() -> None:
             json={
                 "name": "Zagreb Open",
                 "slug": "zagrebopen",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post("/api/v1/rooms", json={"name": "Room 1", "tournament_id": 2})

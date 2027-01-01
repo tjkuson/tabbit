@@ -8,13 +8,14 @@ from pydantic import Field
 
 from tabbit.database.schemas.debate import DebateDetails
 from tabbit.database.schemas.debate import NotInBreak
+from tabbit.debating.formats import ResultKind
 from tabbit.debating.judges import JudgeRole
 from tabbit.debating.rounds import DebateStatus
 from tabbit.http.api.schemas.fields import DebateRevision
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.fields import StrictPositiveInt64
-from tabbit.http.api.schemas.team_ids import TeamIds
-from tabbit.http.api.schemas.team_ids import team_ids_from_domain
+from tabbit.http.api.schemas.positions import TeamIds
+from tabbit.http.api.schemas.positions import team_ids_from_domain
 from tabbit.http.api.schemas.team_result import TeamResult
 from tabbit.http.api.schemas.team_result import team_results_from_domain
 
@@ -41,20 +42,37 @@ class DebateBase(BaseModel):
     status: DebateStatus = Field(
         description=(
             "What has become of the debate. One that has a result counts as held, even "
-            "if that is a walkover. One is forfeited if a team has withdrawn from the "
-            "tournament."
+            "if that is a walkover or a ruling. One is forfeited if a team has "
+            "withdrawn from the tournament."
         ),
         examples=[DebateStatus.HELD],
     )
     team_results: list[TeamResult] = Field(
-        description="How each team did, once the debate is held or forfeited.",
+        description=(
+            "How each team did, once the debate is held or forfeited. There is nothing "
+            "if a ruling says that nobody won."
+        ),
+    )
+    result_types: list[ResultKind] = Field(
+        description=(
+            "Each `type` of result that the debate takes as it is now. A panel cannot "
+            "decide it before any toss for sides, and a forfeit takes no result."
+        ),
+        examples=[
+            [
+                ResultKind.WSDC_PANEL_DECISION,
+                ResultKind.WSDC_WALKOVER,
+                ResultKind.RULING,
+            ],
+        ],
     )
     revision: int = Field(
         description=(
             "How many times the debate's teams, toss, or result have changed, or a team "
-            "in it has withdrawn or been put back. Changing its teams, toss, or result "
-            "takes the latest revision, so that nobody undoes a change that they have "
-            "not seen."
+            "in it has withdrawn or been put back. In Australs, a change of chair "
+            "counts too, as the chair settles level votes. Changing the debate's teams, "
+            "toss, or result takes the latest revision, so that nobody undoes a change "
+            "that they have not seen."
         ),
         examples=[1],
     )
@@ -88,8 +106,8 @@ class Toss(BaseModel):
 
     first_team_id: StrictPositiveInt64 = Field(
         description=(
-            "The ID of the team on the side that speaks first, which in WSDC is the "
-            "proposition."
+            "The ID of the team on the side that speaks first: the proposition in WSDC, "
+            "and the affirmative in Australs."
         ),
         examples=[42],
     )
@@ -119,6 +137,7 @@ def debate_from_details(details: DebateDetails) -> Debate:
             judges=judges,
             status=details.status,
             team_results=team_results,
+            result_types=details.results_taken,
             revision=details.revision,
         )
     else:
@@ -131,6 +150,7 @@ def debate_from_details(details: DebateDetails) -> Debate:
             judges=judges,
             status=details.status,
             team_results=team_results,
+            result_types=details.results_taken,
             revision=details.revision,
             break_category_id=details.break_debate.break_category_id,
             number=details.break_debate.number,

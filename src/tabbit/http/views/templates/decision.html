@@ -1,0 +1,9 @@
+{% if outcomes %}
+<ul>
+    {% for team in debate.teams.values() %}
+    <li>{{ team.name }}: {{ outcomes[team.id] }}</li>
+    {% endfor %}
+</ul>
+{% else %}
+<p>The decision will appear here.</p>
+{% endif %}

@@ -15,7 +15,11 @@ def _add_teams(
     """Add a team in each of these seeding groups to a new tournament."""
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester Schools", "slug": "schools", "format": "wsdc"},
+        json={
+            "name": "Manchester Schools",
+            "slug": "schools",
+            "regulations": {"format": "wsdc"},
+        },
     )
     for number, seeding_group in enumerate(seeding_groups, start=1):
         client.post(
@@ -166,7 +170,10 @@ def test_tournament_is_as_large_as_it_was_when_it_started() -> None:
         [best, *_] = client.get("/api/v1/tournaments/1/team-standings").json()
 
     assert best["team_id"] == debate["team_ids"]["opposition"]
-    assert best["ballots"] == 3
+    assert best["scores"][:2] == [
+        {"measure": "wins", "value": 1},
+        {"measure": "ballots", "value": 3},
+    ]
 
 
 def test_small_tournament_does_not_draw_a_round_on_its_own() -> None:
@@ -177,6 +184,26 @@ def test_small_tournament_does_not_draw_a_round_on_its_own() -> None:
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert response.json()["type"] == "/problems/drawn-in-advance"
+
+
+def test_tournaments_are_listed_with_how_each_draws_its_rounds() -> None:
+    """The first has 24 teams, and the second has none yet."""
+    with http_client() as client:
+        _add_teams(client, *["unseeded"] * 24)
+        client.post(
+            "/api/v1/tournaments",
+            json={
+                "name": "Zagreb Schools",
+                "slug": "zagreb",
+                "regulations": {"format": "wsdc"},
+            },
+        ).raise_for_status()
+        listed = client.get("/api/v1/tournaments").json()
+
+    assert [tournament["draw_schedule"] for tournament in listed] == [
+        "round_by_round",
+        "in_advance",
+    ]
 
 
 def test_rounds_that_were_drawn_together_stay_together() -> None:
@@ -297,7 +324,10 @@ def test_draw_is_kept_once_a_final_is_drawn() -> None:
             },
         )
         finalists = [debate["team_ids"]["proposition"] for debate in debates]
-        client.put("/api/v1/break-categories/1/break", json={"team_ids": finalists})
+        client.put(
+            "/api/v1/break-categories/1/break",
+            json={"team_ids": finalists, "ties": [finalists]},
+        )
         client.post(
             "/api/v1/rounds",
             json={

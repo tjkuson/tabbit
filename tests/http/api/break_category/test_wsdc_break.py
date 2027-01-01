@@ -7,7 +7,11 @@ def _add_teams(client: TestClient, *kinds: str) -> None:
     """Add teams of these kinds, and a category of them all where three teams break."""
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester Schools", "slug": "schools", "format": "wsdc"},
+        json={
+            "name": "Manchester Schools",
+            "slug": "schools",
+            "regulations": {"format": "wsdc"},
+        },
     )
     for team_id, kind in enumerate(kinds, start=1):
         client.post(
@@ -44,7 +48,10 @@ def test_first_seed_waits_for_the_winner_of_the_other_two() -> None:
     """Three teams break, so only two of them are in the semi-final."""
     with http_client() as client:
         _add_teams(client, "competing", "competing", "competing")
-        client.put("/api/v1/break-categories/1/break", json={"team_ids": [3, 1, 2]})
+        client.put(
+            "/api/v1/break-categories/1/break",
+            json={"team_ids": [3, 1, 2], "ties": [[3, 1, 2]]},
+        )
         _add_elimination_round(client, "Semi-final", sequence=1)
         _add_elimination_round(client, "Final", sequence=2)
         client.patch("/api/v1/break-categories/1", json={"round_ids": [1, 2]})

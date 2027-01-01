@@ -4,7 +4,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Annotated
 from typing import Final
-from typing import assert_never
 from typing import final
 
 from fastapi import APIRouter
@@ -23,17 +22,17 @@ from tabbit.database.schemas.tag import Tag
 from tabbit.database.schemas.team import Team
 from tabbit.database.schemas.tournament import Tournament
 from tabbit.database.session import SessionDep
-from tabbit.debating import british_parliamentary
-from tabbit.debating import wsdc
-from tabbit.debating.formats import TabbitNoRepliesError
+from tabbit.debating.format_rules import TabbitNoRepliesError
 from tabbit.debating.rounds import RoundKind
+from tabbit.debating.speeches import SpeechKind
+from tabbit.debating.standings import SpeakerMeasure
+from tabbit.debating.standings import Unranked
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.views.dependencies import RoundsDep
 from tabbit.http.views.dependencies import TournamentDep
+from tabbit.http.views.formats import describe_number
 from tabbit.http.views.formats import describe_scores
-from tabbit.http.views.formats import name_overall_score
 from tabbit.http.views.formats import name_result_page
-from tabbit.http.views.formats import round_average
 from tabbit.http.views.templating import templates
 
 standings_router: Final = APIRouter(prefix="/tournaments/{slug}")
@@ -71,38 +70,28 @@ class ShownSpeech:
 class ShownSpeaker:
     """A row of the speaker standings, with the speech that counts in each round."""
 
-    rank: int
+    rank: str
     speaker: Speaker
     team: Team
     speech_by_round: Mapping[int, ShownSpeech]
-    overall: str
+    ranked_by: SpeakerMeasure
+    total: str
+    average: str
 
     @classmethod
     def from_schema(cls, ranked: RankedSpeaker) -> ShownSpeaker:
-        match ranked.standing:
-            case british_parliamentary.SpeakerStanding(score=score):
-                overall = str(score.total)
-                speech_by_round = {
-                    debate.round_id: ShownSpeech(debate.debate_id, str(points))
-                    for debate, points in score.points_by_debate.items()
-                }
-            case wsdc.SpeakerStanding(score=score):
-                overall = round_average(score.average)
-                speech_by_round = {
-                    debate.round_id: ShownSpeech(
-                        debate.debate_id,
-                        round_average(average),
-                    )
-                    for debate, average in score.score_by_debate.items()
-                }
-            case _:  # pragma: no cover
-                assert_never(ranked.standing)
+        standing = ranked.standing
         return cls(
-            rank=ranked.standing.rank,
+            rank="Unranked" if standing.rank is Unranked else str(standing.rank),
             speaker=ranked.speaker,
             team=ranked.team,
-            speech_by_round=speech_by_round,
-            overall=overall,
+            speech_by_round={
+                debate.round_id: ShownSpeech(debate.debate_id, describe_number(mark))
+                for debate, mark in standing.record.marks.items()
+            },
+            ranked_by=standing.ranked_by,
+            total=describe_number(standing.record.total),
+            average=describe_number(standing.record.average),
         )
 
 
@@ -142,7 +131,8 @@ async def speaker_standings_page(
     standings = await crud.list_speaker_standings(
         session,
         tournament.id,
-        frozenset(tag.id for tag in ticked_tags),
+        SpeechKind.SUBSTANTIVE,
+        [tag.id for tag in ticked_tags],
     )
     return templates.TemplateResponse(
         request=request,
@@ -167,10 +157,11 @@ async def reply_standings_page(
     session: SessionDep,
 ) -> Response:
     try:
-        standings = await crud.list_reply_standings(
+        standings = await crud.list_speaker_standings(
             session,
             tournament.id,
-            frozenset(tag.id for tag in ticked_tags),
+            SpeechKind.REPLY,
+            [tag.id for tag in ticked_tags],
         )
     except TabbitNoRepliesError as exc:
         raise HTTPException(http.HTTPStatus.NOT_FOUND) from exc
@@ -195,7 +186,6 @@ def _speakers_context(
     return {
         "tournament": tournament,
         "speakers": [ShownSpeaker.from_schema(ranked) for ranked in standings],
-        "overall_name": name_overall_score(tournament.format),
         "result_page": name_result_page(tournament.format, RoundKind.PRELIMINARY),
         "preliminary_rounds": [
             round_ for round_ in rounds if round_.kind == RoundKind.PRELIMINARY

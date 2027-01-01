@@ -3,16 +3,20 @@ from dataclasses import dataclass
 from typing import final
 
 from tabbit.database.schemas.break_category import BreakCategory
-from tabbit.database.schemas.standings import TeamStanding
 from tabbit.database.schemas.team import Team
-from tabbit.debating.breaks import Prospect
+from tabbit.debating.breaks import Break
+from tabbit.debating.breaks import BreakNotMade
 from tabbit.debating.elimination import NotReadyToDraw
 from tabbit.debating.elimination import ReadyToDraw
+from tabbit.debating.formats import Prospect
+from tabbit.debating.standings import TeamStanding
 
 
 @final
 @dataclass(frozen=True, slots=True)
 class EligibleTeam:
+    """A team that is eligible for a category, and whether it can break there."""
+
     team: Team
     standing: TeamStanding
     prospect: Prospect
@@ -21,10 +25,28 @@ class EligibleTeam:
 @final
 @dataclass(frozen=True, slots=True)
 class MadeBreak:
-    """A break's teams, from the first seed."""
+    """A break as it was made, and whether the standings would still give it."""
 
-    teams: Sequence[Team]
+    record: Break
     follows_standings: bool
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class OvertakenBreak:
+    """A break that the standings would no longer give."""
+
+    category: BreakCategory
+    made: Break
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class CategoryBreak:
+    """The teams that are eligible for a category, from the best, and its break."""
+
+    eligible: Sequence[EligibleTeam]
+    made: MadeBreak | BreakNotMade
 
 
 @final

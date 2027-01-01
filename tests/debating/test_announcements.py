@@ -11,15 +11,15 @@ from tabbit.debating.announcements import Draw
 from tabbit.debating.announcements import DrawnDebate
 from tabbit.debating.announcements import MovedJudge
 from tabbit.debating.announcements import SeatInRoom
-from tabbit.debating.debates import AnyPosition
-from tabbit.debating.debates import DebateId
+from tabbit.debating.formats import AnyPosition
+from tabbit.debating.formats.wsdc import Side
 from tabbit.debating.judges import JudgeId
 from tabbit.debating.judges import JudgeRole
 from tabbit.debating.panels import Seat
 from tabbit.debating.panels import Unplaced
 from tabbit.debating.positions import BracketPlace
 from tabbit.debating.positions import TeamPositions
-from tabbit.debating.wsdc import Side
+from tabbit.debating.rounds import DebateId
 
 
 def _debate(

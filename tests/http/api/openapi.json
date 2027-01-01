@@ -243,7 +243,7 @@
       "put": {
         "tags": ["result"],
         "summary": "Put Result",
-        "description": "Save a debate's first result, or correct its latest one.\n\nSending a result that is already saved changes nothing. A tournament's format\ndecides which kinds of result its debates take.",
+        "description": "Save a debate's first result, or correct its latest one.\n\nSending the same result again changes nothing, unless the debate has changed since\nit was saved. A tournament's format decides which kinds of result its debates take.",
         "operationId": "put_result",
         "parameters": [
           {
@@ -300,7 +300,7 @@
             }
           },
           "409": {
-            "description": "- The result is not of the kind that the tournament's format takes in rounds of this kind.\n- A team withdrew from the tournament before the debate.\n- The teams have still to toss for their sides.\n- Some of these teams are not in the debate.\n- The debate has changed since the revision that the request names.\n- A speaker is not on the team that they spoke for.\n- Some of the judges are not on the debate, or are trainees in it.\n- Some judges with a vote have no ballot, and are not said to be absent.\n- Somebody has given feedback on the debate, so it was held.\n- A different number of teams advance from the debate.\n- Both teams cannot be absent from an elimination debate.\n- A later round already has debates.",
+            "description": "- The result is not of the kind that the tournament's format takes in rounds of this kind.\n- A team withdrew from the tournament before the debate.\n- The teams have still to toss for their sides.\n- Some of these teams are not in the debate.\n- The debate has changed since the revision that the request names.\n- A speaker is not on the team that they spoke for.\n- Some of the judges are not on the debate, or are trainees in it.\n- Some of the judges with a vote in the debate have no ballot.\n- The votes are level, and nobody is in the chair to settle them.\n- Some marks are not ones that the tournament's regulations allow.\n- Each team needs all of its speakers in an elimination round.\n- Somebody has given feedback on the debate, so it was held.\n- A different number of teams advance from the debate.\n- Both teams cannot be absent from an elimination debate.\n- The debate ranks its teams, so a ruling cannot say that one wins.\n- A later round already has debates.",
             "content": {
               "application/json": {
                 "schema": {
@@ -330,6 +330,15 @@
                       "$ref": "#/components/schemas/JudgesWithoutBallot"
                     },
                     {
+                      "$ref": "#/components/schemas/VotesLevel"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MarksNotAllowed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IronPersonTeam"
+                    },
+                    {
                       "$ref": "#/components/schemas/DebateHasFeedback"
                     },
                     {
@@ -337,6 +346,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/DebateWithoutWinner"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NobodyWins"
                     },
                     {
                       "$ref": "#/components/schemas/LaterRoundDrawn"
@@ -353,9 +365,13 @@
                       "/problems/speaker-not-on-team": "#/components/schemas/SpeakerNotOnTeam",
                       "/problems/judges-without-vote": "#/components/schemas/JudgesWithoutVote",
                       "/problems/judges-without-ballot": "#/components/schemas/JudgesWithoutBallot",
+                      "/problems/votes-level": "#/components/schemas/VotesLevel",
+                      "/problems/marks-not-allowed": "#/components/schemas/MarksNotAllowed",
+                      "/problems/iron-person-team": "#/components/schemas/IronPersonTeam",
                       "/problems/debate-has-feedback": "#/components/schemas/DebateHasFeedback",
                       "/problems/advancing-count-mismatch": "#/components/schemas/AdvancingCountMismatch",
                       "/problems/debate-without-winner": "#/components/schemas/DebateWithoutWinner",
+                      "/problems/nobody-wins": "#/components/schemas/NobodyWins",
                       "/problems/later-round-drawn": "#/components/schemas/LaterRoundDrawn"
                     }
                   },
@@ -922,10 +938,108 @@
         }
       }
     },
+    "/api/v1/break-categories/{category_id}/break/proposal": {
+      "get": {
+        "tags": ["break"],
+        "summary": "Get Break Proposal",
+        "description": "Work out who breaks in a category, without making the break.",
+        "operationId": "get_break_proposal",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Category Id"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/PositiveInt64"
+              },
+              "description": "The IDs of teams in the order that the tab director puts them in. This only counts between teams that are level.",
+              "examples": [[4, 2, 5]],
+              "title": "Order"
+            },
+            "description": "The IDs of teams in the order that the tab director puts them in. This only counts between teams that are level."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BreakProposal"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "description": "Break category not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "- Every preliminary round needs a draw and all of its results.\n- The break of every earlier category must be made first.\n- Fewer teams can break than the size of the category.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PreliminaryRoundUnfinished"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EarlierBreakNotMade"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TooFewContenders"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "type",
+                    "mapping": {
+                      "/problems/preliminary-round-unfinished": "#/components/schemas/PreliminaryRoundUnfinished",
+                      "/problems/earlier-break-not-made": "#/components/schemas/EarlierBreakNotMade",
+                      "/problems/too-few-contenders": "#/components/schemas/TooFewContenders"
+                    }
+                  },
+                  "title": "Response 409 Get Break Proposal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/break-categories/{category_id}/break": {
       "put": {
         "tags": ["break"],
         "summary": "Put Break",
+        "description": "Make the break that is proposed, in place of any made before.\n\nIf another break is proposed by now, nothing changes, and the refusal has what that\nis.",
         "operationId": "put_break",
         "parameters": [
           {
@@ -945,7 +1059,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BreakingTeams"
+                "$ref": "#/components/schemas/BreakChoice"
               }
             }
           }
@@ -982,7 +1096,7 @@
             }
           },
           "409": {
-            "description": "- A round of the break category has debates.\n- Every preliminary round needs a draw and all of its results.\n- The break of every earlier category must be made first.\n- Fewer teams can break than the size of the category.\n- These are not the best teams that can break, from the best.\n- A team is in the break of a later category that is drawn and forbids multiple breaks.",
+            "description": "- A round of the break category has debates.\n- Every preliminary round needs a draw and all of its results.\n- The break of every earlier category must be made first.\n- Fewer teams can break than the size of the category.\n- This is not the break that is proposed now.\n- A team is in the break of a later category that is drawn and forbids multiple breaks.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1000,7 +1114,7 @@
                       "$ref": "#/components/schemas/TooFewContenders"
                     },
                     {
-                      "$ref": "#/components/schemas/BreakNotFromStandings"
+                      "$ref": "#/components/schemas/BreakProposalOutOfDate"
                     },
                     {
                       "$ref": "#/components/schemas/TeamInDrawnBreak"
@@ -1013,7 +1127,7 @@
                       "/problems/preliminary-round-unfinished": "#/components/schemas/PreliminaryRoundUnfinished",
                       "/problems/earlier-break-not-made": "#/components/schemas/EarlierBreakNotMade",
                       "/problems/too-few-contenders": "#/components/schemas/TooFewContenders",
-                      "/problems/break-not-from-standings": "#/components/schemas/BreakNotFromStandings",
+                      "/problems/break-proposal-out-of-date": "#/components/schemas/BreakProposalOutOfDate",
                       "/problems/team-in-drawn-break": "#/components/schemas/TeamInDrawnBreak"
                     }
                   },
@@ -3589,7 +3703,7 @@
             }
           },
           "409": {
-            "description": "- Some of the judges are not in the tournament.\n- Some of the debates are not in the round's draw.\n- Some of the judges are not where their moves start.\n- A debate would have more than one chair.\n- A team withdrew from the tournament before the debate.\n- Some of the judges are not available for the round.\n- A judge would join a debate without their conflicts accepted.\n- A judge does not have one of the conflicts that the request accepts.\n- Some of the judges have given or received feedback in a debate that they would leave.\n- Some of the judges have given ballots in the debate where they would lose their vote.\n- A judge who is not in a debate's result would get a vote in it.",
+            "description": "- Some of the judges are not in the tournament.\n- Some of the debates are not in the round's draw.\n- Some of the judges are not where their moves start.\n- A debate would have more than one chair.\n- A team withdrew from the tournament before the debate.\n- Some of the judges are not available for the round.\n- A judge would join a debate without their conflicts accepted.\n- A judge does not have one of the conflicts that the request accepts.\n- Some of the judges have given or received feedback in a debate that they would leave.\n- Some of the judges have given ballots in the debate where they would lose their vote, or the chair in which they settled it.\n- A judge who is not in a debate's result would get a vote in it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4519,7 +4633,7 @@
       "post": {
         "tags": ["round"],
         "summary": "Create Draw",
-        "description": "Draw a round's debates.\n\nA preliminary round has every available team, drawn using earlier results. If the\ntournament draws all of those in advance, they cannot be drawn on their own. An\nelimination round has the teams of each of its break categories. They are seated\nby lot, or in WSDC tournaments, by their places in the bracket.",
+        "description": "Draw a round's debates.\n\nA preliminary round has every available team, drawn using earlier results. If the\ntournament draws all of those in advance, they cannot be drawn on their own. An\nelimination round has the teams of each of its break categories. Their positions\nare drawn by lot in British Parliamentary. In the other formats, the teams toss\nfor sides after the draw.",
         "operationId": "create_draw",
         "parameters": [
           {
@@ -4579,7 +4693,7 @@
             }
           },
           "409": {
-            "description": "- The round already has debates.\n- The tournament draws every preliminary round at once.\n- Every earlier round needs a draw and all of its results.\n- Every preliminary round needs a draw and all of its results.\n- No break category has the round.\n- Some of the round's break categories cannot be drawn yet.\n- A team would be in more than one debate.\n- Some of the breaks no longer have the best teams that can break.\n- The available teams do not fill a whole number of debates.\n- Some teams are in no seeding group, though others are in one.\n- Each debate needs a room, and too few are available.",
+            "description": "- The round already has debates.\n- The tournament draws every preliminary round at once.\n- Every earlier round needs a draw and all of its results.\n- Every preliminary round needs a draw and all of its results.\n- No break category has the round.\n- Some of the round's break categories cannot be drawn yet.\n- A team would be in more than one debate.\n- Some of the breaks no longer follow the standings and the tournament's rules.\n- The available teams do not fill a whole number of debates.\n- Some teams are in no seeding group, though others are in one.\n- Each debate needs a room, and too few are available.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5950,7 +6064,7 @@
             }
           },
           "409": {
-            "description": "- The team is in a draw.\n- The team is in a break.",
+            "description": "- The team is in a draw.\n- A break names the team, and has to be deleted first.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5959,14 +6073,14 @@
                       "$ref": "#/components/schemas/TeamInDraw"
                     },
                     {
-                      "$ref": "#/components/schemas/TeamBreaks"
+                      "$ref": "#/components/schemas/TeamInBreak"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "type",
                     "mapping": {
                       "/problems/team-in-draw": "#/components/schemas/TeamInDraw",
-                      "/problems/team-breaks": "#/components/schemas/TeamBreaks"
+                      "/problems/team-in-break": "#/components/schemas/TeamInBreak"
                     }
                   },
                   "title": "Response 409 Delete Team"
@@ -6035,7 +6149,7 @@
             }
           },
           "409": {
-            "description": "- The name is already taken in this tournament.\n- The team is in a break.\n- The tournament's format has no seeded rounds.",
+            "description": "- The name is already taken in this tournament.\n- A break names the team, and has to be deleted first.\n- The tournament's format has no seeded rounds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6044,7 +6158,7 @@
                       "$ref": "#/components/schemas/NameTaken"
                     },
                     {
-                      "$ref": "#/components/schemas/TeamBreaks"
+                      "$ref": "#/components/schemas/TeamInBreak"
                     },
                     {
                       "$ref": "#/components/schemas/NoSeededRounds"
@@ -6054,7 +6168,7 @@
                     "propertyName": "type",
                     "mapping": {
                       "/problems/name-taken": "#/components/schemas/NameTaken",
-                      "/problems/team-breaks": "#/components/schemas/TeamBreaks",
+                      "/problems/team-in-break": "#/components/schemas/TeamInBreak",
                       "/problems/no-seeded-rounds": "#/components/schemas/NoSeededRounds"
                     }
                   },
@@ -6255,23 +6369,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/BritishParliamentaryTournamentCreate"
-                  },
-                  {
-                    "$ref": "#/components/schemas/WsdcTournamentCreate"
-                  }
-                ],
-                "discriminator": {
-                  "propertyName": "format",
-                  "mapping": {
-                    "british_parliamentary": "#/components/schemas/BritishParliamentaryTournamentCreate",
-                    "wsdc": "#/components/schemas/WsdcTournamentCreate"
-                  }
-                },
-                "title": "TournamentCreate",
-                "description": "A tournament cannot change its format later."
+                "$ref": "#/components/schemas/TournamentCreate"
               }
             }
           }
@@ -6522,7 +6620,7 @@
             }
           },
           "409": {
-            "description": "- A tournament with this slug already exists.\n- The tournament's format does not have one of these settings.\n- A preliminary round is already drawn in another way.\n- An elimination round has teams that were ranked by how ballots are counted now.",
+            "description": "- A tournament with this slug already exists.\n- The regulations are for a format that is not the tournament's.\n- A preliminary round is already drawn in another way.\n- An elimination round has teams that were ranked by how ballots are counted now.\n- Judges would have to give every team the same marks.\n- Judges have given marks that would not be on the scale.\n- An elimination round has teams that broke by the current rules.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6531,22 +6629,34 @@
                       "$ref": "#/components/schemas/SlugTaken"
                     },
                     {
-                      "$ref": "#/components/schemas/SettingNotInFormat"
+                      "$ref": "#/components/schemas/OtherFormat"
                     },
                     {
                       "$ref": "#/components/schemas/DrawMethodInUse"
                     },
                     {
                       "$ref": "#/components/schemas/BallotCountInUse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TotalsCannotDiffer"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GivenMarksNotAllowed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BreakRuleInUse"
                     }
                   ],
                   "discriminator": {
                     "propertyName": "type",
                     "mapping": {
                       "/problems/slug-taken": "#/components/schemas/SlugTaken",
-                      "/problems/setting-not-in-format": "#/components/schemas/SettingNotInFormat",
+                      "/problems/other-format": "#/components/schemas/OtherFormat",
                       "/problems/draw-method-in-use": "#/components/schemas/DrawMethodInUse",
-                      "/problems/ballot-count-in-use": "#/components/schemas/BallotCountInUse"
+                      "/problems/ballot-count-in-use": "#/components/schemas/BallotCountInUse",
+                      "/problems/totals-cannot-differ": "#/components/schemas/TotalsCannotDiffer",
+                      "/problems/given-marks-not-allowed": "#/components/schemas/GivenMarksNotAllowed",
+                      "/problems/break-rule-in-use": "#/components/schemas/BreakRuleInUse"
                     }
                   },
                   "title": "Response 409 Patch Tournament"
@@ -6561,7 +6671,7 @@
       "get": {
         "tags": ["tournament"],
         "summary": "List Team Standings",
-        "description": "Rank every team using the preliminary results saved so far.\n\nBritish Parliamentary teams are ranked by team points, then speaker points, then\nfirsts, then seconds, then draw strength. WSDC teams are ranked by wins, then\nballots, counted as the tournament's `ballot_count` says, then average score. A\nswing team is ranked with the others.",
+        "description": "Rank every team using the preliminary results saved so far.\n\nEach team's `scores` say what the tournament's format ranks teams by. A swing team\nis ranked with the others.",
         "operationId": "list_team_standings",
         "parameters": [
           {
@@ -6618,7 +6728,7 @@
       "get": {
         "tags": ["tournament"],
         "summary": "List Speaker Standings",
-        "description": "Rank speakers, using the preliminary results saved so far.\n\nBritish Parliamentary speakers are ranked by total points. If one gives both of\ntheir team's speeches, only the better one counts. WSDC speakers are ranked by\nthe average score of their substantive speeches, without any substitute speeches,\nand one who has given none is left out. Nobody on a swing team is ranked.",
+        "description": "Rank speakers by their main speeches, using the preliminary results so far.\n\nBritish Parliamentary speakers are ranked by their total, and those of the other\nformats by their average. A WSDC speech given as a substitute does not count.\nSpeakers who have given no speech that counts are left out, and so is everybody on\na swing team.",
         "operationId": "list_speaker_standings",
         "parameters": [
           {
@@ -7014,9 +7124,9 @@
     },
     "/api/v1/tournaments/{tournament_id}/preliminary-draw": {
       "post": {
-        "tags": ["wsdc"],
+        "tags": ["round"],
         "summary": "Create Preliminary Draw",
-        "description": "Draw every preliminary round before the tournament starts.\n\nThe tournament's regulations say whether it does this. No two teams meet twice,\nand the draw evens out the seeding groups that each team meets. There can be\nan odd number of teams only if there are as many rounds as teams, so that every\nteam meets every other and misses one round.",
+        "description": "Draw every preliminary round before the tournament starts.\n\nThe tournament's `draw_schedule` says whether it does this. No two teams meet twice,\nand the draw evens out the seeding groups that each team meets. There can be\nan odd number of teams only if there are as many rounds as teams, so that every\nteam meets every other and misses one round.",
         "operationId": "create_preliminary_draw",
         "parameters": [
           {
@@ -7118,7 +7228,7 @@
         }
       },
       "delete": {
-        "tags": ["wsdc"],
+        "tags": ["round"],
         "summary": "Delete Preliminary Draw",
         "description": "Delete the draw of every preliminary round.",
         "operationId": "delete_preliminary_draw",
@@ -7403,15 +7513,355 @@
       "AnyPosition": {
         "anyOf": [
           {
-            "$ref": "#/components/schemas/Position"
+            "$ref": "#/components/schemas/BritishParliamentaryPosition"
           },
           {
-            "$ref": "#/components/schemas/Side"
+            "$ref": "#/components/schemas/WsdcSide"
+          },
+          {
+            "$ref": "#/components/schemas/AustralsSide"
           },
           {
             "$ref": "#/components/schemas/BracketPlace"
           }
         ]
+      },
+      "AustralsJudgeBallot": {
+        "properties": {
+          "judge_id": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "examples": [42]
+          },
+          "vote": {
+            "$ref": "#/components/schemas/AustralsSide",
+            "description": "The side that the judge has written down as the winner. It has to be the one with the higher total, or there is a mistake in the ballot."
+          },
+          "marks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AustralsTeamMarks"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/AustralsSide"
+            },
+            "type": "object",
+            "minProperties": 2,
+            "title": "Marks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["judge_id", "vote", "marks"],
+        "title": "AustralsJudgeBallot"
+      },
+      "AustralsMark": {
+        "type": "number",
+        "multipleOf": 0.5,
+        "maximum": 1000.0,
+        "minimum": 0.0
+      },
+      "AustralsMarkLimit": {
+        "type": "integer",
+        "maximum": 1000.0,
+        "minimum": 0.0
+      },
+      "AustralsPanelDecision": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "australs_panel_decision",
+            "title": "Type"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/DebateRevision"
+          },
+          "speakers": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AustralsSpeakers"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/AustralsSide"
+            },
+            "type": "object",
+            "minProperties": 2,
+            "title": "Speakers"
+          },
+          "ballots": {
+            "items": {
+              "$ref": "#/components/schemas/AustralsJudgeBallot"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Ballots"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["type", "revision", "speakers", "ballots"],
+        "title": "AustralsPanelDecision",
+        "description": "What a panel decided, from a ballot by every judge who has a vote in the debate.\n\nIf the votes are level, the team that the chair voted for wins. That judge then has\nto stay in the chair."
+      },
+      "AustralsRegulations": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "const": "australs",
+            "title": "Format"
+          },
+          "substantive_marks": {
+            "$ref": "#/components/schemas/MarkRange"
+          },
+          "reply_marks": {
+            "$ref": "#/components/schemas/MarkRange"
+          },
+          "team_ranking": {
+            "$ref": "#/components/schemas/TeamRanking",
+            "examples": ["wins"]
+          },
+          "pull_up": {
+            "$ref": "#/components/schemas/PullUp",
+            "examples": ["best_team"]
+          },
+          "break_rule": {
+            "$ref": "#/components/schemas/BreakRule"
+          },
+          "most_iron_person_rounds": {
+            "$ref": "#/components/schemas/MostIronPersonRounds"
+          },
+          "most_missed_rounds": {
+            "$ref": "#/components/schemas/MostMissedRounds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "format",
+          "substantive_marks",
+          "reply_marks",
+          "team_ranking",
+          "pull_up",
+          "break_rule",
+          "most_iron_person_rounds",
+          "most_missed_rounds"
+        ],
+        "title": "AustralsRegulations"
+      },
+      "AustralsRegulationsCreate": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "const": "australs",
+            "title": "Format"
+          },
+          "substantive_marks": {
+            "$ref": "#/components/schemas/MarkRange",
+            "description": "What a judge can give a main speech.",
+            "default": {
+              "lowest": 70,
+              "highest": 80,
+              "step": "whole_marks"
+            }
+          },
+          "reply_marks": {
+            "$ref": "#/components/schemas/MarkRange",
+            "description": "What a judge can give a reply.",
+            "default": {
+              "lowest": 35,
+              "highest": 40,
+              "step": "half_marks"
+            }
+          },
+          "team_ranking": {
+            "$ref": "#/components/schemas/TeamRanking",
+            "description": "What ranks teams before their speaker points do, and decides the brackets of the draw. The win ratio is the share of its debates that a team has won, so it does not count a missed round against the team.",
+            "default": "wins",
+            "examples": ["win_ratio"]
+          },
+          "pull_up": {
+            "$ref": "#/components/schemas/PullUp",
+            "default": "best_team",
+            "examples": ["least_pulled_up"]
+          },
+          "break_rule": {
+            "$ref": "#/components/schemas/BreakRule",
+            "description": "Which of the teams that can break do.",
+            "default": {
+              "type": "institution_cap",
+              "most_teams": 3,
+              "wins_to_replace": 5
+            }
+          },
+          "most_iron_person_rounds": {
+            "$ref": "#/components/schemas/MostIronPersonRounds",
+            "default": 3
+          },
+          "most_missed_rounds": {
+            "$ref": "#/components/schemas/MostMissedRounds",
+            "default": 3
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["format"],
+        "title": "AustralsRegulationsCreate"
+      },
+      "AustralsRegulationsPatch": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "const": "australs",
+            "title": "Format"
+          },
+          "substantive_marks": {
+            "$ref": "#/components/schemas/MarkRange"
+          },
+          "reply_marks": {
+            "$ref": "#/components/schemas/MarkRange"
+          },
+          "team_ranking": {
+            "$ref": "#/components/schemas/TeamRanking",
+            "examples": ["win_ratio"]
+          },
+          "pull_up": {
+            "$ref": "#/components/schemas/PullUp",
+            "examples": ["least_pulled_up"]
+          },
+          "break_rule": {
+            "$ref": "#/components/schemas/BreakRule"
+          },
+          "most_iron_person_rounds": {
+            "$ref": "#/components/schemas/MostIronPersonRounds"
+          },
+          "most_missed_rounds": {
+            "$ref": "#/components/schemas/MostMissedRounds"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["format"],
+        "title": "AustralsRegulationsPatch"
+      },
+      "AustralsSide": {
+        "type": "string",
+        "enum": ["affirmative", "negative"],
+        "title": "Side"
+      },
+      "AustralsSpeakers": {
+        "properties": {
+          "substantive": {
+            "prefixItems": [
+              {
+                "$ref": "#/components/schemas/StrictPositiveInt64"
+              },
+              {
+                "$ref": "#/components/schemas/StrictPositiveInt64"
+              },
+              {
+                "$ref": "#/components/schemas/StrictPositiveInt64"
+              }
+            ],
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 3,
+            "title": "Substantive",
+            "description": "Who gave each main speech, in speaking order.",
+            "examples": [[1, 2, 3]]
+          },
+          "reply": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "Who gave the reply, which the third speaker cannot.",
+            "examples": [1]
+          },
+          "iron_person_permission": {
+            "$ref": "#/components/schemas/IronPersonPermission",
+            "description": "Whether the Adjudication Core or the Equity Team let the team be iron-person. A team without permission cannot break. Give this if one speaker gave two of the main speeches, and only then.",
+            "examples": ["given"]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["substantive", "reply"],
+        "title": "AustralsSpeakers",
+        "description": "Who gave each of a team's speeches, by ID.\n\nIf a speaker is missing, another can give two of the main speeches, and the team is\niron-person. The better speech counts for that speaker, and both count for the team."
+      },
+      "AustralsTeamIds": {
+        "properties": {
+          "affirmative": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "examples": [1]
+          },
+          "negative": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "examples": [2]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["affirmative", "negative"],
+        "title": "AustralsTeamIds"
+      },
+      "AustralsTeamMarks": {
+        "properties": {
+          "substantive": {
+            "prefixItems": [
+              {
+                "$ref": "#/components/schemas/AustralsMark"
+              },
+              {
+                "$ref": "#/components/schemas/AustralsMark"
+              },
+              {
+                "$ref": "#/components/schemas/AustralsMark"
+              }
+            ],
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 3,
+            "title": "Substantive",
+            "description": "The marks for the team's three main speeches, in speaking order.",
+            "examples": [[75, 76, 74]]
+          },
+          "reply": {
+            "$ref": "#/components/schemas/AustralsMark",
+            "examples": [37.5]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["substantive", "reply"],
+        "title": "AustralsTeamMarks",
+        "description": "What a judge gave a team's speeches, on the tournament's marking scale."
+      },
+      "AustralsTeamResult": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "australs",
+            "title": "Type"
+          },
+          "team_id": {
+            "type": "integer",
+            "title": "Team Id",
+            "examples": [42]
+          },
+          "has_won": {
+            "type": "boolean",
+            "title": "Has Won"
+          },
+          "votes": {
+            "type": "integer",
+            "title": "Votes",
+            "description": "How many judges gave the team their vote. If the teams have as many as each other, the chair's vote says who won.",
+            "examples": [2]
+          },
+          "score": {
+            "type": "number",
+            "title": "Score",
+            "description": "What the judges who agreed with the result gave the team's speeches in all, on average.",
+            "examples": [262.5]
+          }
+        },
+        "type": "object",
+        "required": ["type", "team_id", "has_won", "votes", "score"],
+        "title": "AustralsTeamResult"
       },
       "Availability": {
         "type": "string",
@@ -7482,6 +7932,20 @@
         "required": ["type", "title", "status", "debate_ids"],
         "title": "BallotsEntered"
       },
+      "BestTeams": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "best_teams",
+            "title": "Type"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["type"],
+        "title": "BestTeams",
+        "description": "The best teams break, wherever they are from."
+      },
       "BracketPlace": {
         "type": "string",
         "enum": ["higher_place", "lower_place"],
@@ -7503,7 +7967,7 @@
         "type": "object",
         "required": ["higher_place", "lower_place"],
         "title": "BracketTeamIds",
-        "description": "The ID of the team in each place in the bracket, until a toss decides the sides.\n\nThe higher place is the better seed's, whoever has won it since."
+        "description": "The teams of a debate whose sides a toss has yet to decide."
       },
       "Break": {
         "properties": {
@@ -7516,15 +7980,36 @@
             "description": "The IDs of the teams that break, from the first seed.",
             "examples": [[3, 1, 4, 2]]
           },
+          "passed_over_team_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Passed Over Team Ids",
+            "description": "The IDs of the teams that the institution cap keeps out, from the best, although a team that comes after them breaks.",
+            "examples": [[6]]
+          },
+          "ties": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Ties",
+            "description": "Each group of level teams whose order decides who breaks or with which seed, as team IDs in the order that the tab director chose.",
+            "examples": [[[4, 2, 5]]]
+          },
           "follows_standings": {
             "type": "boolean",
             "title": "Follows Standings",
-            "description": "Whether these are still the best contenders, from the best. Once a round of the category is drawn, the break stands even if they are not.",
+            "description": "Whether the break still follows the standings and the tournament's rules. It does not if teams have become level since, as nobody has chosen between them. Once a round of the category is drawn, the break stands anyway.",
             "examples": [true]
           }
         },
         "type": "object",
-        "required": ["team_ids", "follows_standings"],
+        "required": ["team_ids", "passed_over_team_ids", "ties", "follows_standings"],
         "title": "Break"
       },
       "BreakCategory": {
@@ -7619,7 +8104,7 @@
           },
           "size": {
             "$ref": "#/components/schemas/StrictBreakSize",
-            "description": "The number of teams that break. In British Parliamentary tournaments, it is 4 or 6 times a power of 2, and with 6 times, the best third of the teams miss the first elimination round. In WSDC tournaments, it is any number from 2, and the best teams miss the first elimination round unless it is a power of 2.",
+            "description": "The number of teams that break. In British Parliamentary tournaments, it is 4 or 6 times a power of 2, and with 6 times, the best third of the teams miss the first elimination round. In the other formats, it is any number from 2, and the best teams miss the first elimination round unless it is a power of 2.",
             "examples": [16, 24, 48]
           },
           "round_ids": {
@@ -7692,6 +8177,34 @@
         "type": "object",
         "title": "BreakCategoryPatch"
       },
+      "BreakChoice": {
+        "properties": {
+          "team_ids": {
+            "items": {
+              "$ref": "#/components/schemas/StrictPositiveInt64"
+            },
+            "type": "array",
+            "title": "Team Ids",
+            "examples": [[3, 1, 4, 2]]
+          },
+          "ties": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/StrictPositiveInt64"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Ties",
+            "examples": [[[4, 2, 5]]]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["team_ids", "ties"],
+        "title": "BreakChoice",
+        "description": "The break that the tab director wants, as it was proposed."
+      },
       "BreakDrawn": {
         "properties": {
           "type": {
@@ -7740,29 +8253,50 @@
         "required": ["type", "title", "status"],
         "title": "BreakMade"
       },
-      "BreakNotFromStandings": {
+      "BreakProposal": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ProposedBreak"
+          },
+          {
+            "$ref": "#/components/schemas/UndecidedTies"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "proposed_break": "#/components/schemas/ProposedBreak",
+            "undecided_ties": "#/components/schemas/UndecidedTies"
+          }
+        }
+      },
+      "BreakProposalOutOfDate": {
         "properties": {
           "type": {
             "type": "string",
-            "const": "/problems/break-not-from-standings",
+            "const": "/problems/break-proposal-out-of-date",
             "title": "Type",
-            "default": "/problems/break-not-from-standings"
+            "default": "/problems/break-proposal-out-of-date"
           },
           "title": {
             "type": "string",
             "title": "Title",
-            "default": "These are not the best teams that can break, from the best."
+            "default": "This is not the break that is proposed now."
           },
           "status": {
             "type": "integer",
             "const": 409,
             "title": "Status",
             "default": 409
+          },
+          "proposal": {
+            "$ref": "#/components/schemas/BreakProposal",
+            "description": "What is proposed now."
           }
         },
         "type": "object",
-        "required": ["type", "title", "status"],
-        "title": "BreakNotFromStandings"
+        "required": ["type", "title", "status", "proposal"],
+        "title": "BreakProposalOutOfDate"
       },
       "BreakRoundNotReady": {
         "properties": {
@@ -7796,6 +8330,47 @@
         "required": ["type", "title", "status", "not_ready"],
         "title": "BreakRoundNotReady"
       },
+      "BreakRule": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BestTeams"
+          },
+          {
+            "$ref": "#/components/schemas/InstitutionCap"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "best_teams": "#/components/schemas/BestTeams",
+            "institution_cap": "#/components/schemas/InstitutionCap"
+          }
+        }
+      },
+      "BreakRuleInUse": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/break-rule-in-use",
+            "title": "Type",
+            "default": "/problems/break-rule-in-use"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "An elimination round has teams that broke by the current rules."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "BreakRuleInUse"
+      },
       "BreakSizeNotAllowed": {
         "properties": {
           "type": {
@@ -7819,23 +8394,6 @@
         "type": "object",
         "required": ["type", "title", "status"],
         "title": "BreakSizeNotAllowed"
-      },
-      "BreakingTeams": {
-        "properties": {
-          "team_ids": {
-            "items": {
-              "$ref": "#/components/schemas/StrictPositiveInt64"
-            },
-            "type": "array",
-            "title": "Team Ids",
-            "description": "The IDs of the teams that break, from the first seed. They are as many of the best contenders as the size of the category, and those that share a rank can be in any order.",
-            "examples": [[3, 1, 4, 2]]
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": ["team_ids"],
-        "title": "BreakingTeams"
       },
       "BreaksEarlier": {
         "properties": {
@@ -7870,7 +8428,7 @@
           "title": {
             "type": "string",
             "title": "Title",
-            "default": "Some of the breaks no longer have the best teams that can break."
+            "default": "Some of the breaks no longer follow the standings and the tournament's rules."
           },
           "status": {
             "type": "integer",
@@ -7884,35 +8442,13 @@
             },
             "type": "array",
             "title": "Break Category Ids",
-            "description": "The IDs of the categories. Make each break again, or give the break as it is now in `kept_breaks`.",
+            "description": "The IDs of the categories. An earlier category than the round's is here if one of those leaves out the teams that break in it. Make each break again, or give the break as it is now in `kept_breaks`.",
             "examples": [[42]]
           }
         },
         "type": "object",
         "required": ["type", "title", "status", "break_category_ids"],
         "title": "BreaksOutOfDate"
-      },
-      "BritishParliamentaryCountedSpeech": {
-        "properties": {
-          "round_id": {
-            "type": "integer",
-            "title": "Round Id",
-            "examples": [3]
-          },
-          "debate_id": {
-            "type": "integer",
-            "title": "Debate Id",
-            "examples": [12]
-          },
-          "points": {
-            "type": "integer",
-            "title": "Points",
-            "examples": [79]
-          }
-        },
-        "type": "object",
-        "required": ["round_id", "debate_id", "points"],
-        "title": "BritishParliamentaryCountedSpeech"
       },
       "BritishParliamentaryEliminationResult": {
         "properties": {
@@ -7926,7 +8462,7 @@
           },
           "advancing": {
             "items": {
-              "$ref": "#/components/schemas/Position"
+              "$ref": "#/components/schemas/BritishParliamentaryPosition"
             },
             "type": "array",
             "title": "Advancing",
@@ -7961,6 +8497,16 @@
         "required": ["type", "team_id", "is_advancing"],
         "title": "BritishParliamentaryEliminationTeamResult"
       },
+      "BritishParliamentaryPosition": {
+        "type": "string",
+        "enum": [
+          "opening_government",
+          "opening_opposition",
+          "closing_government",
+          "closing_opposition"
+        ],
+        "title": "Position"
+      },
       "BritishParliamentaryPreliminaryResult": {
         "properties": {
           "type": {
@@ -7970,6 +8516,22 @@
           },
           "revision": {
             "$ref": "#/components/schemas/DebateRevision"
+          },
+          "ranking": {
+            "items": {
+              "$ref": "#/components/schemas/BritishParliamentaryPosition"
+            },
+            "type": "array",
+            "title": "Ranking",
+            "description": "The positions of the teams from first place to last, as the judges have written them down. They have to be in the order of the teams' total points, or there is a mistake in the ballot.",
+            "examples": [
+              [
+                "closing_opposition",
+                "opening_government",
+                "closing_government",
+                "opening_opposition"
+              ]
+            ]
           },
           "speeches": {
             "additionalProperties": {
@@ -7986,16 +8548,17 @@
               "minItems": 2
             },
             "propertyNames": {
-              "$ref": "#/components/schemas/Position"
+              "$ref": "#/components/schemas/BritishParliamentaryPosition"
             },
             "type": "object",
+            "minProperties": 4,
             "title": "Speeches",
             "description": "Two speeches from each of the four teams, in speaking order. No two teams can have the same total points."
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": ["type", "revision", "speeches"],
+        "required": ["type", "revision", "ranking", "speeches"],
         "title": "BritishParliamentaryPreliminaryResult"
       },
       "BritishParliamentaryPreliminaryTeamResult": {
@@ -8032,42 +8595,19 @@
         "required": ["type", "team_id", "rank", "team_points", "speaker_points"],
         "title": "BritishParliamentaryPreliminaryTeamResult"
       },
-      "BritishParliamentarySpeakerStanding": {
+      "BritishParliamentaryRegulations": {
         "properties": {
-          "type": {
+          "format": {
             "type": "string",
             "const": "british_parliamentary",
-            "title": "Type"
-          },
-          "rank": {
-            "type": "integer",
-            "title": "Rank",
-            "description": "The speaker's rank, which is shared by speakers that are level.",
-            "examples": [1]
-          },
-          "speaker_id": {
-            "type": "integer",
-            "title": "Speaker Id",
-            "examples": [42]
-          },
-          "total": {
-            "type": "integer",
-            "title": "Total",
-            "description": "The total points of the speaker's counted speeches.",
-            "examples": [395]
-          },
-          "speeches": {
-            "items": {
-              "$ref": "#/components/schemas/BritishParliamentaryCountedSpeech"
-            },
-            "type": "array",
-            "title": "Speeches",
-            "description": "The speaker's best speech in each debate that they spoke in, in the order of the rounds."
+            "title": "Format"
           }
         },
+        "additionalProperties": false,
         "type": "object",
-        "required": ["type", "rank", "speaker_id", "total", "speeches"],
-        "title": "BritishParliamentarySpeakerStanding"
+        "required": ["format"],
+        "title": "BritishParliamentaryRegulations",
+        "description": "The rules leave a British Parliamentary tournament nothing to choose."
       },
       "BritishParliamentarySpeech": {
         "properties": {
@@ -8115,190 +8655,7 @@
           "closing_government",
           "closing_opposition"
         ],
-        "title": "BritishParliamentaryTeamIds",
-        "description": "The ID of the team in each position of a debate."
-      },
-      "BritishParliamentaryTeamStanding": {
-        "properties": {
-          "type": {
-            "type": "string",
-            "const": "british_parliamentary",
-            "title": "Type"
-          },
-          "rank": {
-            "type": "integer",
-            "title": "Rank",
-            "description": "The team's rank, which is shared by teams that are level.",
-            "examples": [1]
-          },
-          "team_id": {
-            "type": "integer",
-            "title": "Team Id",
-            "examples": [42]
-          },
-          "team_points": {
-            "type": "integer",
-            "title": "Team Points",
-            "description": "The team's total points. A team gets one point for each team that it beats in a debate.",
-            "examples": [7]
-          },
-          "speaker_points": {
-            "type": "integer",
-            "title": "Speaker Points",
-            "description": "The total points given to the team's speeches.",
-            "examples": [456]
-          },
-          "firsts": {
-            "type": "integer",
-            "title": "Firsts",
-            "description": "The number of debates in which the team came first.",
-            "examples": [1]
-          },
-          "seconds": {
-            "type": "integer",
-            "title": "Seconds",
-            "description": "The number of debates in which the team came second.",
-            "examples": [2]
-          },
-          "draw_strength": {
-            "type": "integer",
-            "title": "Draw Strength",
-            "description": "The total team points of the teams that the team has met, where one that it met twice counts twice.",
-            "examples": [30]
-          }
-        },
-        "type": "object",
-        "required": [
-          "type",
-          "rank",
-          "team_id",
-          "team_points",
-          "speaker_points",
-          "firsts",
-          "seconds",
-          "draw_strength"
-        ],
-        "title": "BritishParliamentaryTeamStanding"
-      },
-      "BritishParliamentaryTournament": {
-        "properties": {
-          "id": {
-            "type": "integer",
-            "title": "Id",
-            "examples": [42]
-          },
-          "name": {
-            "type": "string",
-            "title": "Name",
-            "examples": ["World Universities Debating Championships 2025"]
-          },
-          "abbreviation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Abbreviation",
-            "examples": ["WUDC 2025"]
-          },
-          "slug": {
-            "type": "string",
-            "title": "Slug",
-            "examples": ["eudc2025", "oxfordiv2025"]
-          },
-          "same_institution_rule": {
-            "$ref": "#/components/schemas/SameInstitutionRule",
-            "description": "Whether a judge should not judge a speaker from their own institution at all, should judge them only if nobody better is free, or it does not matter.",
-            "examples": ["never"]
-          },
-          "panel_institution_rule": {
-            "$ref": "#/components/schemas/PanelInstitutionRule",
-            "description": "Whether two judges who share an institution should not be on a debate together at all, should be only if nobody better is free, or it does not matter. They share an institution if each of them is from it, or has a conflict with it.",
-            "examples": ["avoid"]
-          },
-          "feedback_expectations": {
-            "$ref": "#/components/schemas/FeedbackExpectations"
-          },
-          "format": {
-            "type": "string",
-            "const": "british_parliamentary",
-            "title": "Format"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "abbreviation",
-          "slug",
-          "same_institution_rule",
-          "panel_institution_rule",
-          "feedback_expectations",
-          "format"
-        ],
-        "title": "BritishParliamentaryTournament"
-      },
-      "BritishParliamentaryTournamentCreate": {
-        "properties": {
-          "name": {
-            "$ref": "#/components/schemas/NonBlankStr",
-            "examples": ["World Universities Debating Championships 2025"]
-          },
-          "abbreviation": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/NonBlankStr"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "examples": ["WUDC 2025"]
-          },
-          "slug": {
-            "$ref": "#/components/schemas/Slug",
-            "description": "The tournament's name in web addresses, of the letters a to z and the digits 0 to 9. No two tournaments have the same one.",
-            "examples": ["eudc2025", "oxfordiv2025"]
-          },
-          "same_institution_rule": {
-            "$ref": "#/components/schemas/SameInstitutionRule",
-            "description": "Whether a judge should not judge a speaker from their own institution at all, should judge them only if nobody better is free, or it does not matter.",
-            "default": "never",
-            "examples": ["never"]
-          },
-          "panel_institution_rule": {
-            "$ref": "#/components/schemas/PanelInstitutionRule",
-            "description": "Whether two judges who share an institution should not be on a debate together at all, should be only if nobody better is free, or it does not matter. They share an institution if each of them is from it, or has a conflict with it.",
-            "default": "avoid",
-            "examples": ["avoid"]
-          },
-          "format": {
-            "type": "string",
-            "const": "british_parliamentary",
-            "title": "Format"
-          },
-          "feedback_expectations": {
-            "$ref": "#/components/schemas/FeedbackExpectations",
-            "default": {
-              "from_teams": "expected",
-              "chair_on_panellist": "expected",
-              "chair_on_trainee": "expected",
-              "panellist_on_chair": "expected",
-              "panellist_on_panellist": "not_taken",
-              "panellist_on_trainee": "not_taken",
-              "trainee_on_chair": "expected",
-              "trainee_on_panellist": "not_taken",
-              "trainee_on_trainee": "not_taken"
-            }
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": ["name", "slug", "format"],
-        "title": "BritishParliamentaryTournamentCreate"
+        "title": "BritishParliamentaryTeamIds"
       },
       "ChairTaken": {
         "properties": {
@@ -9269,6 +9626,12 @@
             "$ref": "#/components/schemas/TooManySubstitutes"
           },
           {
+            "$ref": "#/components/schemas/TooManyIronPersonRounds"
+          },
+          {
+            "$ref": "#/components/schemas/IronPersonWithoutPermission"
+          },
+          {
             "$ref": "#/components/schemas/Withdrew"
           },
           {
@@ -9281,6 +9644,8 @@
             "breaks_earlier": "#/components/schemas/BreaksEarlier",
             "contender": "#/components/schemas/Contender",
             "excluded": "#/components/schemas/Excluded",
+            "iron_person_without_permission": "#/components/schemas/IronPersonWithoutPermission",
+            "too_many_iron_person_rounds": "#/components/schemas/TooManyIronPersonRounds",
             "too_many_substitutes": "#/components/schemas/TooManySubstitutes",
             "withdrew": "#/components/schemas/Withdrew"
           }
@@ -9317,7 +9682,7 @@
           },
           "status": {
             "$ref": "#/components/schemas/DebateStatus",
-            "description": "What has become of the debate. One that has a result counts as held, even if that is a walkover. One is forfeited if a team has withdrawn from the tournament.",
+            "description": "What has become of the debate. One that has a result counts as held, even if that is a walkover or a ruling. One is forfeited if a team has withdrawn from the tournament.",
             "examples": ["held"]
           },
           "team_results": {
@@ -9326,12 +9691,21 @@
             },
             "type": "array",
             "title": "Team Results",
-            "description": "How each team did, once the debate is held or forfeited."
+            "description": "How each team did, once the debate is held or forfeited. There is nothing if a ruling says that nobody won."
+          },
+          "result_types": {
+            "items": {
+              "$ref": "#/components/schemas/ResultKind"
+            },
+            "type": "array",
+            "title": "Result Types",
+            "description": "Each `type` of result that the debate takes as it is now. A panel cannot decide it before any toss for sides, and a forfeit takes no result.",
+            "examples": [["wsdc_panel_decision", "wsdc_walkover", "ruling"]]
           },
           "revision": {
             "type": "integer",
             "title": "Revision",
-            "description": "How many times the debate's teams, toss, or result have changed, or a team in it has withdrawn or been put back. Changing its teams, toss, or result takes the latest revision, so that nobody undoes a change that they have not seen.",
+            "description": "How many times the debate's teams, toss, or result have changed, or a team in it has withdrawn or been put back. In Australs, a change of chair counts too, as the chair settles level votes. Changing the debate's teams, toss, or result takes the latest revision, so that nobody undoes a change that they have not seen.",
             "examples": [1]
           },
           "type": {
@@ -9366,6 +9740,7 @@
           "judges",
           "status",
           "team_results",
+          "result_types",
           "revision",
           "type",
           "break_category_id",
@@ -9657,6 +10032,30 @@
         "type": "object",
         "title": "FeedbackPatch"
       },
+      "GivenMarksNotAllowed": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/given-marks-not-allowed",
+            "title": "Type",
+            "default": "/problems/given-marks-not-allowed"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "Judges have given marks that would not be on the scale."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "GivenMarksNotAllowed"
+      },
       "Giver": {
         "oneOf": [
           {
@@ -9717,6 +10116,30 @@
         "type": "object",
         "required": ["name", "tournament_id", "id"],
         "title": "Institution"
+      },
+      "InstitutionCap": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "institution_cap",
+            "title": "Type"
+          },
+          "most_teams": {
+            "$ref": "#/components/schemas/StrictPositiveInt64",
+            "description": "How many teams from an institution can break. In a break of more than 16, another can for every 8 teams above that.",
+            "examples": [3]
+          },
+          "wins_to_replace": {
+            "$ref": "#/components/schemas/StrictNonNegativeInt64",
+            "description": "How many wins a team needs to take the place of one over the cap.",
+            "examples": [5]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["type", "most_teams", "wins_to_replace"],
+        "title": "InstitutionCap",
+        "description": "Only so many teams from an institution break.\n\nA team that would not have broken without the cap takes the place of one over it if\nit has enough wins, and nobody from its institution breaks. If there are too few of\nthose, the best of the teams over the cap break after all."
       },
       "InstitutionCreate": {
         "properties": {
@@ -9808,7 +10231,7 @@
             },
             "type": "array",
             "title": "Loc",
-            "description": "The part of the request, then the path to the value in it. Where a value can be of several kinds, the kind that was sent comes before the field.",
+            "description": "The part of the request, then the path to the value in it. Where a value can be of several kinds, the kind comes before the field.",
             "examples": [["body", "name"]]
           },
           "msg": {
@@ -9858,6 +10281,61 @@
         "type": "object",
         "required": ["type", "title", "status", "errors"],
         "title": "InvalidRequest"
+      },
+      "IronPersonPermission": {
+        "type": "string",
+        "enum": ["given", "not_given"],
+        "title": "IronPersonPermission",
+        "description": "Whether the Adjudication Core or the Equity Team let a team be iron-person."
+      },
+      "IronPersonTeam": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/iron-person-team",
+            "title": "Type",
+            "default": "/problems/iron-person-team"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "Each team needs all of its speakers in an elimination round."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "team_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Team Ids",
+            "description": "The IDs of the teams that had fewer.",
+            "examples": [[1]]
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "team_ids"],
+        "title": "IronPersonTeam"
+      },
+      "IronPersonWithoutPermission": {
+        "properties": {
+          "standing": {
+            "$ref": "#/components/schemas/TeamStanding"
+          },
+          "type": {
+            "type": "string",
+            "const": "iron_person_without_permission",
+            "title": "Type"
+          }
+        },
+        "type": "object",
+        "required": ["standing", "type"],
+        "title": "IronPersonWithoutPermission",
+        "description": "An eligible team that cannot break, by the constitution of the Australs.\n\nOne speaker gave two of its main speeches in a preliminary round, and nobody had\ngiven permission for that."
       },
       "Judge": {
         "properties": {
@@ -10390,7 +10868,7 @@
           "title": {
             "type": "string",
             "title": "Title",
-            "default": "Some of the judges have given ballots in the debate where they would lose their vote."
+            "default": "Some of the judges have given ballots in the debate where they would lose their vote, or the chair in which they settled it."
           },
           "status": {
             "type": "integer",
@@ -10522,7 +11000,7 @@
           "title": {
             "type": "string",
             "title": "Title",
-            "default": "Some judges with a vote have no ballot, and are not said to be absent."
+            "default": "Some of the judges with a vote in the debate have no ballot."
           },
           "status": {
             "type": "integer",
@@ -10536,7 +11014,7 @@
             },
             "type": "array",
             "title": "Judge Ids",
-            "description": "The IDs of those judges.",
+            "description": "The IDs of those judges. One who did not come can be taken off the debate, or in WSDC, named as absent.",
             "examples": [[1, 2]]
           }
         },
@@ -10597,7 +11075,7 @@
         "type": "object",
         "required": ["break_category_id", "team_ids"],
         "title": "KeptBreak",
-        "description": "A break that stands, though it no longer has the best teams that can break."
+        "description": "A break that stands, though it no longer follows the standings."
       },
       "LaterRoundDrawn": {
         "properties": {
@@ -10622,6 +11100,63 @@
         "type": "object",
         "required": ["type", "title", "status"],
         "title": "LaterRoundDrawn"
+      },
+      "MarkRange": {
+        "properties": {
+          "lowest": {
+            "$ref": "#/components/schemas/AustralsMarkLimit",
+            "examples": [70]
+          },
+          "highest": {
+            "$ref": "#/components/schemas/AustralsMarkLimit",
+            "examples": [80]
+          },
+          "step": {
+            "$ref": "#/components/schemas/MarkStep",
+            "examples": ["whole_marks"]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["lowest", "highest", "step"],
+        "title": "MarkRange",
+        "description": "The marks that a judge can give a speech."
+      },
+      "MarkStep": {
+        "type": "string",
+        "enum": ["whole_marks", "half_marks"],
+        "title": "MarkStep"
+      },
+      "MarksNotAllowed": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/marks-not-allowed",
+            "title": "Type",
+            "default": "/problems/marks-not-allowed"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "Some marks are not ones that the tournament's regulations allow."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          },
+          "marks": {
+            "items": {
+              "$ref": "#/components/schemas/RefusedMark"
+            },
+            "type": "array",
+            "title": "Marks"
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status", "marks"],
+        "title": "MarksNotAllowed"
       },
       "MissingFeedback": {
         "oneOf": [
@@ -10691,6 +11226,16 @@
         "required": ["type", "debate_id", "team_id"],
         "title": "MissingFromTeam",
         "description": "Feedback that a team owes on a judge who delivered the adjudication."
+      },
+      "MostIronPersonRounds": {
+        "$ref": "#/components/schemas/StrictNonNegativeInt64",
+        "description": "The most preliminary rounds in which one speaker can give two of a team's main speeches. Above that, the team cannot break.",
+        "examples": [3]
+      },
+      "MostMissedRounds": {
+        "$ref": "#/components/schemas/StrictNonNegativeInt64",
+        "description": "The most preliminary rounds that a speaker can miss. Above that, they are not ranked.",
+        "examples": [3]
       },
       "Motion": {
         "properties": {
@@ -10918,6 +11463,30 @@
         "required": ["type", "title", "status"],
         "title": "NoSeededRounds"
       },
+      "NobodyWins": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/nobody-wins",
+            "title": "Type",
+            "default": "/problems/nobody-wins"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The debate ranks its teams, so a ruling cannot say that one wins."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "NobodyWins"
+      },
       "NonBlankStr": {
         "type": "string",
         "minLength": 1
@@ -10954,6 +11523,30 @@
         ],
         "title": "NotReadyToDraw",
         "description": "Why the debates of a category's round cannot be drawn yet."
+      },
+      "OtherFormat": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/other-format",
+            "title": "Type",
+            "default": "/problems/other-format"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The regulations are for a format that is not the tournament's."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "OtherFormat"
       },
       "PanelInstitutionRule": {
         "type": "string",
@@ -11028,16 +11621,6 @@
             "unplaced": "#/components/schemas/Unplaced"
           }
         }
-      },
-      "Position": {
-        "type": "string",
-        "enum": [
-          "opening_government",
-          "opening_opposition",
-          "closing_government",
-          "closing_opposition"
-        ],
-        "title": "Position"
       },
       "PositionsNotInFormat": {
         "properties": {
@@ -11115,7 +11698,7 @@
           },
           "status": {
             "$ref": "#/components/schemas/DebateStatus",
-            "description": "What has become of the debate. One that has a result counts as held, even if that is a walkover. One is forfeited if a team has withdrawn from the tournament.",
+            "description": "What has become of the debate. One that has a result counts as held, even if that is a walkover or a ruling. One is forfeited if a team has withdrawn from the tournament.",
             "examples": ["held"]
           },
           "team_results": {
@@ -11124,12 +11707,21 @@
             },
             "type": "array",
             "title": "Team Results",
-            "description": "How each team did, once the debate is held or forfeited."
+            "description": "How each team did, once the debate is held or forfeited. There is nothing if a ruling says that nobody won."
+          },
+          "result_types": {
+            "items": {
+              "$ref": "#/components/schemas/ResultKind"
+            },
+            "type": "array",
+            "title": "Result Types",
+            "description": "Each `type` of result that the debate takes as it is now. A panel cannot decide it before any toss for sides, and a forfeit takes no result.",
+            "examples": [["wsdc_panel_decision", "wsdc_walkover", "ruling"]]
           },
           "revision": {
             "type": "integer",
             "title": "Revision",
-            "description": "How many times the debate's teams, toss, or result have changed, or a team in it has withdrawn or been put back. Changing its teams, toss, or result takes the latest revision, so that nobody undoes a change that they have not seen.",
+            "description": "How many times the debate's teams, toss, or result have changed, or a team in it has withdrawn or been put back. In Australs, a change of chair counts too, as the chair settles level votes. Changing the debate's teams, toss, or result takes the latest revision, so that nobody undoes a change that they have not seen.",
             "examples": [1]
           },
           "type": {
@@ -11147,6 +11739,7 @@
           "judges",
           "status",
           "team_results",
+          "result_types",
           "revision",
           "type"
         ],
@@ -11230,7 +11823,7 @@
             },
             "type": "array",
             "title": "Debate Ids By Importance",
-            "description": "The debates that are still to be held, from the most important. In a preliminary round, that is the one whose teams have the most team points between them in British Parliamentary, or the most wins in WSDC. The debates of an elimination round are as important as each other. Those that are as important as each other are listed together, in the order of the tournament's list of rooms.",
+            "description": "The debates that are still to be held, from the most important. In a preliminary round, that is the one whose teams have the most team points or wins between them. The debates of an elimination round are as important as each other. Those that are as important as each other are listed together, in the order of the tournament's list of rooms.",
             "examples": [[[42, 43], [44]]]
           },
           "moves": {
@@ -11306,6 +11899,49 @@
         "required": ["type", "title", "status", "proposal"],
         "title": "ProposalOutOfDate"
       },
+      "ProposedBreak": {
+        "properties": {
+          "team_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Team Ids",
+            "description": "The IDs of the teams that break, from the first seed.",
+            "examples": [[3, 1, 4, 2]]
+          },
+          "passed_over_team_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Passed Over Team Ids",
+            "description": "The IDs of the teams that the institution cap keeps out, from the best, although a team that comes after them breaks.",
+            "examples": [[6]]
+          },
+          "ties": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Ties",
+            "description": "Each group of level teams whose order decides who breaks or with which seed, as team IDs in the order that the tab director chose.",
+            "examples": [[[4, 2, 5]]]
+          },
+          "type": {
+            "type": "string",
+            "const": "proposed_break",
+            "title": "Type"
+          }
+        },
+        "type": "object",
+        "required": ["team_ids", "passed_over_team_ids", "ties", "type"],
+        "title": "ProposedBreak",
+        "description": "Who breaks by the standings, the tournament's rules, and the order given."
+      },
       "ProposedMove": {
         "properties": {
           "judge_id": {
@@ -11332,6 +11968,60 @@
         "required": ["judge_id", "origin", "destination", "accepting"],
         "title": "ProposedMove",
         "description": "A move that puts a free judge on the debate that is proposed for them."
+      },
+      "PullUp": {
+        "type": "string",
+        "enum": ["best_team", "least_pulled_up"],
+        "title": "PullUp",
+        "description": "Which team goes up to a bracket with an odd number of teams.\n\nThe constitution has both rules. By section 55.6, it is the best team of the bracket\nbelow. By section 55.9, it is one of the best quarter of that bracket, or of its\nbest two teams if they are more. Of those, the team that has been pulled up least\noften goes, and then the one with the most speaker points."
+      },
+      "RankedSpeaker": {
+        "properties": {
+          "speaker_id": {
+            "type": "integer",
+            "title": "Speaker Id",
+            "examples": [42]
+          },
+          "ranked_by": {
+            "$ref": "#/components/schemas/SpeakerMeasure",
+            "description": "Which of `total` and `average` the format ranks speakers by.",
+            "examples": ["average"]
+          },
+          "total": {
+            "type": "number",
+            "title": "Total",
+            "description": "The total of the speaker's marks.",
+            "examples": [382.5]
+          },
+          "average": {
+            "type": "number",
+            "title": "Average",
+            "description": "The average of the speaker's marks.",
+            "examples": [76.5]
+          },
+          "marks": {
+            "items": {
+              "$ref": "#/components/schemas/SpeakerMark"
+            },
+            "type": "array",
+            "title": "Marks",
+            "description": "What the speaker got in each debate where they gave a speech that counts, in the order of the rounds."
+          },
+          "type": {
+            "type": "string",
+            "const": "ranked",
+            "title": "Type"
+          },
+          "rank": {
+            "type": "integer",
+            "title": "Rank",
+            "description": "The speaker's rank, which is shared by speakers that are level.",
+            "examples": [1]
+          }
+        },
+        "type": "object",
+        "required": ["speaker_id", "ranked_by", "total", "average", "marks", "type", "rank"],
+        "title": "RankedSpeaker"
       },
       "RecordedConflict": {
         "properties": {
@@ -11374,6 +12064,96 @@
         "required": ["kind_id", "between"],
         "title": "RecordedConflictCreate"
       },
+      "RefusedMark": {
+        "properties": {
+          "judge_id": {
+            "type": "integer",
+            "title": "Judge Id",
+            "examples": [42]
+          },
+          "side": {
+            "$ref": "#/components/schemas/AustralsSide"
+          },
+          "speech": {
+            "$ref": "#/components/schemas/Speech"
+          },
+          "mark": {
+            "type": "number",
+            "title": "Mark",
+            "examples": [81]
+          },
+          "allowed": {
+            "$ref": "#/components/schemas/MarkRange",
+            "description": "What the judge can give that speech."
+          }
+        },
+        "type": "object",
+        "required": ["judge_id", "side", "speech", "mark", "allowed"],
+        "title": "RefusedMark"
+      },
+      "Regulations": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BritishParliamentaryRegulations"
+          },
+          {
+            "$ref": "#/components/schemas/WsdcRegulations"
+          },
+          {
+            "$ref": "#/components/schemas/AustralsRegulations"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "format",
+          "mapping": {
+            "australs": "#/components/schemas/AustralsRegulations",
+            "british_parliamentary": "#/components/schemas/BritishParliamentaryRegulations",
+            "wsdc": "#/components/schemas/WsdcRegulations"
+          }
+        }
+      },
+      "RegulationsCreate": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BritishParliamentaryRegulations"
+          },
+          {
+            "$ref": "#/components/schemas/WsdcRegulationsCreate"
+          },
+          {
+            "$ref": "#/components/schemas/AustralsRegulationsCreate"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "format",
+          "mapping": {
+            "australs": "#/components/schemas/AustralsRegulationsCreate",
+            "british_parliamentary": "#/components/schemas/BritishParliamentaryRegulations",
+            "wsdc": "#/components/schemas/WsdcRegulationsCreate"
+          }
+        }
+      },
+      "RegulationsPatch": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BritishParliamentaryRegulations"
+          },
+          {
+            "$ref": "#/components/schemas/WsdcRegulationsPatch"
+          },
+          {
+            "$ref": "#/components/schemas/AustralsRegulationsPatch"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "format",
+          "mapping": {
+            "australs": "#/components/schemas/AustralsRegulationsPatch",
+            "british_parliamentary": "#/components/schemas/BritishParliamentaryRegulations",
+            "wsdc": "#/components/schemas/WsdcRegulationsPatch"
+          }
+        }
+      },
       "Result": {
         "oneOf": [
           {
@@ -11387,17 +12167,37 @@
           },
           {
             "$ref": "#/components/schemas/WsdcWalkover"
+          },
+          {
+            "$ref": "#/components/schemas/AustralsPanelDecision"
+          },
+          {
+            "$ref": "#/components/schemas/Ruling"
           }
         ],
         "discriminator": {
           "propertyName": "type",
           "mapping": {
+            "australs_panel_decision": "#/components/schemas/AustralsPanelDecision",
             "british_parliamentary_elimination": "#/components/schemas/BritishParliamentaryEliminationResult",
             "british_parliamentary_preliminary": "#/components/schemas/BritishParliamentaryPreliminaryResult",
+            "ruling": "#/components/schemas/Ruling",
             "wsdc_panel_decision": "#/components/schemas/WsdcPanelDecision",
             "wsdc_walkover": "#/components/schemas/WsdcWalkover"
           }
         }
+      },
+      "ResultKind": {
+        "type": "string",
+        "enum": [
+          "british_parliamentary_preliminary",
+          "british_parliamentary_elimination",
+          "wsdc_panel_decision",
+          "wsdc_walkover",
+          "australs_panel_decision",
+          "ruling"
+        ],
+        "title": "ResultKind"
       },
       "ResultKindMismatch": {
         "properties": {
@@ -11858,7 +12658,7 @@
           },
           "smallest_panel": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The fewest judges with a vote that each debate in the round should have, though it can be held with fewer. Panels in WSDC are odd, so this has to be too. If it is left out, it is the same as in the round before. A first round has three for WSDC, as the rules of the format say, and one for British Parliamentary.",
+            "description": "The fewest judges with a vote that each debate in the round should have, though it can be held with fewer. Panels in WSDC are odd, so this has to be too. If it is left out, it is the same as in the round before. A first round has three for WSDC, as the rules of the format say, and one for the other formats.",
             "examples": [3]
           }
         },
@@ -12136,6 +12936,58 @@
         "required": ["type", "title", "status", "round_ids"],
         "title": "RoundsNotFound"
       },
+      "RuledTeamResult": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "ruling",
+            "title": "Type"
+          },
+          "team_id": {
+            "type": "integer",
+            "title": "Team Id",
+            "examples": [42]
+          },
+          "has_won": {
+            "type": "boolean",
+            "title": "Has Won",
+            "description": "In an elimination debate, whether it advances."
+          }
+        },
+        "type": "object",
+        "required": ["type", "team_id", "has_won"],
+        "title": "RuledTeamResult"
+      },
+      "Ruling": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "ruling",
+            "title": "Type"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/DebateRevision"
+          },
+          "winning_team_ids": {
+            "items": {
+              "$ref": "#/components/schemas/StrictPositiveInt64"
+            },
+            "type": "array",
+            "title": "Winning Team Ids",
+            "description": "The IDs of the teams that win, or that advance from an elimination debate. If nobody wins a preliminary debate, it does not count for its teams. Nobody can win one in British Parliamentary, which ranks teams instead.",
+            "examples": [[42]]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/NonBlankStr",
+            "examples": ["The opposition did not come."]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["type", "revision", "winning_team_ids", "reason"],
+        "title": "Ruling",
+        "description": "What the adjudication core decided about a debate that no panel did.\n\nUse this if the debate was not held or finished, or if its ballots are lost. Nobody\ngets any points for speaking."
+      },
       "SameInstitutionReason": {
         "properties": {
           "type": {
@@ -12269,30 +13121,6 @@
         "required": ["type", "title", "status"],
         "title": "SequenceTaken"
       },
-      "SettingNotInFormat": {
-        "properties": {
-          "type": {
-            "type": "string",
-            "const": "/problems/setting-not-in-format",
-            "title": "Type",
-            "default": "/problems/setting-not-in-format"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title",
-            "default": "The tournament's format does not have one of these settings."
-          },
-          "status": {
-            "type": "integer",
-            "const": 409,
-            "title": "Status",
-            "default": 409
-          }
-        },
-        "type": "object",
-        "required": ["type", "title", "status"],
-        "title": "SettingNotInFormat"
-      },
       "SharedInstitutionReason": {
         "properties": {
           "type": {
@@ -12327,11 +13155,6 @@
         "required": ["debates"],
         "title": "ShownDraw",
         "description": "Where a draw's debates, teams, and judges are, as people were shown."
-      },
-      "Side": {
-        "type": "string",
-        "enum": ["proposition", "opposition"],
-        "title": "Side"
       },
       "SidesDrawn": {
         "properties": {
@@ -12380,34 +13203,6 @@
         "type": "object",
         "required": ["type", "title", "status"],
         "title": "SidesNotSet"
-      },
-      "Sides_WsdcSpeakers_": {
-        "properties": {
-          "proposition": {
-            "$ref": "#/components/schemas/WsdcSpeakers"
-          },
-          "opposition": {
-            "$ref": "#/components/schemas/WsdcSpeakers"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": ["proposition", "opposition"],
-        "title": "Sides[WsdcSpeakers]"
-      },
-      "Sides_WsdcTeamMarks_": {
-        "properties": {
-          "proposition": {
-            "$ref": "#/components/schemas/WsdcTeamMarks"
-          },
-          "opposition": {
-            "$ref": "#/components/schemas/WsdcTeamMarks"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": ["proposition", "opposition"],
-        "title": "Sides[WsdcTeamMarks]"
       },
       "Slug": {
         "type": "string",
@@ -12582,6 +13377,35 @@
         "title": "SpeakerInstitutionConflictReason",
         "description": "A conflict was recorded between the speaker and an institution.\n\nThe judge is from the institution, or has a conflict with it too."
       },
+      "SpeakerMark": {
+        "properties": {
+          "round_id": {
+            "type": "integer",
+            "title": "Round Id",
+            "examples": [3]
+          },
+          "debate_id": {
+            "type": "integer",
+            "title": "Debate Id",
+            "examples": [12]
+          },
+          "mark": {
+            "type": "number",
+            "title": "Mark",
+            "description": "What the judges gave the speech, on average. If the speaker gave two of this kind, it is the better one.",
+            "examples": [76.5]
+          }
+        },
+        "type": "object",
+        "required": ["round_id", "debate_id", "mark"],
+        "title": "SpeakerMark"
+      },
+      "SpeakerMeasure": {
+        "type": "string",
+        "enum": ["total", "average"],
+        "title": "SpeakerMeasure",
+        "description": "What puts one speaker above another."
+      },
       "SpeakerNotOnTeam": {
         "properties": {
           "type": {
@@ -12640,17 +13464,17 @@
       "SpeakerStanding": {
         "oneOf": [
           {
-            "$ref": "#/components/schemas/BritishParliamentarySpeakerStanding"
+            "$ref": "#/components/schemas/RankedSpeaker"
           },
           {
-            "$ref": "#/components/schemas/WsdcSpeakerStanding"
+            "$ref": "#/components/schemas/UnrankedSpeaker"
           }
         ],
         "discriminator": {
           "propertyName": "type",
           "mapping": {
-            "british_parliamentary": "#/components/schemas/BritishParliamentarySpeakerStanding",
-            "wsdc": "#/components/schemas/WsdcSpeakerStanding"
+            "ranked": "#/components/schemas/RankedSpeaker",
+            "unranked": "#/components/schemas/UnrankedSpeaker"
           }
         }
       },
@@ -12692,6 +13516,12 @@
         "type": "object",
         "required": ["type", "title", "status", "speaker_ids"],
         "title": "SpeakersNotFound"
+      },
+      "Speech": {
+        "type": "string",
+        "enum": ["first", "second", "third", "reply"],
+        "title": "Speech",
+        "description": "The speeches of a team, in speaking order."
       },
       "StrictBreakSize": {
         "type": "integer",
@@ -12940,30 +13770,6 @@
         "required": ["team_id", "is_available"],
         "title": "TeamAvailabilityChange"
       },
-      "TeamBreaks": {
-        "properties": {
-          "type": {
-            "type": "string",
-            "const": "/problems/team-breaks",
-            "title": "Type",
-            "default": "/problems/team-breaks"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title",
-            "default": "The team is in a break."
-          },
-          "status": {
-            "type": "integer",
-            "const": 409,
-            "title": "Status",
-            "default": 409
-          }
-        },
-        "type": "object",
-        "required": ["type", "title", "status"],
-        "title": "TeamBreaks"
-      },
       "TeamCreate": {
         "properties": {
           "name": {
@@ -13029,9 +13835,37 @@
             "$ref": "#/components/schemas/WsdcTeamIds"
           },
           {
+            "$ref": "#/components/schemas/AustralsTeamIds"
+          },
+          {
             "$ref": "#/components/schemas/BracketTeamIds"
           }
         ]
+      },
+      "TeamInBreak": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/team-in-break",
+            "title": "Type",
+            "default": "/problems/team-in-break"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "A break names the team, and has to be deleted first."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "TeamInBreak",
+        "description": "The break names it as breaking, passed over, or in a tie."
       },
       "TeamInDraw": {
         "properties": {
@@ -13129,6 +13963,25 @@
         "title": "TeamKind",
         "description": "A swing team makes up the numbers, and cannot break or be ranked for awards."
       },
+      "TeamMeasure": {
+        "type": "string",
+        "enum": [
+          "team_points",
+          "wins",
+          "win_ratio",
+          "ballots",
+          "speaker_points",
+          "average_score",
+          "firsts",
+          "seconds",
+          "draw_strength",
+          "head_to_head",
+          "opponents_speaker_points",
+          "opponents_wins"
+        ],
+        "title": "TeamMeasure",
+        "description": "What the formats rank teams by. Each uses some of them, in an order of its own.\n\n`DRAW_STRENGTH` and `OPPONENTS_WINS` add up the points or wins of every team that a\nteam has met. `HEAD_TO_HEAD` counts wins against the team that it is level with."
+      },
       "TeamNotFound": {
         "properties": {
           "type": {
@@ -13183,6 +14036,12 @@
         "type": "object",
         "title": "TeamPatch"
       },
+      "TeamRanking": {
+        "type": "string",
+        "enum": ["wins", "win_ratio"],
+        "title": "TeamRanking",
+        "description": "What ranks teams before their speaker points do, and puts them in brackets.\n\nThe constitution has the win-loss ratio, but tournaments go by wins. The order is\nthe same if as many debates count for every team."
+      },
       "TeamResult": {
         "oneOf": [
           {
@@ -13199,35 +14058,81 @@
           },
           {
             "$ref": "#/components/schemas/WsdcUnopposedTeamResult"
+          },
+          {
+            "$ref": "#/components/schemas/AustralsTeamResult"
+          },
+          {
+            "$ref": "#/components/schemas/RuledTeamResult"
           }
         ],
         "discriminator": {
           "propertyName": "type",
           "mapping": {
+            "australs": "#/components/schemas/AustralsTeamResult",
             "british_parliamentary_elimination": "#/components/schemas/BritishParliamentaryEliminationTeamResult",
             "british_parliamentary_preliminary": "#/components/schemas/BritishParliamentaryPreliminaryTeamResult",
+            "ruling": "#/components/schemas/RuledTeamResult",
             "wsdc_judged": "#/components/schemas/WsdcJudgedTeamResult",
             "wsdc_unopposed": "#/components/schemas/WsdcUnopposedTeamResult",
             "wsdc_walkover": "#/components/schemas/WsdcWalkoverTeamResult"
           }
         }
       },
-      "TeamStanding": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/BritishParliamentaryTeamStanding"
+      "TeamScore": {
+        "properties": {
+          "measure": {
+            "$ref": "#/components/schemas/TeamMeasure",
+            "description": "What the format ranks teams by. `draw_strength` and `opponents_wins` are the team points or wins of every team that the team has met, where one that it met twice counts twice. `opponents_speaker_points` is the same for speaker points. `head_to_head` is how often the team beat the one that it is otherwise level with. `win_ratio` is the share of its debates that the team won.",
+            "examples": ["wins"]
           },
-          {
-            "$ref": "#/components/schemas/WsdcTeamStanding"
+          "value": {
+            "type": "number",
+            "title": "Value",
+            "examples": [5]
           }
-        ],
-        "discriminator": {
-          "propertyName": "type",
-          "mapping": {
-            "british_parliamentary": "#/components/schemas/BritishParliamentaryTeamStanding",
-            "wsdc": "#/components/schemas/WsdcTeamStanding"
+        },
+        "type": "object",
+        "required": ["measure", "value"],
+        "title": "TeamScore"
+      },
+      "TeamStanding": {
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "title": "Rank",
+            "description": "The team's rank, which is shared by teams that are level.",
+            "examples": [1]
+          },
+          "team_id": {
+            "type": "integer",
+            "title": "Team Id",
+            "examples": [42]
+          },
+          "debate_count": {
+            "type": "integer",
+            "title": "Debate Count",
+            "description": "The number of preliminary debates that `scores` counts.",
+            "examples": [6]
+          },
+          "scores": {
+            "items": {
+              "$ref": "#/components/schemas/TeamScore"
+            },
+            "type": "array",
+            "title": "Scores",
+            "description": "What the team is ranked by, in order of importance."
+          },
+          "pending_forfeits": {
+            "type": "integer",
+            "title": "Pending Forfeits",
+            "description": "The number of debates that are not counted yet, as the team's opponent withdrew from the tournament. Only WSDC tournaments have this. By its rule 6.4(d), the team's other preliminary debates decide these, so they count towards its wins and ballots once all of the others are decided.",
+            "examples": [0]
           }
-        }
+        },
+        "type": "object",
+        "required": ["rank", "team_id", "debate_count", "scores"],
+        "title": "TeamStanding"
       },
       "TeamWithdrawal": {
         "properties": {
@@ -13456,6 +14361,22 @@
         "required": ["type", "title", "status", "contender_count"],
         "title": "TooFewContenders"
       },
+      "TooManyIronPersonRounds": {
+        "properties": {
+          "standing": {
+            "$ref": "#/components/schemas/TeamStanding"
+          },
+          "type": {
+            "type": "string",
+            "const": "too_many_iron_person_rounds",
+            "title": "Type"
+          }
+        },
+        "type": "object",
+        "required": ["standing", "type"],
+        "title": "TooManyIronPersonRounds",
+        "description": "An eligible team that cannot break, by the constitution of the Australs.\n\nOne speaker gave two of its main speeches in more preliminary rounds than the\ntournament allows."
+      },
       "TooManyRounds": {
         "properties": {
           "type": {
@@ -13506,7 +14427,7 @@
         "properties": {
           "first_team_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
-            "description": "The ID of the team on the side that speaks first, which in WSDC is the proposition.",
+            "description": "The ID of the team on the side that speaks first: the proposition in WSDC, and the affirmative in Australs.",
             "examples": [42]
           },
           "revision": {
@@ -13518,22 +14439,143 @@
         "required": ["first_team_id", "revision"],
         "title": "Toss"
       },
-      "Tournament": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/BritishParliamentaryTournament"
+      "TotalsCannotDiffer": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/totals-cannot-differ",
+            "title": "Type",
+            "default": "/problems/totals-cannot-differ"
           },
-          {
-            "$ref": "#/components/schemas/WsdcTournament"
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "Judges would have to give every team the same marks."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
           }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "TotalsCannotDiffer"
+      },
+      "Tournament": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "examples": [42]
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "examples": ["World Universities Debating Championships 2025"]
+          },
+          "abbreviation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abbreviation",
+            "examples": ["WUDC 2025"]
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug",
+            "examples": ["eudc2025", "oxfordiv2025"]
+          },
+          "regulations": {
+            "$ref": "#/components/schemas/Regulations",
+            "description": "The tournament's format, and what it can choose within its rules."
+          },
+          "draw_schedule": {
+            "$ref": "#/components/schemas/DrawSchedule",
+            "description": "Whether the preliminary rounds are drawn in advance, all in one draw, or round by round. In a WSDC tournament, that can go by the number of teams, so it can change until the first draw is made.",
+            "examples": ["round_by_round"]
+          },
+          "same_institution_rule": {
+            "$ref": "#/components/schemas/SameInstitutionRule",
+            "description": "Whether a judge should not judge a speaker from their own institution at all, should judge them only if nobody better is free, or it does not matter.",
+            "examples": ["never"]
+          },
+          "panel_institution_rule": {
+            "$ref": "#/components/schemas/PanelInstitutionRule",
+            "description": "Whether two judges who share an institution should not be on a debate together at all, should be only if nobody better is free, or it does not matter. They share an institution if each of them is from it, or has a conflict with it.",
+            "examples": ["avoid"]
+          },
+          "feedback_expectations": {
+            "$ref": "#/components/schemas/FeedbackExpectations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "abbreviation",
+          "slug",
+          "regulations",
+          "draw_schedule",
+          "same_institution_rule",
+          "panel_institution_rule",
+          "feedback_expectations"
         ],
-        "discriminator": {
-          "propertyName": "format",
-          "mapping": {
-            "british_parliamentary": "#/components/schemas/BritishParliamentaryTournament",
-            "wsdc": "#/components/schemas/WsdcTournament"
+        "title": "Tournament"
+      },
+      "TournamentCreate": {
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/NonBlankStr",
+            "examples": ["World Universities Debating Championships 2025"]
+          },
+          "abbreviation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NonBlankStr"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": ["WUDC 2025"]
+          },
+          "slug": {
+            "$ref": "#/components/schemas/Slug",
+            "description": "The tournament's name in web addresses, of the letters a to z and the digits 0 to 9. No two tournaments have the same one.",
+            "examples": ["eudc2025", "oxfordiv2025"]
+          },
+          "regulations": {
+            "$ref": "#/components/schemas/RegulationsCreate",
+            "description": "The tournament's format, which it cannot change later, and how it differs from the usual rules. Whatever is left out is as the rules say."
+          },
+          "same_institution_rule": {
+            "$ref": "#/components/schemas/SameInstitutionRule",
+            "description": "Whether a judge should not judge a speaker from their own institution at all, should judge them only if nobody better is free, or it does not matter.",
+            "default": "never",
+            "examples": ["never"]
+          },
+          "panel_institution_rule": {
+            "$ref": "#/components/schemas/PanelInstitutionRule",
+            "description": "Whether two judges who share an institution should not be on a debate together at all, should be only if nobody better is free, or it does not matter. They share an institution if each of them is from it, or has a conflict with it.",
+            "default": "avoid",
+            "examples": ["avoid"]
+          },
+          "feedback_expectations": {
+            "$ref": "#/components/schemas/FeedbackExpectations",
+            "description": "If this is left out, it is what is usual for the format."
           }
-        }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["name", "slug", "regulations"],
+        "title": "TournamentCreate"
       },
       "TournamentNotFound": {
         "properties": {
@@ -13580,6 +14622,10 @@
             "$ref": "#/components/schemas/Slug",
             "examples": ["eudc2025", "oxfordiv2025"]
           },
+          "regulations": {
+            "$ref": "#/components/schemas/RegulationsPatch",
+            "description": "What to change in the tournament's regulations. Whatever is left out stays as it is."
+          },
           "same_institution_rule": {
             "$ref": "#/components/schemas/SameInstitutionRule",
             "examples": ["avoid"]
@@ -13590,21 +14636,36 @@
           },
           "feedback_expectations": {
             "$ref": "#/components/schemas/FeedbackExpectations"
-          },
-          "draw_method": {
-            "$ref": "#/components/schemas/DrawMethod",
-            "description": "How a WSDC tournament draws its preliminary rounds.",
-            "examples": ["in_advance"]
-          },
-          "ballot_count": {
-            "$ref": "#/components/schemas/BallotCount",
-            "description": "How a WSDC tournament counts the ballots that teams have won.",
-            "examples": ["out_of_three"]
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "TournamentPatch"
+      },
+      "UndecidedTies": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "undecided_ties",
+            "title": "Type"
+          },
+          "ties": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Ties",
+            "description": "The IDs of the teams in each group.",
+            "examples": [[[2, 4, 5]]]
+          }
+        },
+        "type": "object",
+        "required": ["type", "ties"],
+        "title": "UndecidedTies",
+        "description": "Groups of level teams that the tab director has to put in an order.\n\nWho breaks, or with which seed, depends on it. Giving an order can make the order\nof another group matter."
       },
       "Unplaced": {
         "properties": {
@@ -13619,6 +14680,73 @@
         "required": ["type"],
         "title": "Unplaced",
         "description": "The place of a judge who is on no debate in the round."
+      },
+      "UnrankedSpeaker": {
+        "properties": {
+          "speaker_id": {
+            "type": "integer",
+            "title": "Speaker Id",
+            "examples": [42]
+          },
+          "ranked_by": {
+            "$ref": "#/components/schemas/SpeakerMeasure",
+            "description": "Which of `total` and `average` the format ranks speakers by.",
+            "examples": ["average"]
+          },
+          "total": {
+            "type": "number",
+            "title": "Total",
+            "description": "The total of the speaker's marks.",
+            "examples": [382.5]
+          },
+          "average": {
+            "type": "number",
+            "title": "Average",
+            "description": "The average of the speaker's marks.",
+            "examples": [76.5]
+          },
+          "marks": {
+            "items": {
+              "$ref": "#/components/schemas/SpeakerMark"
+            },
+            "type": "array",
+            "title": "Marks",
+            "description": "What the speaker got in each debate where they gave a speech that counts, in the order of the rounds."
+          },
+          "type": {
+            "type": "string",
+            "const": "unranked",
+            "title": "Type"
+          }
+        },
+        "type": "object",
+        "required": ["speaker_id", "ranked_by", "total", "average", "marks", "type"],
+        "title": "UnrankedSpeaker",
+        "description": "A speaker who has missed too many rounds to be ranked."
+      },
+      "VotesLevel": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "/problems/votes-level",
+            "title": "Type",
+            "default": "/problems/votes-level"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "The votes are level, and nobody is in the chair to settle them."
+          },
+          "status": {
+            "type": "integer",
+            "const": 409,
+            "title": "Status",
+            "default": 409
+          }
+        },
+        "type": "object",
+        "required": ["type", "title", "status"],
+        "title": "VotesLevel"
       },
       "Withdrew": {
         "properties": {
@@ -13636,44 +14764,32 @@
         "title": "Withdrew",
         "description": "An eligible team that cannot break, as it withdrew from the tournament."
       },
-      "WsdcCountedSpeech": {
-        "properties": {
-          "round_id": {
-            "type": "integer",
-            "title": "Round Id",
-            "examples": [3]
-          },
-          "debate_id": {
-            "type": "integer",
-            "title": "Debate Id",
-            "examples": [12]
-          },
-          "score": {
-            "type": "number",
-            "title": "Score",
-            "description": "What the judges gave the speech, on average.",
-            "examples": [72.5]
-          }
-        },
-        "type": "object",
-        "required": ["round_id", "debate_id", "score"],
-        "title": "WsdcCountedSpeech"
-      },
       "WsdcJudgeBallot": {
         "properties": {
           "judge_id": {
             "$ref": "#/components/schemas/StrictPositiveInt64",
             "examples": [42]
           },
+          "vote": {
+            "$ref": "#/components/schemas/WsdcSide",
+            "description": "The side that the judge has written down as the winner. It has to be the one with the higher total, or there is a mistake in the ballot."
+          },
           "marks": {
-            "$ref": "#/components/schemas/Sides_WsdcTeamMarks_"
+            "additionalProperties": {
+              "$ref": "#/components/schemas/WsdcTeamMarks"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/WsdcSide"
+            },
+            "type": "object",
+            "minProperties": 2,
+            "title": "Marks"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": ["judge_id", "marks"],
-        "title": "WsdcJudgeBallot",
-        "description": "One judge's marks, where the team with the higher total has their vote."
+        "required": ["judge_id", "vote", "marks"],
+        "title": "WsdcJudgeBallot"
       },
       "WsdcJudgedTeamResult": {
         "properties": {
@@ -13725,7 +14841,15 @@
             "$ref": "#/components/schemas/DebateRevision"
           },
           "speakers": {
-            "$ref": "#/components/schemas/Sides_WsdcSpeakers_"
+            "additionalProperties": {
+              "$ref": "#/components/schemas/WsdcSpeakers"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/WsdcSide"
+            },
+            "type": "object",
+            "minProperties": 2,
+            "title": "Speakers"
           },
           "ballots": {
             "items": {
@@ -13763,6 +14887,72 @@
         "title": "WsdcPanelDecision",
         "description": "What a panel decided, from the ballots of its judges.\n\nEvery judge who has a vote in the debate is either in `ballots` or in\n`absent_judge_ids`."
       },
+      "WsdcRegulations": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "const": "wsdc",
+            "title": "Format"
+          },
+          "draw_method": {
+            "$ref": "#/components/schemas/DrawMethod",
+            "examples": ["by_team_count"]
+          },
+          "ballot_count": {
+            "$ref": "#/components/schemas/BallotCount",
+            "examples": ["every_ballot"]
+          }
+        },
+        "type": "object",
+        "required": ["format", "draw_method", "ballot_count"],
+        "title": "WsdcRegulations"
+      },
+      "WsdcRegulationsCreate": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "const": "wsdc",
+            "title": "Format"
+          },
+          "draw_method": {
+            "$ref": "#/components/schemas/DrawMethod",
+            "description": "How the preliminary rounds are drawn. By the rules, a tournament that starts with fewer than 24 competing teams draws all of them in advance, and a larger one draws them round by round.",
+            "default": "by_team_count",
+            "examples": ["in_advance"]
+          },
+          "ballot_count": {
+            "$ref": "#/components/schemas/BallotCount",
+            "description": "How the ballots that teams have won are counted. By the rules, every ballot counts. If debates have panels of different sizes, each debate can count out of three instead.",
+            "default": "every_ballot",
+            "examples": ["out_of_three"]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["format"],
+        "title": "WsdcRegulationsCreate"
+      },
+      "WsdcRegulationsPatch": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "const": "wsdc",
+            "title": "Format"
+          },
+          "draw_method": {
+            "$ref": "#/components/schemas/DrawMethod",
+            "examples": ["in_advance"]
+          },
+          "ballot_count": {
+            "$ref": "#/components/schemas/BallotCount",
+            "examples": ["out_of_three"]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["format"],
+        "title": "WsdcRegulationsPatch"
+      },
       "WsdcReplyMarks": {
         "properties": {
           "style": {
@@ -13796,42 +14986,10 @@
         "title": "WsdcReplyMarks",
         "description": "The marks for a reply, which are out of half as much as for a main speech."
       },
-      "WsdcSpeakerStanding": {
-        "properties": {
-          "type": {
-            "type": "string",
-            "const": "wsdc",
-            "title": "Type"
-          },
-          "rank": {
-            "type": "integer",
-            "title": "Rank",
-            "description": "The speaker's rank, which is shared by speakers that are level.",
-            "examples": [1]
-          },
-          "speaker_id": {
-            "type": "integer",
-            "title": "Speaker Id",
-            "examples": [42]
-          },
-          "average_score": {
-            "type": "number",
-            "title": "Average Score",
-            "description": "The average score of the speaker's counted speeches.",
-            "examples": [72.5]
-          },
-          "speeches": {
-            "items": {
-              "$ref": "#/components/schemas/WsdcCountedSpeech"
-            },
-            "type": "array",
-            "title": "Speeches",
-            "description": "The speeches that count, which are those that were not substitute speeches, in the order of the rounds."
-          }
-        },
-        "type": "object",
-        "required": ["type", "rank", "speaker_id", "average_score", "speeches"],
-        "title": "WsdcSpeakerStanding"
+      "WsdcSide": {
+        "type": "string",
+        "enum": ["proposition", "opposition"],
+        "title": "Side"
       },
       "WsdcSpeakers": {
         "properties": {
@@ -13942,8 +15100,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": ["proposition", "opposition"],
-        "title": "WsdcTeamIds",
-        "description": "The ID of the team on each side of a debate."
+        "title": "WsdcTeamIds"
       },
       "WsdcTeamMarks": {
         "properties": {
@@ -13973,211 +15130,6 @@
         "type": "object",
         "required": ["substantive", "reply"],
         "title": "WsdcTeamMarks"
-      },
-      "WsdcTeamStanding": {
-        "properties": {
-          "type": {
-            "type": "string",
-            "const": "wsdc",
-            "title": "Type"
-          },
-          "rank": {
-            "type": "integer",
-            "title": "Rank",
-            "description": "The team's rank, which is shared by teams that are level.",
-            "examples": [1]
-          },
-          "team_id": {
-            "type": "integer",
-            "title": "Team Id",
-            "examples": [42]
-          },
-          "wins": {
-            "type": "integer",
-            "title": "Wins",
-            "description": "The number of debates that the team won.",
-            "examples": [7]
-          },
-          "pending_forfeits": {
-            "type": "integer",
-            "title": "Pending Forfeits",
-            "description": "The number of debates that are not counted yet, as the team's opponent withdrew from the tournament. By rule 6.4(d), the team's other preliminary debates decide these, so they count towards `wins` and `ballots` once all of the others are decided.",
-            "examples": [0]
-          },
-          "ballots": {
-            "type": "number",
-            "title": "Ballots",
-            "description": "The judges' ballots that the team won, as the tournament's regulations count them.",
-            "examples": [21]
-          },
-          "average_score": {
-            "type": "number",
-            "title": "Average Score",
-            "description": "What the judges gave the team's speeches in a debate, on average. A walkover does not change it.",
-            "examples": [256.25]
-          }
-        },
-        "type": "object",
-        "required": [
-          "type",
-          "rank",
-          "team_id",
-          "wins",
-          "pending_forfeits",
-          "ballots",
-          "average_score"
-        ],
-        "title": "WsdcTeamStanding"
-      },
-      "WsdcTournament": {
-        "properties": {
-          "id": {
-            "type": "integer",
-            "title": "Id",
-            "examples": [42]
-          },
-          "name": {
-            "type": "string",
-            "title": "Name",
-            "examples": ["World Universities Debating Championships 2025"]
-          },
-          "abbreviation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Abbreviation",
-            "examples": ["WUDC 2025"]
-          },
-          "slug": {
-            "type": "string",
-            "title": "Slug",
-            "examples": ["eudc2025", "oxfordiv2025"]
-          },
-          "same_institution_rule": {
-            "$ref": "#/components/schemas/SameInstitutionRule",
-            "description": "Whether a judge should not judge a speaker from their own institution at all, should judge them only if nobody better is free, or it does not matter.",
-            "examples": ["never"]
-          },
-          "panel_institution_rule": {
-            "$ref": "#/components/schemas/PanelInstitutionRule",
-            "description": "Whether two judges who share an institution should not be on a debate together at all, should be only if nobody better is free, or it does not matter. They share an institution if each of them is from it, or has a conflict with it.",
-            "examples": ["avoid"]
-          },
-          "feedback_expectations": {
-            "$ref": "#/components/schemas/FeedbackExpectations"
-          },
-          "format": {
-            "type": "string",
-            "const": "wsdc",
-            "title": "Format"
-          },
-          "draw_method": {
-            "$ref": "#/components/schemas/DrawMethod",
-            "description": "How the preliminary rounds are drawn. By the rules, a tournament that starts with fewer than 24 competing teams draws all of them in advance, and a larger one draws them round by round.",
-            "examples": ["by_team_count"]
-          },
-          "draw_schedule": {
-            "$ref": "#/components/schemas/DrawSchedule",
-            "description": "Whether `draw_method` has the preliminary rounds drawn in advance, all in one draw, or round by round. If that goes by the number of teams, this can change until the first draw is made.",
-            "examples": ["in_advance"]
-          },
-          "ballot_count": {
-            "$ref": "#/components/schemas/BallotCount",
-            "description": "How the ballots that teams have won are counted, to separate teams on the same number of wins. By the rules, every ballot counts. If debates have panels of different sizes, each debate can count out of three instead.",
-            "examples": ["every_ballot"]
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "abbreviation",
-          "slug",
-          "same_institution_rule",
-          "panel_institution_rule",
-          "feedback_expectations",
-          "format",
-          "draw_method",
-          "draw_schedule",
-          "ballot_count"
-        ],
-        "title": "WsdcTournament"
-      },
-      "WsdcTournamentCreate": {
-        "properties": {
-          "name": {
-            "$ref": "#/components/schemas/NonBlankStr",
-            "examples": ["World Universities Debating Championships 2025"]
-          },
-          "abbreviation": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/NonBlankStr"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "examples": ["WUDC 2025"]
-          },
-          "slug": {
-            "$ref": "#/components/schemas/Slug",
-            "description": "The tournament's name in web addresses, of the letters a to z and the digits 0 to 9. No two tournaments have the same one.",
-            "examples": ["eudc2025", "oxfordiv2025"]
-          },
-          "same_institution_rule": {
-            "$ref": "#/components/schemas/SameInstitutionRule",
-            "description": "Whether a judge should not judge a speaker from their own institution at all, should judge them only if nobody better is free, or it does not matter.",
-            "default": "never",
-            "examples": ["never"]
-          },
-          "panel_institution_rule": {
-            "$ref": "#/components/schemas/PanelInstitutionRule",
-            "description": "Whether two judges who share an institution should not be on a debate together at all, should be only if nobody better is free, or it does not matter. They share an institution if each of them is from it, or has a conflict with it.",
-            "default": "avoid",
-            "examples": ["avoid"]
-          },
-          "format": {
-            "type": "string",
-            "const": "wsdc",
-            "title": "Format"
-          },
-          "feedback_expectations": {
-            "$ref": "#/components/schemas/FeedbackExpectations",
-            "default": {
-              "from_teams": "expected",
-              "chair_on_panellist": "expected",
-              "chair_on_trainee": "expected",
-              "panellist_on_chair": "expected",
-              "panellist_on_panellist": "not_taken",
-              "panellist_on_trainee": "not_taken",
-              "trainee_on_chair": "not_taken",
-              "trainee_on_panellist": "not_taken",
-              "trainee_on_trainee": "not_taken"
-            }
-          },
-          "draw_method": {
-            "$ref": "#/components/schemas/DrawMethod",
-            "description": "How the tournament draws its preliminary rounds.",
-            "default": "by_team_count",
-            "examples": ["in_advance"]
-          },
-          "ballot_count": {
-            "$ref": "#/components/schemas/BallotCount",
-            "description": "How the tournament counts the ballots that teams have won.",
-            "default": "every_ballot",
-            "examples": ["out_of_three"]
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": ["name", "slug", "format"],
-        "title": "WsdcTournamentCreate"
       },
       "WsdcUnopposedTeamResult": {
         "properties": {

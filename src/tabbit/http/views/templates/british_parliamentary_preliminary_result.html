@@ -48,6 +48,15 @@
     <input type="hidden" name="positions.{{ position.value }}" value="{{ team.id }}">
     <fieldset>
         <legend>{{ position_name(position) }}: {{ team.name }}</legend>
+        <p>
+            <label for="places.{{ team.id }}">Place on the ballot</label>
+            <select id="places.{{ team.id }}" name="places.{{ team.id }}" required>
+                <option value="">Choose a place</option>
+                {% for place in places %}
+                <option value="{{ place.value }}"{% if place == draft.place_of(team) %} selected{% endif %}>{{ place.label | capitalize }}</option>
+                {% endfor %}
+            </select>
+        </p>
         {% for speech in draft.speeches_of(team) %}
         {{ speech_fields(team, loop.index, speech) }}
         {% endfor %}
@@ -56,7 +65,7 @@
     <div id="ranking" role="status">
         {% include "ranking.html" %}
         {% if not ranking and refusal is none %}
-        <p>Every speech needs a speaker, and points from {{ allowed_points | min }} to {{ allowed_points | max }}. The ranking will appear here.</p>
+        <p>Every team needs a place, and every speech a speaker and points from {{ allowed_points | min }} to {{ allowed_points | max }}. The ranking will appear here.</p>
         {% endif %}
     </div>
     <button>{{ "Replace the saved result" if comparison and refusal.can_replace else "Save result" }}</button>

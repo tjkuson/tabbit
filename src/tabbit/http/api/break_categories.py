@@ -18,6 +18,7 @@ from tabbit.database.operations.break_category import (
 from tabbit.database.operations.break_category import TabbitBreakDrawnError
 from tabbit.database.operations.break_category import TabbitBreakMadeError
 from tabbit.database.operations.break_category import TabbitRoundsNotFoundError
+from tabbit.database.operations.breaks import TabbitBreakProposalOutOfDateError
 from tabbit.database.operations.breaks import TabbitEarlierBreakNotMadeError
 from tabbit.database.operations.breaks import TabbitPreliminaryRoundUnfinishedError
 from tabbit.database.operations.breaks import TabbitTeamInDrawnBreakError
@@ -28,14 +29,13 @@ from tabbit.database.operations.tournament import TabbitTournamentNotFoundError
 from tabbit.database.schemas.breaks import MadeBreak
 from tabbit.database.session import SessionDep
 from tabbit.debating.breaks import BreakNotMade
-from tabbit.debating.breaks import TabbitBreakNotFromStandingsError
 from tabbit.debating.breaks import TabbitTooFewContendersError
 from tabbit.debating.elimination import TabbitBreakSizeError
 from tabbit.http.api.created import created_response
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.problems import BreakDrawn
 from tabbit.http.api.problems import BreakMade
-from tabbit.http.api.problems import BreakNotFromStandings
+from tabbit.http.api.problems import BreakProposalOutOfDate
 from tabbit.http.api.problems import BreakSizeNotAllowed
 from tabbit.http.api.problems import EarlierBreakNotMade
 from tabbit.http.api.problems import NameTaken
@@ -55,8 +55,10 @@ from tabbit.http.api.schemas.break_category import BreakCategory
 from tabbit.http.api.schemas.break_category import BreakCategoryCreate
 from tabbit.http.api.schemas.break_category import BreakCategoryPatch
 from tabbit.http.api.schemas.breaks import Break
-from tabbit.http.api.schemas.breaks import BreakingTeams
+from tabbit.http.api.schemas.breaks import BreakChoice
+from tabbit.http.api.schemas.breaks import BreakProposal
 from tabbit.http.api.schemas.breaks import EligibleTeam
+from tabbit.http.api.schemas.breaks import break_proposal_from_domain
 from tabbit.http.api.schemas.breaks import eligible_team_from_schema
 from tabbit.http.api.schemas.fields import InTournament
 from tabbit.http.api.schemas.fields import PositiveInt64
@@ -217,8 +219,48 @@ async def list_eligible_teams(
     if await crud.get_break_category(session, category_id) is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Break category not found.")
 
-    eligible = await breaks_crud.list_eligible_teams(session, category_id)
-    return [eligible_team_from_schema(entry) for entry in eligible]
+    category_break = await breaks_crud.load_category_break(session, category_id)
+    return [eligible_team_from_schema(entry) for entry in category_break.eligible]
+
+
+@break_categories_router.get(
+    "/{category_id}/break/proposal",
+    responses=not_found_response("break category")
+    | conflict_response(
+        PreliminaryRoundUnfinished,
+        EarlierBreakNotMade,
+        TooFewContenders,
+    ),
+)
+async def get_break_proposal(
+    category_id: PositiveInt64,
+    session: SessionDep,
+    order: Annotated[
+        list[PositiveInt64],
+        Query(
+            description=(
+                "The IDs of teams in the order that the tab director puts them in. "
+                "This only counts between teams that are level."
+            ),
+            examples=[[4, 2, 5]],
+            default_factory=list,
+        ),
+    ],
+) -> BreakProposal:
+    """Work out who breaks in a category, without making the break."""
+    if await crud.get_break_category(session, category_id) is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Break category not found.")
+
+    try:
+        proposal = await breaks_crud.propose_break(session, category_id, [order])
+    except TabbitPreliminaryRoundUnfinishedError as exc:
+        raise RefusalError(PreliminaryRoundUnfinished()) from exc
+    except TabbitEarlierBreakNotMadeError as exc:
+        raise RefusalError(EarlierBreakNotMade()) from exc
+    except TabbitTooFewContendersError as exc:
+        refusal = TooFewContenders(contender_count=exc.contender_count)
+        raise RefusalError(refusal) from exc
+    return break_proposal_from_domain(proposal)
 
 
 @break_categories_router.put(
@@ -229,7 +271,7 @@ async def list_eligible_teams(
         PreliminaryRoundUnfinished,
         EarlierBreakNotMade,
         TooFewContenders,
-        BreakNotFromStandings,
+        BreakProposalOutOfDate,
         TeamInDrawnBreak,
     )
     | {
@@ -241,17 +283,27 @@ async def list_eligible_teams(
 )
 async def put_break(
     category_id: PositiveInt64,
-    breaking_teams: BreakingTeams,
+    choice: BreakChoice,
     response: Response,
     session: SessionDep,
 ) -> Break:
+    """Make the break that is proposed, in place of any made before.
+
+    If another break is proposed by now, nothing changes, and the refusal has what that
+    is.
+    """
     if await crud.get_break_category(session, category_id) is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Break category not found.")
 
     if not await crud.is_break_made(session, category_id):
         response.status_code = http.HTTPStatus.CREATED
     try:
-        await breaks_crud.make_break(session, category_id, breaking_teams.team_ids)
+        await breaks_crud.make_break(
+            session,
+            category_id,
+            team_ids=choice.team_ids,
+            ties=choice.ties,
+        )
     except TabbitBreakDrawnError as exc:
         raise RefusalError(BreakDrawn()) from exc
     except TabbitPreliminaryRoundUnfinishedError as exc:
@@ -261,8 +313,9 @@ async def put_break(
     except TabbitTooFewContendersError as exc:
         refusal = TooFewContenders(contender_count=exc.contender_count)
         raise RefusalError(refusal) from exc
-    except TabbitBreakNotFromStandingsError as exc:
-        raise RefusalError(BreakNotFromStandings()) from exc
+    except TabbitBreakProposalOutOfDateError as exc:
+        proposal = break_proposal_from_domain(exc.proposal)
+        raise RefusalError(BreakProposalOutOfDate(proposal=proposal)) from exc
     except TabbitTeamInDrawnBreakError as exc:
         refusal = TeamInDrawnBreak(team_ids=sorted(exc.team_ids))
         raise RefusalError(refusal) from exc
@@ -280,7 +333,8 @@ async def get_break(
     if await crud.get_break_category(session, category_id) is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Break not found.")
 
-    made = await breaks_crud.get_break(session, category_id)
+    category_break = await breaks_crud.load_category_break(session, category_id)
+    made = category_break.made
     match made:
         case BreakNotMade():
             raise HTTPException(http.HTTPStatus.NOT_FOUND, "Break not found.")

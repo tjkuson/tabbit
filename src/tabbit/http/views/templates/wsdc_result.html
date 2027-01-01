@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import position_name %}
+{% from "macros.html" import position_name, winner_field %}
 {% macro speaker_options(speakers, chosen) %}
 {% for speaker in speakers %}
 <option value="{{ speaker.id }}"{% if speaker.id == chosen %} selected{% endif %}>{{ speaker.name }}</option>
@@ -95,7 +95,7 @@
                 {% set refused = checked.ballots[judge.id].speeches[team.id][speech].components | default([]) if is_typed and not ballot.is_absent else [] %}
                 <tr>
                     <th scope="row">{{ speech.label | capitalize }}</th>
-                    {% for component in speech.mark_ranges %}
+                    {% for component in mark_ranges[speech] %}
                     <td><input name="{{ prefix }}.marks.{{ team.id }}.{{ speech.value }}.{{ component.value }}" value="{{ typed.get(component, "") }}" size="4" inputmode="decimal" autocomplete="off"{% if component == components.POINTS_OF_INFORMATION %} placeholder="0"{% endif %} aria-label="{{ judge.name }}, {{ team.name }}, {{ speech.label }}, {{ component.label }}"{% if component in refused %} aria-invalid="true"{% endif %}></td>
                     {% endfor %}
                     {% if speech == speeches.REPLY %}
@@ -106,6 +106,7 @@
             </tbody>
         </table>
         {% endfor %}
+        {{ winner_field(prefix ~ ".vote", debate.teams.values(), ballot.vote, is_required=false) }}
         <div id="totals-{{ judge.id }}">{% include "wsdc_ballot_totals.html" %}</div>
     </fieldset>
     {% endfor %}

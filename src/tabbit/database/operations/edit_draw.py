@@ -14,11 +14,11 @@ from tabbit.database.operations.room_allocation import replace_lost_rooms
 from tabbit.database.operations.round import TabbitLaterRoundDrawnError
 from tabbit.database.operations.team import check_teams
 from tabbit.database.operations.team_availability import list_team_availability
-from tabbit.debating.debates import DebateId
 from tabbit.debating.draw_edits import Edit
 from tabbit.debating.draw_edits import EditableDebate
 from tabbit.debating.draw_edits import EditedDraw
 from tabbit.debating.draw_edits import check_edits
+from tabbit.debating.rounds import DebateId
 from tabbit.debating.rounds import RoundKind
 from tabbit.debating.rounds import TabbitEliminationRoundError
 

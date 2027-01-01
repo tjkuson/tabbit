@@ -19,7 +19,7 @@ def test_feedback_in_an_elimination_round_is_taken_but_not_owed() -> None:
         judged_by=[JudgeId(1)],
         round_kind=RoundKind.ELIMINATION,
         adjudication=Adjudication.OPEN,
-        is_decided=True,
+        is_judged=True,
     )
     expectations = FeedbackExpectations.wudc()
 
@@ -69,7 +69,7 @@ def test_team_gives_feedback_on_a_judge_who_delivered_the_adjudication(
         judged_by=[JudgeId(1), JudgeId(2), JudgeId(3)],
         round_kind=RoundKind.PRELIMINARY,
         adjudication=adjudication,
-        is_decided=True,
+        is_judged=True,
     )
 
     assert FeedbackExpectations.wudc().taken(debate) == taken
@@ -87,7 +87,7 @@ def test_judge_who_left_before_the_end_has_no_part_in_feedback() -> None:
         judged_by=[JudgeId(1), JudgeId(3)],
         round_kind=RoundKind.PRELIMINARY,
         adjudication=Adjudication.OPEN,
-        is_decided=True,
+        is_judged=True,
     )
 
     assert FeedbackExpectations.wudc().taken(debate) == [

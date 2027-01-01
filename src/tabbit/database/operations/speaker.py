@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from tabbit.database import models
-from tabbit.database.operations.formats import operations_of
+from tabbit.database.operations.formats import list_speakers_in_results
 from tabbit.database.operations.institution import TabbitInstitutionNotFoundError
 from tabbit.database.operations.institution import is_institution_missing
 from tabbit.database.operations.tag import check_tags
@@ -101,16 +101,6 @@ async def delete_speaker(
     await session.delete(speaker_model)
     await session.flush()
     return speaker_id
-
-
-async def list_speakers_in_results(session: AsyncSession, team_id: int) -> set[int]:
-    team_model = await session.get_one(models.Team, team_id)
-    tournament_model = await session.get_one(
-        models.Tournament,
-        team_model.tournament_id,
-    )
-    operations = operations_of(tournament_model.format)
-    return await operations.list_speakers_in_results(session, team_id)
 
 
 async def patch_speaker(

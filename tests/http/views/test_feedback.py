@@ -62,11 +62,13 @@ def _hold_debate(client: TestClient) -> None:
     speeches = {
         position: speeches_of[team_id] for position, team_id in team_ids.items()
     }
+    positions = {team_id: position for position, team_id in team_ids.items()}
     client.put(
         "/api/v1/debates/1/result",
         json={
             "type": "british_parliamentary_preliminary",
             "revision": 0,
+            "ranking": [positions[team_id] for team_id in speeches_of],
             "speeches": speeches,
         },
     ).raise_for_status()

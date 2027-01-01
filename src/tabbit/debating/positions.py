@@ -1,9 +1,11 @@
 import enum
 import random
 from collections.abc import Collection
+from collections.abc import Iterable
 from collections.abc import Mapping
 from collections.abc import Sequence
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Self
 from typing import final
 
@@ -23,6 +25,35 @@ class TabbitTeamNotInDebateError(TabbitError):
 @final
 class TabbitPositionsNotInFormatError(TabbitError):
     pass
+
+
+class OpposedSide(enum.Enum):
+    """One of the two sides of a debate between two teams."""
+
+    @property
+    def other(self) -> Self:
+        [other] = [side for side in type(self) if side is not self]
+        return other
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class ByPosition[Position: enum.Enum, T]:
+    """Whatever each position in a debate has one of, such as its marks."""
+
+    kind: type[Position]
+    values: frozendict[Position, T]
+
+    def __post_init__(self) -> None:
+        if self.values.keys() != set(self.kind):
+            raise TabbitDebateError("Every position in a debate must have one.")
+
+    @classmethod
+    def in_order(cls, kind: type[Position], values: Iterable[T]) -> Self:
+        return cls(kind, frozendict(zip(kind, values, strict=True)))
+
+    def of(self, position: Position) -> T:
+        return self.values[position]
 
 
 @final
@@ -59,11 +90,11 @@ class TeamPositions[Position: enum.Enum]:
     def lowest_team_id(self) -> int:
         return min(self.team_ids.values())
 
-    def pulled_up(self, points: Mapping[int, int]) -> list[int]:
-        """List the teams that had fewer points before the debate than another in it."""
-        bracket = max(points[team_id] for team_id in self.team_ids.values())
+    def pulled_up(self, brackets: Mapping[int, int | Fraction]) -> list[int]:
+        """List the teams that came to the debate from a lower bracket than another."""
+        highest = max(brackets[team_id] for team_id in self.team_ids.values())
         return [
-            team_id for team_id in self.team_ids.values() if points[team_id] < bracket
+            team_id for team_id in self.team_ids.values() if brackets[team_id] < highest
         ]
 
     def by_team[T](self, by_position: Mapping[Position, T]) -> dict[int, T]:
@@ -72,6 +103,9 @@ class TeamPositions[Position: enum.Enum]:
             team_id: by_position[position]
             for position, team_id in self.team_ids.items()
         }
+
+    def opponent_ids(self, team_id: int) -> list[int]:
+        return [other for other in self.team_ids.values() if other != team_id]
 
     def check_teams(self, team_ids: Collection[int]) -> None:
         """Check that teams are in the debate.
@@ -94,7 +128,7 @@ class BracketPlace(enum.Enum):
     LOWER_PLACE = "lower_place"
 
 
-def positions_after_toss[Side: enum.Enum](
+def positions_after_toss[Side: OpposedSide](
     places: TeamPositions[BracketPlace],
     sides: type[Side],
     first_team_id: int,

@@ -17,7 +17,7 @@ def _draw_debate(client: TestClient) -> None:
         json={
             "name": "Manchester IV",
             "slug": "manchesteriv",
-            "format": "british_parliamentary",
+            "regulations": {"format": "british_parliamentary"},
         },
     )
     for team_id, team in enumerate(
@@ -81,6 +81,7 @@ def _save_result(client: TestClient) -> None:
         json={
             "type": "british_parliamentary_preliminary",
             "revision": 0,
+            "ranking": [*points],
             "speeches": speeches,
         },
     ).raise_for_status()
@@ -127,7 +128,7 @@ def test_feedback_is_listed_by_who_gave_it_and_whom_it_is_on(
             json={
                 "name": "Zagreb Open",
                 "slug": "zg",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         _give_feedback(client, giver={"type": "team", "team_id": 3}, judge_id=2)
@@ -146,7 +147,7 @@ def test_feedback_in_a_round_follows_the_tournaments_list_of_rooms() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "manchesteriv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         for team in (
@@ -579,7 +580,7 @@ def test_british_parliamentary_starts_with_the_wudc_expectations() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "iv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         ).json()
 
@@ -601,7 +602,11 @@ def test_wsdc_trainees_owe_no_feedback_at_first() -> None:
     with http_client() as client:
         tournament = client.post(
             "/api/v1/tournaments",
-            json={"name": "Manchester Schools", "slug": "schools", "format": "wsdc"},
+            json={
+                "name": "Manchester Schools",
+                "slug": "schools",
+                "regulations": {"format": "wsdc"},
+            },
         ).json()
 
     expectations = tournament["feedback_expectations"]

@@ -12,7 +12,7 @@ def _create_teams(client: TestClient) -> None:
         json={
             "name": "Manchester IV",
             "slug": "manchesteriv",
-            "format": "british_parliamentary",
+            "regulations": {"format": "british_parliamentary"},
         },
     )
     for team_id in range(1, 5):
@@ -46,8 +46,9 @@ def _save_result(
     points: dict[int, tuple[int, int]],
     revision: int = 0,
 ) -> None:
-    """Save a result using the points for each team's two speeches."""
+    """Save a result, with the points for the speeches of each team, from first place."""
     debate = client.get(f"/api/v1/debates/{debate_id}").json()
+    positions = {team_id: position for position, team_id in debate["team_ids"].items()}
     speeches = {
         position: [
             {"speaker_id": team_id, "points": speech_points}
@@ -60,6 +61,7 @@ def _save_result(
         json={
             "type": "british_parliamentary_preliminary",
             "revision": revision,
+            "ranking": [positions[team_id] for team_id in points],
             "speeches": speeches,
         },
     )
@@ -80,51 +82,59 @@ def test_standings_add_up_rounds() -> None:
         _save_result(
             client,
             debate_id=2,
-            points={1: (75, 75), 2: (80, 82), 3: (65, 65), 4: (70, 71)},
+            points={2: (80, 82), 1: (75, 75), 4: (70, 71), 3: (65, 65)},
         )
         response = client.get("/api/v1/tournaments/1/team-standings")
 
     assert response.status_code == http.HTTPStatus.OK
     assert response.json() == [
         {
-            "type": "british_parliamentary",
             "rank": 1,
             "team_id": 2,
-            "team_points": 5,
-            "speaker_points": 313,
-            "firsts": 1,
-            "seconds": 1,
-            "draw_strength": 14,
+            "debate_count": 2,
+            "scores": [
+                {"measure": "team_points", "value": 5},
+                {"measure": "speaker_points", "value": 313},
+                {"measure": "firsts", "value": 1},
+                {"measure": "seconds", "value": 1},
+                {"measure": "draw_strength", "value": 14},
+            ],
         },
         {
-            "type": "british_parliamentary",
             "rank": 2,
             "team_id": 1,
-            "team_points": 5,
-            "speaker_points": 311,
-            "firsts": 1,
-            "seconds": 1,
-            "draw_strength": 14,
+            "debate_count": 2,
+            "scores": [
+                {"measure": "team_points", "value": 5},
+                {"measure": "speaker_points", "value": 311},
+                {"measure": "firsts", "value": 1},
+                {"measure": "seconds", "value": 1},
+                {"measure": "draw_strength", "value": 14},
+            ],
         },
         {
-            "type": "british_parliamentary",
             "rank": 3,
             "team_id": 4,
-            "team_points": 1,
-            "speaker_points": 272,
-            "firsts": 0,
-            "seconds": 0,
-            "draw_strength": 22,
+            "debate_count": 2,
+            "scores": [
+                {"measure": "team_points", "value": 1},
+                {"measure": "speaker_points", "value": 272},
+                {"measure": "firsts", "value": 0},
+                {"measure": "seconds", "value": 0},
+                {"measure": "draw_strength", "value": 22},
+            ],
         },
         {
-            "type": "british_parliamentary",
             "rank": 4,
             "team_id": 3,
-            "team_points": 1,
-            "speaker_points": 271,
-            "firsts": 0,
-            "seconds": 0,
-            "draw_strength": 22,
+            "debate_count": 2,
+            "scores": [
+                {"measure": "team_points", "value": 1},
+                {"measure": "speaker_points", "value": 271},
+                {"measure": "firsts", "value": 0},
+                {"measure": "seconds", "value": 0},
+                {"measure": "draw_strength", "value": 22},
+            ],
         },
     ]
 
@@ -143,13 +153,13 @@ def test_correction_changes_standings() -> None:
         _save_result(
             client,
             debate_id=1,
-            points={1: (60, 60), 2: (75, 75), 3: (70, 70), 4: (65, 65)},
+            points={2: (75, 75), 3: (70, 70), 4: (65, 65), 1: (60, 60)},
             revision=saved["revision"],
         )
         standings = client.get("/api/v1/tournaments/1/team-standings").json()
 
     assert [team["team_id"] for team in standings] == [2, 3, 4, 1]
-    assert [team["team_points"] for team in standings] == [3, 2, 1, 0]
+    assert [team["scores"][0]["value"] for team in standings] == [3, 2, 1, 0]
 
 
 def test_elimination_rounds_do_not_count_towards_the_standings() -> None:
@@ -174,7 +184,10 @@ def test_elimination_rounds_do_not_count_towards_the_standings() -> None:
                 "eligibility": {"type": "every_team"},
             },
         )
-        client.put("/api/v1/break-categories/1/break", json={"team_ids": [1, 2, 3, 4]})
+        client.put(
+            "/api/v1/break-categories/1/break",
+            json={"team_ids": [1, 2, 3, 4], "ties": [[1, 2, 3, 4]]},
+        )
         client.post(
             "/api/v1/rounds",
             json={
@@ -207,7 +220,7 @@ def test_teams_are_level_before_any_results() -> None:
         _draw_round(client, 1)
         standings = client.get("/api/v1/tournaments/1/team-standings").json()
 
-    assert [(team["rank"], team["team_points"]) for team in standings] == [
+    assert [(team["rank"], team["scores"][0]["value"]) for team in standings] == [
         (1, 0),
         (1, 0),
         (1, 0),
@@ -230,13 +243,13 @@ def test_standings_leave_out_other_tournaments() -> None:
             json={
                 "name": "Zagreb Open",
                 "slug": "zagrebopen",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post("/api/v1/teams", json={"name": "Team 5", "tournament_id": 2})
         standings = client.get("/api/v1/tournaments/2/team-standings").json()
 
-    assert [(team["team_id"], team["team_points"]) for team in standings] == [(5, 0)]
+    assert [team["team_id"] for team in standings] == [5]
 
 
 def test_missing_tournament_has_no_standings() -> None:

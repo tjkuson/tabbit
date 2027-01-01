@@ -10,7 +10,11 @@ def _add_teams(client: TestClient) -> None:
     """Add four teams and a room. Speakers 1 and 2 are in team 1, and so on."""
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester IV", "slug": "iv", "format": "british_parliamentary"},
+        json={
+            "name": "Manchester IV",
+            "slug": "iv",
+            "regulations": {"format": "british_parliamentary"},
+        },
     )
     for team in ("Manchester A", "Imperial A", "Oxford A", "Zagreb A"):
         client.post("/api/v1/teams", json={"name": team, "tournament_id": 1})
@@ -36,13 +40,15 @@ def _save_result(
     debate_id: int,
     speeches: dict[int, list[dict[str, int]]],
 ) -> None:
-    """Save a result from the two speeches of each team, by the ID of the team."""
+    """Save a result from the two speeches of each team, from first place to last."""
     debate = client.get(f"/api/v1/debates/{debate_id}").json()
+    positions = {team_id: position for position, team_id in debate["team_ids"].items()}
     response = client.put(
         f"/api/v1/debates/{debate_id}/result",
         json={
             "type": "british_parliamentary_preliminary",
             "revision": 0,
+            "ranking": [positions[team_id] for team_id in speeches],
             "speeches": {
                 position: speeches[team_id]
                 for position, team_id in debate["team_ids"].items()
@@ -77,10 +83,10 @@ def test_speaker_standings_add_up_the_rounds() -> None:
             client,
             debate_id=2,
             speeches={
-                1: [{"speaker_id": 1, "points": 74}, {"speaker_id": 2, "points": 76}],
                 2: [{"speaker_id": 3, "points": 82}, {"speaker_id": 4, "points": 80}],
-                3: [{"speaker_id": 5, "points": 70}, {"speaker_id": 6, "points": 73}],
                 4: [{"speaker_id": 7, "points": 75}, {"speaker_id": 8, "points": 78}],
+                1: [{"speaker_id": 1, "points": 74}, {"speaker_id": 2, "points": 76}],
+                3: [{"speaker_id": 5, "points": 70}, {"speaker_id": 6, "points": 73}],
             },
         )
         response = client.get("/api/v1/tournaments/1/speaker-standings")
@@ -88,13 +94,15 @@ def test_speaker_standings_add_up_the_rounds() -> None:
     standings = response.json()
     assert response.status_code == http.HTTPStatus.OK
     assert standings[0] == {
-        "type": "british_parliamentary",
+        "type": "ranked",
         "rank": 1,
         "speaker_id": 3,
+        "ranked_by": "total",
         "total": 160,
-        "speeches": [
-            {"round_id": 2, "debate_id": 1, "points": 78},
-            {"round_id": 1, "debate_id": 2, "points": 82},
+        "average": 80,
+        "marks": [
+            {"round_id": 2, "debate_id": 1, "mark": 78},
+            {"round_id": 1, "debate_id": 2, "mark": 82},
         ],
     }
     assert [
@@ -145,35 +153,18 @@ def test_speakers_with_one_of_the_tags_are_ranked_among_themselves() -> None:
     ] == [(1, 4, 77), (2, 6, 74), (3, 8, 71)]
 
 
-def test_speaker_standings_leave_out_other_tournaments() -> None:
-    """Nobody has spoken, so the only speaker of the second tournament is first."""
+def test_speakers_are_listed_once_they_have_spoken() -> None:
+    """Someone who has given no speech has no average to be ranked by."""
     with http_client() as client:
-        for name, slug in (("Manchester IV", "iv"), ("Zagreb Open", "open")):
-            client.post(
-                "/api/v1/tournaments",
-                json={"name": name, "slug": slug, "format": "british_parliamentary"},
-            )
-        for team, tournament_id in (("Manchester A", 1), ("Zagreb A", 2)):
-            client.post(
-                "/api/v1/teams",
-                json={"name": team, "tournament_id": tournament_id},
-            )
-        for name, team_id in (("Emmeline Pankhurst", 1), ("Milka Trnina", 2)):
-            client.post(
-                "/api/v1/speakers",
-                json={"name": name, "team_id": team_id, "institution_id": None},
-            )
-        standings = client.get("/api/v1/tournaments/2/speaker-standings").json()
+        _add_teams(client)
+        client.post(
+            "/api/v1/rounds",
+            json={"name": "Round 1", "sequence": 1, "tournament_id": 1},
+        )
+        client.post("/api/v1/rounds/1/draw").raise_for_status()
+        standings = client.get("/api/v1/tournaments/1/speaker-standings").json()
 
-    assert standings == [
-        {
-            "type": "british_parliamentary",
-            "rank": 1,
-            "speaker_id": 2,
-            "total": 0,
-            "speeches": [],
-        },
-    ]
+    assert standings == []
 
 
 @pytest.mark.parametrize("standings", ["speaker-standings", "reply-standings"])

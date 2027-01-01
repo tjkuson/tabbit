@@ -1,6 +1,8 @@
 import html
 import http
+import json
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
@@ -59,11 +61,13 @@ def _finish_round(client: TestClient) -> None:
         4: [{"speaker_id": 7, "points": 74}, {"speaker_id": 8, "points": 74}],
     }
     team_ids = client.get("/api/v1/debates/1").json()["team_ids"]
+    positions = {team_id: position for position, team_id in team_ids.items()}
     client.put(
         "/api/v1/debates/1/result",
         json={
             "type": "british_parliamentary_preliminary",
             "revision": 0,
+            "ranking": [positions[team_id] for team_id in speeches],
             "speeches": {
                 position: speeches[team_id] for position, team_id in team_ids.items()
             },
@@ -81,6 +85,17 @@ def _add_open_break(client: TestClient, size: int) -> None:
             "multiple_breaks": "allowed",
             "eligible_teams": "every_team",
         },
+    )
+
+
+def _make_break(
+    client: TestClient, category_id: int, order: list[int]
+) -> httpx2.Response:
+    """Make a break of four with the teams in this order, wherever they are level."""
+    choice = {"team_ids": order[:4], "ties": [order]}
+    return client.post(
+        f"/tournaments/iv/breaks/{category_id}/break",
+        data={"choice": json.dumps(choice)},
     )
 
 
@@ -196,7 +211,7 @@ def test_size_is_fixed_once_the_break_is_made() -> None:
     with http_client() as client:
         _finish_round(client)
         _add_open_break(client, size=4)
-        client.post("/tournaments/iv/breaks/1/break", data={"team_ids": [1, 2, 3, 4]})
+        _make_break(client, 1, [1, 2, 3, 4])
         refused = client.post(
             "/tournaments/iv/breaks/1",
             data={
@@ -223,57 +238,63 @@ def test_category_is_deleted() -> None:
 
 
 def test_break_follows_the_standings() -> None:
-    """Teams break in the order of the standings, and in no other order."""
+    """The page proposes who breaks, and refuses anybody else."""
     with http_client() as client:
         _finish_round(client)
         _add_open_break(client, size=4)
-        refused = client.post(
-            "/tournaments/iv/breaks/1/break",
-            data={"team_ids": [4, 3, 2, 1]},
-        )
-        made = client.post(
-            "/tournaments/iv/breaks/1/break",
-            data={"team_ids": [1, 2, 3, 4]},
-        )
+        page = client.get("/tournaments/iv/breaks/1")
+        refused = _make_break(client, 1, [4, 3, 2, 1])
+        made = _make_break(client, 1, [1, 2, 3, 4])
 
+    assert "<h3>Proposed break</h3>" in page.text
+    assert "Check who breaks" not in page.text
     assert refused.status_code == http.HTTPStatus.CONFLICT
-    assert "These are not the best teams that can break" in refused.text
-    assert "Make the break again" in made.text
+    assert "The standings give another break since you opened the page." in refused.text
+    assert "Proposed break" in refused.text
+    assert "Make the break" not in made.text
 
 
 def test_level_teams_break_in_the_order_the_director_chooses() -> None:
-    """Teams that the standings cannot separate are offered for each seed they share."""
+    """The page asks for the order of level teams, and then says who breaks."""
+    category = "/tournaments/iv/breaks/1"
+    with http_client() as client:
+        _add_level_teams(
+            client, "Manchester A", "Imperial A", "Oxford A", "Zagreb A", "Zagreb B"
+        )
+        _add_open_break(client, size=4)
+        undecided = client.get(category)
+        repeated = client.get(category, params={"order": [4, 4, 2, 1, 5]})
+        decided = client.get(category, params={"order": [4, 3, 2, 1, 5]})
+        made = _make_break(client, 1, [4, 3, 2, 1, 5])
+        page = client.get(category)
+
+    assert "Teams level at rank 1</legend>" in undecided.text
+    assert undecided.text.count("Choose between the level teams") == 5
+    assert "Make the break" not in undecided.text
+    assert "Each of the level teams needs a place of its own." in repeated.text
+    assert "Make the break" not in repeated.text
+    assert '{"team_ids":[4,3,2,1],"ties":[[4,3,2,1,5]]}' in html.unescape(decided.text)
+    assert "Make the break</button>" in decided.text
+    assert made.status_code == http.HTTPStatus.OK
+    assert "Choose between the level teams" not in page.text
+    assert "New break" not in page.text
+
+
+def test_director_can_choose_another_order_for_level_teams() -> None:
+    """Until then, the page has the order that the break was made with."""
+    category = "/tournaments/iv/breaks/1"
     with http_client() as client:
         _add_level_teams(client, "Manchester A", "Imperial A", "Oxford A", "Zagreb A")
         _add_open_break(client, size=4)
-        offered = client.get("/tournaments/iv/breaks/1")
-        made = client.post(
-            "/tournaments/iv/breaks/1/break",
-            data={"team_ids": [4, 3, 2, 1]},
-        )
+        made = _make_break(client, 1, [4, 3, 2, 1])
+        changed = client.get(category, params={"order": [1, 2, 3, 4]})
 
-    assert '<select id="seed-1" name="team_ids" required>' in offered.text
-    assert offered.text.count("Choose between the level teams") == 4
-    assert '<option value="1" selected>' not in offered.text
-    zagreb = made.text.index("/tournaments/iv/teams/4")
-    manchester = made.text.index("/tournaments/iv/teams/1")
-    assert zagreb < manchester
-
-
-def test_break_is_made_again_from_the_order_the_director_chose() -> None:
-    """The form does not put level teams back in the order they were first offered."""
-    with http_client() as client:
-        _add_level_teams(client, "Manchester A", "Imperial A", "Oxford A", "Zagreb A")
-        _add_open_break(client, size=4)
-        made = client.post(
-            "/tournaments/iv/breaks/1/break",
-            data={"team_ids": [4, 3, 2, 1]},
-        )
-
-    first_seed = made.text.index('<select id="seed-1"')
-    second_seed = made.text.index('<select id="seed-2"')
+    first_place = made.text.index('<select id="place-1"')
+    second_place = made.text.index('<select id="place-2"')
     zagreb_chosen = made.text.index('<option value="4" selected>')
-    assert first_seed < zagreb_chosen < second_seed
+    assert first_place < zagreb_chosen < second_place
+    assert "<h3>New break</h3>" in changed.text
+    assert "Make the break again</button>" in changed.text
 
 
 def test_break_waits_for_the_preliminary_rounds() -> None:
@@ -290,10 +311,7 @@ def test_break_waits_for_the_preliminary_rounds() -> None:
         )
         _add_open_break(client, size=4)
         page = client.get("/tournaments/iv/breaks/1")
-        refused = client.post(
-            "/tournaments/iv/breaks/1/break",
-            data={"team_ids": [1, 2, 3, 4]},
-        )
+        refused = _make_break(client, 1, [1, 2, 3, 4])
 
     assert "has to be finished first" in page.text
     assert refused.status_code == http.HTTPStatus.CONFLICT
@@ -325,10 +343,7 @@ def test_exclusive_break_waits_for_the_earlier_one() -> None:
             },
         )
         page = client.get("/tournaments/iv/breaks/2")
-        refused = client.post(
-            "/tournaments/iv/breaks/2/break",
-            data={"team_ids": [1, 2, 3, 4]},
-        )
+        refused = _make_break(client, 2, [1, 2, 3, 4])
 
     assert "The break of every earlier category has to be made first." in page.text
     assert "Make the break" not in page.text
@@ -357,7 +372,7 @@ def test_exclusive_break_passes_over_teams_that_broke_earlier() -> None:
                 "eligible_teams": "every_team",
             },
         )
-        client.post("/tournaments/iv/breaks/1/break", data={"team_ids": [1, 2, 3, 4]})
+        _make_break(client, 1, [1, 2, 3, 4, 5])
         page = client.get("/tournaments/iv/breaks/2")
 
     assert page.text.count("<td>No, breaks in Open</td>") == 4
@@ -390,18 +405,15 @@ def test_break_names_a_team_that_is_in_a_later_break_that_is_drawn() -> None:
                 "eligible_teams": "every_team",
             },
         )
-        client.post("/tournaments/iv/breaks/1/break", data={"team_ids": [1, 2, 3, 4]})
-        client.post("/tournaments/iv/breaks/2/break", data={"team_ids": [5, 6, 7, 8]})
+        _make_break(client, 1, [1, 2, 3, 4, 5, 6, 7, 8])
+        _make_break(client, 2, [5, 6, 7, 8])
         client.post(
             "/tournaments/iv/rounds/elimination",
             data={"sequence": 1, "name": "Plate final"},
         )
         client.post("/tournaments/iv/breaks/2/rounds", data={"round_ids": [2]})
         client.post("/tournaments/iv/rounds/2/draw")
-        refused = client.post(
-            "/tournaments/iv/breaks/1/break",
-            data={"team_ids": [1, 2, 3, 5]},
-        )
+        refused = _make_break(client, 1, [1, 2, 3, 5, 4, 6, 7, 8])
 
     assert refused.status_code == http.HTTPStatus.CONFLICT
     assert "forbids multiple breaks: Manchester B." in refused.text
@@ -433,8 +445,8 @@ def test_exclusive_break_is_not_drawn_before_an_earlier_break_is_made() -> None:
                 "eligible_teams": "every_team",
             },
         )
-        client.post("/tournaments/iv/breaks/1/break", data={"team_ids": [1, 2, 3, 4]})
-        client.post("/tournaments/iv/breaks/2/break", data={"team_ids": [5, 6, 7, 8]})
+        _make_break(client, 1, [1, 2, 3, 4, 5, 6, 7, 8]).raise_for_status()
+        _make_break(client, 2, [5, 6, 7, 8]).raise_for_status()
         client.post("/tournaments/iv/breaks/1/break/delete")
         client.post(
             "/tournaments/iv/rounds/elimination",
@@ -448,8 +460,9 @@ def test_exclusive_break_is_not_drawn_before_an_earlier_break_is_made() -> None:
     assert refused.status_code == http.HTTPStatus.CONFLICT
 
 
-def test_overtaken_break_does_not_decide_between_level_teams() -> None:
-    """Each seed that level teams share starts unchosen when the break is made again."""
+def test_exclusive_break_is_not_drawn_while_an_earlier_break_is_out_of_date() -> None:
+    """Imperial B is in the ESL break, but it would break in the Open now."""
+    esl_final = "/tournaments/iv/rounds/2"
     with http_client() as client:
         _add_level_teams(
             client,
@@ -458,14 +471,60 @@ def test_overtaken_break_does_not_decide_between_level_teams() -> None:
             "Oxford A",
             "Zagreb A",
             "Manchester B",
+            "Imperial B",
+            "Oxford B",
+            "Zagreb B",
+            "Belgrade A",
         )
+        client.post("/tournaments/iv/rooms", data={"names": "Room 3.204"})
         _add_open_break(client, size=4)
-        client.post("/tournaments/iv/breaks/1/break", data={"team_ids": [4, 3, 2, 1]})
-        page = client.post(
-            "/tournaments/iv/breaks/1/excluded-teams",
-            data={"team_id": 1},
+        client.post(
+            "/tournaments/iv/breaks",
+            data={
+                "name": "ESL",
+                "sequence": 2,
+                "size": 4,
+                "multiple_breaks": "forbidden",
+                "eligible_teams": "every_team",
+            },
+        )
+        _make_break(client, 1, [1, 2, 3, 4, 5, 6, 7, 8, 9]).raise_for_status()
+        _make_break(client, 2, [5, 6, 7, 8, 9]).raise_for_status()
+        client.post(
+            "/tournaments/iv/rounds/elimination",
+            data={"sequence": 1, "name": "ESL final"},
+        )
+        client.post("/tournaments/iv/breaks/2/rounds", data={"round_ids": [2]})
+        client.post("/tournaments/iv/breaks/1/excluded-teams", data={"team_id": 1})
+        page = client.get(esl_final)
+        refused = client.post(f"{esl_final}/draw")
+        kept = client.post(
+            f"{esl_final}/draw",
+            data={"kept_breaks": '{"break_category_id":1,"team_ids":[1,2,3,4]}'},
         )
 
+    assert "The Open break (Manchester A, Imperial A, Oxford A, Zagreb A)" in page.text
+    assert "The ESL break" not in page.text
+    assert "Draw ESL final with the break as made" in page.text
+    assert refused.status_code == http.HTTPStatus.CONFLICT
+    assert "Enter result" in kept.text
+
+
+def test_break_does_not_decide_between_teams_that_have_become_level() -> None:
+    """Its only round separated them, and is deleted after the break is made."""
+    with http_client() as client:
+        _finish_round(client)
+        _add_open_break(client, size=4)
+        _make_break(client, 1, [1, 2, 3, 4]).raise_for_status()
+        client.delete(
+            "/api/v1/debates/1/result",
+            params={"revision": 1},
+        ).raise_for_status()
+        client.delete("/api/v1/rounds/1/draw").raise_for_status()
+        client.delete("/api/v1/rounds/1").raise_for_status()
+        page = client.get("/tournaments/iv/breaks/1")
+
+    assert "This break no longer follows the standings" in page.text
     assert page.text.count("Choose between the level teams") == 4
 
 
@@ -474,18 +533,24 @@ def test_made_break_is_pointed_out_when_a_team_is_excluded() -> None:
     with http_client() as client:
         _finish_round(client)
         _add_open_break(client, size=4)
-        client.post("/tournaments/iv/breaks/1/break", data={"team_ids": [1, 2, 3, 4]})
+        _make_break(client, 1, [1, 2, 3, 4])
         excluded = client.post(
             "/tournaments/iv/breaks/1/excluded-teams",
             data={"team_id": 1},
         )
         back_in = client.post("/tournaments/iv/breaks/1/excluded-teams/1/delete")
 
-    assert "These are no longer the best teams that can break." in excluded.text
+    assert (
+        "This break no longer follows the standings and the tournament's rules."
+        in excluded.text
+    )
     assert "Manchester A</a> (can no longer break here)" in excluded.text
     assert "<td>No, excluded</td>" in excluded.text
     assert "Include Manchester A" in excluded.text
-    assert "These are no longer the best teams that can break." not in back_in.text
+    assert (
+        "This break no longer follows the standings and the tournament's rules."
+        not in back_in.text
+    )
 
 
 def test_break_that_a_corrected_result_has_overtaken_is_drawn_if_it_stands() -> None:
@@ -494,24 +559,26 @@ def test_break_that_a_corrected_result_has_overtaken_is_drawn_if_it_stands() -> 
     with http_client() as client:
         _finish_round(client)
         _add_open_break(client, size=4)
-        client.post("/tournaments/iv/breaks/1/break", data={"team_ids": [1, 2, 3, 4]})
+        _make_break(client, 1, [1, 2, 3, 4])
         client.post(
             "/tournaments/iv/rounds/elimination",
             data={"sequence": 1, "name": "Final"},
         )
         client.post("/tournaments/iv/breaks/1/rounds", data={"round_ids": [2]})
         speeches = {
-            1: [{"speaker_id": 1, "points": 70}, {"speaker_id": 2, "points": 70}],
             2: [{"speaker_id": 3, "points": 78}, {"speaker_id": 4, "points": 78}],
             3: [{"speaker_id": 5, "points": 76}, {"speaker_id": 6, "points": 76}],
             4: [{"speaker_id": 7, "points": 74}, {"speaker_id": 8, "points": 74}],
+            1: [{"speaker_id": 1, "points": 70}, {"speaker_id": 2, "points": 70}],
         }
         team_ids = client.get("/api/v1/debates/1").json()["team_ids"]
+        positions = {team_id: position for position, team_id in team_ids.items()}
         client.put(
             "/api/v1/debates/1/result",
             json={
                 "type": "british_parliamentary_preliminary",
                 "revision": 1,
+                "ranking": [positions[team_id] for team_id in speeches],
                 "speeches": {
                     position: speeches[team_id]
                     for position, team_id in team_ids.items()
@@ -526,24 +593,35 @@ def test_break_that_a_corrected_result_has_overtaken_is_drawn_if_it_stands() -> 
 
     assert refused.status_code == http.HTTPStatus.CONFLICT
     assert (
-        "The Open break (Manchester A, Imperial A, Oxford A, Zagreb A) no longer has "
-        "the best teams"
+        "The Open break (Manchester A, Imperial A, Oxford A, Zagreb A) no longer "
+        "follows the standings and the tournament's rules"
     ) in refused.text
     assert f'name="kept_breaks" value="{kept_break}"' in html.unescape(refused.text)
     assert "Draw Final with the break as made" in refused.text
     assert "Enter result" in drawn.text
 
 
-def test_team_that_breaks_stays_a_competing_team() -> None:
+@pytest.mark.parametrize(
+    "team_id",
+    [
+        pytest.param(1, id="breaks"),
+        pytest.param(5, id="was in a tie for the last place"),
+    ],
+)
+def test_team_that_a_break_names_keeps_its_kind(team_id: int) -> None:
     """Its page does not offer to make it a swing team, which could not break."""
+    team = f"/tournaments/iv/teams/{team_id}"
     with http_client() as client:
-        _add_level_teams(client, "Manchester A", "Imperial A", "Oxford A", "Zagreb A")
+        _add_level_teams(
+            client, "Manchester A", "Imperial A", "Oxford A", "Zagreb A", "Zagreb B"
+        )
         _add_open_break(client, size=4)
-        client.post("/tournaments/iv/breaks/1/break", data={"team_ids": [1, 2, 3, 4]})
-        page = client.get("/tournaments/iv/teams/1")
-        refused = client.post("/tournaments/iv/teams/1/kind", data={"kind": "swing"})
+        _make_break(client, 1, [1, 2, 3, 4, 5])
+        page = client.get(team)
+        refused = client.post(f"{team}/kind", data={"kind": "swing"})
 
     assert "Save kind" not in page.text
+    assert "Delete Zagreb B" not in page.text
     assert refused.status_code == http.HTTPStatus.CONFLICT
 
 
@@ -552,7 +630,7 @@ def test_break_is_deleted() -> None:
     with http_client() as client:
         _finish_round(client)
         _add_open_break(client, size=4)
-        client.post("/tournaments/iv/breaks/1/break", data={"team_ids": [1, 2, 3, 4]})
+        _make_break(client, 1, [1, 2, 3, 4])
         response = client.post("/tournaments/iv/breaks/1/break/delete")
 
     assert "Make the break</button>" in response.text
@@ -563,17 +641,17 @@ def test_break_is_deleted() -> None:
     [
         ("/tournaments/iv/breaks/1/delete", {}),
         ("/tournaments/iv/breaks/1/rounds", {"round_ids": []}),
-        ("/tournaments/iv/breaks/1/break", {"team_ids": [4, 3, 2, 1]}),
+        ("/tournaments/iv/breaks/1/break", {"choice": '{"team_ids": [], "ties": []}'}),
         ("/tournaments/iv/breaks/1/break/delete", {}),
     ],
 )
-def test_drawn_break_is_kept(path: str, fields: dict[str, list[int]]) -> None:
+def test_drawn_break_is_kept(path: str, fields: dict[str, object]) -> None:
     """A break whose first round is drawn keeps its teams, its rounds, and itself."""
     with http_client() as client:
         _add_level_teams(client, "Manchester A", "Imperial A", "Oxford A", "Zagreb A")
         client.post("/tournaments/iv/rooms", data={"names": "Room 3.204"})
         _add_open_break(client, size=4)
-        client.post("/tournaments/iv/breaks/1/break", data={"team_ids": [1, 2, 3, 4]})
+        _make_break(client, 1, [1, 2, 3, 4])
         client.post(
             "/tournaments/iv/rounds/elimination",
             data={"sequence": 1, "name": "Final"},
@@ -594,7 +672,7 @@ def test_category_is_not_offered_a_round_that_is_drawn() -> None:
         _add_level_teams(client, "Manchester A", "Imperial A", "Oxford A", "Zagreb A")
         client.post("/tournaments/iv/rooms", data={"names": "Room 3.204"})
         _add_open_break(client, size=4)
-        client.post("/tournaments/iv/breaks/1/break", data={"team_ids": [1, 2, 3, 4]})
+        _make_break(client, 1, [1, 2, 3, 4])
         client.post(
             "/tournaments/iv/rounds/elimination",
             data={"sequence": 1, "name": "Final"},

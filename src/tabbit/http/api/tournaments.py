@@ -15,24 +15,32 @@ from tabbit.database.operations import room as room_crud
 from tabbit.database.operations import standings as standings_crud
 from tabbit.database.operations import tournament as crud
 from tabbit.database.operations.draw_schedule import get_draw_schedule
+from tabbit.database.operations.draw_schedule import list_draw_schedules
 from tabbit.database.operations.room import TabbitRoomOrderError
-from tabbit.database.operations.tournament import TabbitSettingNotInFormatError
 from tabbit.database.operations.tournament import TabbitSlugTakenError
-from tabbit.database.operations.wsdc import TabbitBallotCountInUseError
-from tabbit.database.operations.wsdc import TabbitDrawMethodInUseError
 from tabbit.database.schemas import tournament as db_schemas
 from tabbit.database.session import SessionDep
-from tabbit.debating.formats import TabbitNoRepliesError
+from tabbit.debating.format_rules import TabbitNoRepliesError
+from tabbit.debating.formats.australs import TabbitTotalsCannotDifferError
 from tabbit.debating.judges import TabbitJudgesNotFoundError
+from tabbit.debating.regulations import TabbitBallotCountInUseError
+from tabbit.debating.regulations import TabbitBreakRuleInUseError
+from tabbit.debating.regulations import TabbitDrawMethodInUseError
+from tabbit.debating.regulations import TabbitGivenMarksNotAllowedError
+from tabbit.debating.regulations import TabbitOtherFormatError
+from tabbit.debating.speeches import SpeechKind
 from tabbit.http.api.created import created_response
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.problems import BallotCountInUse
+from tabbit.http.api.problems import BreakRuleInUse
 from tabbit.http.api.problems import DrawMethodInUse
+from tabbit.http.api.problems import GivenMarksNotAllowed
 from tabbit.http.api.problems import JudgesNotFound
+from tabbit.http.api.problems import OtherFormat
 from tabbit.http.api.problems import RefusalError
 from tabbit.http.api.problems import RoomOrderMismatch
-from tabbit.http.api.problems import SettingNotInFormat
 from tabbit.http.api.problems import SlugTaken
+from tabbit.http.api.problems import TotalsCannotDiffer
 from tabbit.http.api.problems import conflict_response
 from tabbit.http.api.problems import not_found_response
 from tabbit.http.api.schemas.breaks import JudgeBreak
@@ -43,14 +51,11 @@ from tabbit.http.api.schemas.room import RoomOrder
 from tabbit.http.api.schemas.standings import SpeakerStanding
 from tabbit.http.api.schemas.standings import SpeakerStandingsQuery
 from tabbit.http.api.schemas.standings import TeamStanding
-from tabbit.http.api.schemas.standings import speaker_standing_from_schema
-from tabbit.http.api.schemas.standings import team_standing_from_schema
+from tabbit.http.api.schemas.standings import speaker_standing_from_domain
 from tabbit.http.api.schemas.tournament import ListTournamentsQuery
 from tabbit.http.api.schemas.tournament import Tournament
 from tabbit.http.api.schemas.tournament import TournamentCreate
 from tabbit.http.api.schemas.tournament import TournamentPatch
-from tabbit.http.api.schemas.tournament import tournament_create_to_schema
-from tabbit.http.api.schemas.tournament import tournament_from_schema
 
 tournaments_router: Final = APIRouter(
     prefix="/tournaments",
@@ -63,7 +68,7 @@ async def _with_draw_schedule(
     tournament: db_schemas.Tournament,
 ) -> Tournament:
     schedule = await get_draw_schedule(session, tournament.id)
-    return tournament_from_schema(tournament, schedule)
+    return Tournament.from_schema(tournament, schedule)
 
 
 @tournaments_router.post(
@@ -78,10 +83,7 @@ async def create_tournament(
     session: SessionDep,
 ) -> Tournament:
     try:
-        db_tournament = await crud.create_tournament(
-            session,
-            tournament_create_to_schema(tournament),
-        )
+        db_tournament = await crud.create_tournament(session, tournament.to_schema())
     except TabbitSlugTakenError as exc:
         raise RefusalError(SlugTaken()) from exc
 
@@ -125,9 +127,12 @@ async def delete_tournament(
     responses=not_found_response("tournament")
     | conflict_response(
         SlugTaken,
-        SettingNotInFormat,
+        OtherFormat,
         DrawMethodInUse,
         BallotCountInUse,
+        TotalsCannotDiffer,
+        GivenMarksNotAllowed,
+        BreakRuleInUse,
     ),
 )
 async def patch_tournament(
@@ -135,20 +140,27 @@ async def patch_tournament(
     tournament_patch: TournamentPatch,
     session: SessionDep,
 ) -> Tournament:
-    db_patch = tournament_patch.to_schema()
+    before = await crud.get_tournament(session, tournament_id)
+    if before is None:
+        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
+
     try:
+        db_patch = tournament_patch.to_schema(before.regulations)
         db_tournament = await crud.patch_tournament(session, tournament_id, db_patch)
     except TabbitSlugTakenError as exc:
         raise RefusalError(SlugTaken()) from exc
-    except TabbitSettingNotInFormatError as exc:
-        raise RefusalError(SettingNotInFormat()) from exc
+    except TabbitOtherFormatError as exc:
+        raise RefusalError(OtherFormat()) from exc
     except TabbitDrawMethodInUseError as exc:
         raise RefusalError(DrawMethodInUse()) from exc
     except TabbitBallotCountInUseError as exc:
         raise RefusalError(BallotCountInUse()) from exc
-    if db_tournament is None:
-        raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
-
+    except TabbitTotalsCannotDifferError as exc:
+        raise RefusalError(TotalsCannotDiffer()) from exc
+    except TabbitGivenMarksNotAllowedError as exc:
+        raise RefusalError(GivenMarksNotAllowed()) from exc
+    except TabbitBreakRuleInUseError as exc:
+        raise RefusalError(BreakRuleInUse()) from exc
     return await _with_draw_schedule(session, db_tournament)
 
 
@@ -162,16 +174,14 @@ async def list_team_standings(
 ) -> list[TeamStanding]:
     """Rank every team using the preliminary results saved so far.
 
-    British Parliamentary teams are ranked by team points, then speaker points, then
-    firsts, then seconds, then draw strength. WSDC teams are ranked by wins, then
-    ballots, counted as the tournament's `ballot_count` says, then average score. A
-    swing team is ranked with the others.
+    Each team's `scores` say what the tournament's format ranks teams by. A swing team
+    is ranked with the others.
     """
     if await crud.get_tournament(session, tournament_id) is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
 
     standings = await standings_crud.list_team_standings(session, tournament_id)
-    return [team_standing_from_schema(entry.standing) for entry in standings]
+    return [TeamStanding.from_domain(entry.standing) for entry in standings]
 
 
 @tournaments_router.get(
@@ -183,12 +193,12 @@ async def list_speaker_standings(
     query: Annotated[SpeakerStandingsQuery, Query()],
     session: SessionDep,
 ) -> list[SpeakerStanding]:
-    """Rank speakers, using the preliminary results saved so far.
+    """Rank speakers by their main speeches, using the preliminary results so far.
 
-    British Parliamentary speakers are ranked by total points. If one gives both of
-    their team's speeches, only the better one counts. WSDC speakers are ranked by
-    the average score of their substantive speeches, without any substitute speeches,
-    and one who has given none is left out. Nobody on a swing team is ranked.
+    British Parliamentary speakers are ranked by their total, and those of the other
+    formats by their average. A WSDC speech given as a substitute does not count.
+    Speakers who have given no speech that counts are left out, and so is everybody on
+    a swing team.
     """
     if await crud.get_tournament(session, tournament_id) is None:
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
@@ -196,9 +206,10 @@ async def list_speaker_standings(
     standings = await standings_crud.list_speaker_standings(
         session,
         tournament_id,
+        SpeechKind.SUBSTANTIVE,
         query.tag_ids,
     )
-    return [speaker_standing_from_schema(ranked.standing) for ranked in standings]
+    return [speaker_standing_from_domain(ranked.standing) for ranked in standings]
 
 
 @tournaments_router.get(
@@ -215,9 +226,10 @@ async def list_reply_standings(
         raise HTTPException(http.HTTPStatus.NOT_FOUND, "Tournament not found.")
 
     try:
-        standings = await standings_crud.list_reply_standings(
+        standings = await standings_crud.list_speaker_standings(
             session,
             tournament_id,
+            SpeechKind.REPLY,
             query.tag_ids,
         )
     except TabbitNoRepliesError as exc:
@@ -225,7 +237,7 @@ async def list_reply_standings(
             http.HTTPStatus.NOT_FOUND,
             "This tournament's format does not have reply speeches.",
         ) from exc
-    return [speaker_standing_from_schema(ranked.standing) for ranked in standings]
+    return [speaker_standing_from_domain(ranked.standing) for ranked in standings]
 
 
 @tournaments_router.get(
@@ -277,8 +289,9 @@ async def list_tournaments(
     session: SessionDep,
 ) -> list[Tournament]:
     db_tournaments = await crud.list_tournaments(session, slug=query.slug)
+    schedules = await list_draw_schedules(session, db_tournaments)
     return [
-        await _with_draw_schedule(session, db_tournament)
+        Tournament.from_schema(db_tournament, schedules[db_tournament.id])
         for db_tournament in db_tournaments
     ]
 

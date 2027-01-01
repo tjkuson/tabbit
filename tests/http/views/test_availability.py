@@ -77,6 +77,7 @@ def _save_first_result(client: TestClient) -> None:
         json={
             "type": "british_parliamentary_preliminary",
             "revision": 0,
+            "ranking": [*points],
             "speeches": speeches,
         },
     ).raise_for_status()

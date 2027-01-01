@@ -13,10 +13,10 @@ from pydantic import model_validator
 from tabbit.database.schemas import judge as db_schemas
 from tabbit.debating import judges
 from tabbit.debating import panels
-from tabbit.debating.debates import DebateId
 from tabbit.debating.judges import Availability
 from tabbit.debating.judges import ConflictLevel
 from tabbit.debating.judges import JudgeRole
+from tabbit.debating.rounds import DebateId
 from tabbit.http.api.schemas.conflict import Conflict
 from tabbit.http.api.schemas.conflict import ConflictWithJudgeReason
 from tabbit.http.api.schemas.conflict import ConflictWithSpeakerReason

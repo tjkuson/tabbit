@@ -6,8 +6,6 @@ from tabbit.debating.formats import Format
 from tabbit.debating.formats import Regulations
 from tabbit.debating.judges import PanelInstitutionRule
 from tabbit.debating.judges import SameInstitutionRule
-from tabbit.debating.wsdc import BallotCount
-from tabbit.debating.wsdc import DrawMethod
 from tabbit.sentinel import Unset
 
 
@@ -46,5 +44,4 @@ class TournamentPatch:
     same_institution_rule: SameInstitutionRule | Unset = Unset
     panel_institution_rule: PanelInstitutionRule | Unset = Unset
     feedback_expectations: FeedbackExpectations | Unset = Unset
-    draw_method: DrawMethod | Unset = Unset
-    ballot_count: BallotCount | Unset = Unset
+    regulations: Regulations | Unset = Unset

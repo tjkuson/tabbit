@@ -5,15 +5,15 @@ from typing import Self
 from typing import assert_never
 from typing import final
 
-from tabbit.debating.debates import AnyPosition
-from tabbit.debating.debates import DebateId
-from tabbit.debating.debates import TeamPositions
+from tabbit.debating.formats import AnyPosition
+from tabbit.debating.formats import TeamPositions
 from tabbit.debating.judges import JudgeId
 from tabbit.debating.judges import JudgeRole
 from tabbit.debating.panels import Place
 from tabbit.debating.panels import Seat
 from tabbit.debating.panels import Unplaced
 from tabbit.debating.positions import BracketPlace
+from tabbit.debating.rounds import DebateId
 from tabbit.debating.rounds import TabbitOtherDrawError
 
 DeletedTeam = sentinel("DeletedTeam")

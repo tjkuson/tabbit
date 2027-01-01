@@ -107,7 +107,7 @@ class Proposal(BaseModel):
         description=(
             "The debates that are still to be held, from the most important. In a "
             "preliminary round, that is the one whose teams have the most team "
-            "points between them in British Parliamentary, or the most wins in WSDC. "
+            "points or wins between them. "
             "The debates of an elimination round are as important as each other. "
             "Those that are as important as each other are listed together, in the "
             "order of the tournament's list of rooms."

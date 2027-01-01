@@ -3,7 +3,7 @@
 <p>Check this against the paper ballot:</p>
 <ul>
     {% for position, team in debate.teams.items() %}
-    {% set first, second = checked.speeches[position] %}
+    {% set first, second = checked.speeches.of(position) %}
     <li>
         {{ position_name(position) }}, {{ team.name }}: {{ ranking[team.id] }}
         {% if first.speaker_id == second.speaker_id %}<strong>(one speaker gave both speeches)</strong>{% endif %}

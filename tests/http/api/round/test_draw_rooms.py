@@ -12,7 +12,7 @@ def _draw_two_debates(client: TestClient) -> None:
         json={
             "name": "Manchester IV",
             "slug": "manchesteriv",
-            "format": "british_parliamentary",
+            "regulations": {"format": "british_parliamentary"},
         },
     )
     for team_id in range(1, 9):
@@ -51,6 +51,7 @@ def _save_first_result(client: TestClient) -> None:
         json={
             "type": "british_parliamentary_preliminary",
             "revision": 0,
+            "ranking": [*points],
             "speeches": speeches,
         },
     ).raise_for_status()
@@ -140,7 +141,7 @@ def test_debate_cannot_move_to_another_tournament() -> None:
             json={
                 "name": "Zagreb Open",
                 "slug": "zagrebopen",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post("/api/v1/rooms", json={"name": "Room 1", "tournament_id": 2})
@@ -217,7 +218,7 @@ def test_round_without_a_draw_has_no_debate_rooms() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "manchesteriv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post(

@@ -13,7 +13,7 @@ def _add_judges(client: TestClient) -> None:
         json={
             "name": "Manchester IV",
             "slug": "manchesteriv",
-            "format": "british_parliamentary",
+            "regulations": {"format": "british_parliamentary"},
         },
     )
     for name in ("Ada Lovelace", "Emmeline Pankhurst"):
@@ -52,7 +52,10 @@ def _draw_the_final(client: TestClient) -> None:
             "eligibility": {"type": "every_team"},
         },
     )
-    client.put("/api/v1/break-categories/1/break", json={"team_ids": [1, 2, 3, 4]})
+    client.put(
+        "/api/v1/break-categories/1/break",
+        json={"team_ids": [1, 2, 3, 4], "ties": [[1, 2, 3, 4]]},
+    )
     client.post(
         "/api/v1/rounds",
         json={
@@ -90,7 +93,7 @@ def test_judge_of_another_tournament_cannot_break() -> None:
             json={
                 "name": "Zagreb Open",
                 "slug": "open",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post(

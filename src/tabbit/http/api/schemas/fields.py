@@ -19,6 +19,13 @@ type NonBlankStr = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1),
 ]
+# This is not a `type` alias because Pydantic would not combine it with the limits that
+# a field adds.
+HalfMark = Annotated[
+    float,
+    Strict(),
+    Field(multiple_of=0.5, allow_inf_nan=False),
+]
 type DebateRevision = Annotated[
     StrictNonNegativeInt64,
     Field(

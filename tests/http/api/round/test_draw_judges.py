@@ -15,7 +15,7 @@ def _draw_one_debate(client: TestClient) -> None:
         json={
             "name": "Manchester IV",
             "slug": "manchesteriv",
-            "format": "british_parliamentary",
+            "regulations": {"format": "british_parliamentary"},
         },
     )
     client.post("/api/v1/institutions", json={"name": "Manchester", "tournament_id": 1})
@@ -54,7 +54,7 @@ def _draw_two_debates(client: TestClient) -> None:
         json={
             "name": "Manchester IV",
             "slug": "manchesteriv",
-            "format": "british_parliamentary",
+            "regulations": {"format": "british_parliamentary"},
         },
     )
     for team_id in range(1, 9):
@@ -250,6 +250,7 @@ def _save_result(client: TestClient) -> None:
         json={
             "type": "british_parliamentary_preliminary",
             "revision": 0,
+            "ranking": [*points],
             "speeches": speeches,
         },
     ).raise_for_status()
@@ -932,7 +933,7 @@ def test_judge_from_another_tournament_cannot_join_a_debate() -> None:
             json={
                 "name": "Imperial IV",
                 "slug": "imperialiv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post(
@@ -1340,7 +1341,7 @@ def test_round_without_a_draw_has_no_judge_places() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "manchesteriv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post(

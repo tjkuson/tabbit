@@ -9,7 +9,6 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from tabbit.debating.debates import DebateId
 from tabbit.debating.judges import AcceptedConflictWithSpeaker
 from tabbit.debating.judges import ConflictLevel
 from tabbit.debating.judges import ConflictWithJudge
@@ -36,6 +35,7 @@ from tabbit.debating.proposals import PassedOver
 from tabbit.debating.proposals import Proposal
 from tabbit.debating.proposals import TabbitJudgeScoreError
 from tabbit.debating.proposals import debates_by_importance
+from tabbit.debating.rounds import DebateId
 from tabbit.debating.rounds import DebateStatus
 
 
@@ -938,7 +938,7 @@ def test_debates_are_as_important_as_the_points_of_their_teams() -> None:
     """Debates whose teams have as many points between them are equally important."""
     by_importance = debates_by_importance(
         {DebateId(20): [2, 5], DebateId(30): [1, 6], DebateId(40): [3, 4]},
-        points={1: 3, 2: 3, 3: 2, 4: 2, 5: 0, 6: 0},
+        brackets={1: 3, 2: 3, 3: 2, 4: 2, 5: 0, 6: 0},
     )
 
     assert by_importance == [[DebateId(40)], [DebateId(20), DebateId(30)]]

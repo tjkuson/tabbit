@@ -1,4 +1,5 @@
 import http
+import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -38,9 +39,10 @@ def _make_open_break(client: TestClient, *teams: str) -> None:
             "eligible_teams": "every_team",
         },
     )
+    team_ids = [*range(1, len(teams) + 1)]
     client.post(
         "/tournaments/iv/breaks/1/break",
-        data={"team_ids": list(range(1, len(teams) + 1))},
+        data={"choice": json.dumps({"team_ids": team_ids, "ties": [team_ids]})},
     )
 
 
@@ -212,7 +214,10 @@ def test_team_in_two_categories_stops_the_round_that_they_share() -> None:
                 "eligible_teams": "every_team",
             },
         )
-        client.post("/tournaments/iv/breaks/2/break", data={"team_ids": [1, 2, 3, 4]})
+        client.post(
+            "/tournaments/iv/breaks/2/break",
+            data={"choice": '{"team_ids": [1, 2, 3, 4], "ties": [[1, 2, 3, 4]]}'},
+        )
         client.post(
             "/tournaments/iv/rounds/elimination",
             data={"sequence": 1, "name": "Finals"},
@@ -375,9 +380,14 @@ def test_drawn_break_is_not_pointed_out_before_its_later_rounds() -> None:
         category = client.get("/tournaments/iv/breaks/1")
         final = client.get("/tournaments/iv/rounds/3")
 
-    assert "These are no longer the best teams that can break." in category.text
+    assert (
+        "This break no longer follows the standings and the tournament's rules."
+        in category.text
+    )
     assert "Draw Final" in final.text
-    assert "no longer has the best teams that can break." not in final.text
+    assert (
+        "no longer follows the standings and the tournament's rules." not in final.text
+    )
 
 
 @pytest.mark.parametrize(
@@ -577,7 +587,9 @@ def test_round_waits_while_a_team_of_its_break_cannot_break() -> None:
 
     assert "a team of its break can no longer break in it." in page.text
     assert "Draw Final" not in page.text
-    assert "no longer has the best teams that can break." not in page.text
+    assert (
+        "no longer follows the standings and the tournament's rules." not in page.text
+    )
 
 
 def test_elimination_round_with_another_name_does_not_take_the_same_place() -> None:

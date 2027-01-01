@@ -8,27 +8,26 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tabbit.database import models
-from tabbit.database.operations import (
-    british_parliamentary as british_parliamentary_crud,
-)
-from tabbit.database.operations import wsdc as wsdc_crud
 from tabbit.database.operations.drawn_rounds import is_any_round_drawn
 from tabbit.database.operations.feedback import has_feedback
+from tabbit.database.operations.formats import new_result
 from tabbit.database.operations.revision import check_revision
 from tabbit.database.operations.revision import record_change
 from tabbit.database.operations.round import TabbitLaterRoundDrawnError
 from tabbit.database.schemas.debate import DebateDetails
 from tabbit.database.schemas.round import Round
-from tabbit.debating import british_parliamentary
-from tabbit.debating import wsdc
-from tabbit.debating.debates import Debate
-from tabbit.debating.debates import Result
-from tabbit.debating.debates import decide
 from tabbit.debating.feedback import TabbitDebateHasFeedbackError
+from tabbit.debating.formats import Debate
+from tabbit.debating.formats import Result
+from tabbit.debating.formats import australs
+from tabbit.debating.formats import british_parliamentary
+from tabbit.debating.formats import decide
+from tabbit.debating.formats import kind_of
+from tabbit.debating.formats import wsdc
 from tabbit.debating.rounds import RoundKind
 
 
-async def check_result(
+async def decide_debate(
     session: AsyncSession,
     details: DebateDetails,
     result: Result,
@@ -38,59 +37,39 @@ async def check_result(
     """Decide a debate by a result that can be saved, without saving it.
 
     `details` must have been read in the same transaction. `revision` is the revision
-    of the debate that this changes. It does not matter if the debate has the same
-    result already.
+    of the debate that this changes. Sending the last change to the debate again gives
+    the debate as it is.
 
     Raises:
-        TabbitResultKindError: If the result is not of the kind that the debate
-            takes.
-        TabbitAdvancingCountError: If the result does not name as many teams as
-            advance from the debate.
-        TabbitNoWinnerError: If the result is a walkover that leaves an elimination
-            debate without a winner.
-        TabbitSidesNotSetError: If a panel is said to have decided the debate before
-            the toss for sides.
-        TabbitTeamWithdrewError: If the debate is a forfeit.
-        TabbitTeamNotInDebateError: If the result says that a team was absent, and
-            it is not in the debate.
         TabbitDebateChangedError: If the debate has a different revision.
-        TabbitSpeakerNotOnTeamError: If a speaker is not on the team that they
-            spoke for.
-        TabbitJudgesWithoutVoteError: If a judge who has no vote in the debate is said
-            to have given a ballot, or to have been absent when its last result did not
-            say so.
-        TabbitJudgesWithoutBallotError: If a judge who has a vote is said to have done
-            neither.
-        TabbitDebateHasFeedbackError: If the result is a walkover, and somebody has
-            given feedback on the debate.
+        TabbitDebateHasFeedbackError: If the result says that the debate was not held,
+            and somebody has given feedback on it.
         TabbitLaterRoundDrawnError: If the category's next round has been drawn, and
             the result changes which teams advance to it.
-    """
-    decided = decide(details.debate, result)
-    if decided == details.debate:
-        return decided
-    check_revision(details, revision)
 
-    match result:
-        case british_parliamentary.PreliminaryResult():
-            british_parliamentary_crud.check_preliminary_result(details, result)
-        case british_parliamentary.EliminationResult():
-            pass
-        case wsdc.PanelDecision():
-            await wsdc_crud.check_panel_decision(session, details, result)
-        case wsdc.Walkover():
-            if await has_feedback(session, details.id):
-                raise TabbitDebateHasFeedbackError
-        case _:  # pragma: no cover
-            assert_never(result)
+    It also raises what `tabbit.debating.formats.decide` does.
+    """
+    if _is_last_change(details, result, revision):
+        return details.debate
+
+    check_revision(details, revision)
+    decided = decide(details.debate, result, details.roster)
+    if kind_of(result).is_absence and await has_feedback(session, details.id):
+        raise TabbitDebateHasFeedbackError
 
     match decided:
-        case british_parliamentary.PreliminaryDebate() | wsdc.PreliminaryDebate():
+        case (
+            british_parliamentary.PreliminaryDebate()
+            | wsdc.PreliminaryDebate()
+            | australs.PreliminaryDebate()
+        ):
             pass
         case (
             british_parliamentary.EliminationDebate()
             | wsdc.EliminationDebateBeforeToss()
             | wsdc.EliminationDebate()
+            | australs.EliminationDebateBeforeToss()
+            | australs.EliminationDebate()
         ):
             await _check_later_rounds(session, details, decided.advancing_team_ids())
         case _:  # pragma: no cover
@@ -98,34 +77,24 @@ async def check_result(
     return decided
 
 
-async def save_result(
+def _is_last_change(details: DebateDetails, result: Result, revision: int) -> bool:
+    """Say whether a debate has not changed since it was given this same result."""
+    is_latest = revision in (details.revision, details.revision - 1)
+    return is_latest and result == details.result
+
+
+async def save_decision(
     session: AsyncSession,
     details: DebateDetails,
-    result: Result,
-    *,
-    revision: int,
+    decided: Debate,
 ) -> None:
-    """Save the result for a debate, if `check_result` does not refuse it."""
-    decided = await check_result(session, details, result, revision=revision)
+    """Save how `decide_debate` decided a debate, in the same transaction."""
     if decided == details.debate:
         return
 
     await _remove_result(session, details)
-    session.add(_new_result(details, result))
+    session.add(new_result(details, decided))
     await session.flush()
-
-
-def _new_result(details: DebateDetails, result: Result) -> models.DebateResult:
-    match result:
-        case (
-            british_parliamentary.PreliminaryResult()
-            | british_parliamentary.EliminationResult()
-        ):
-            return british_parliamentary_crud.new_result(details, result)
-        case wsdc.PanelDecision() | wsdc.Walkover():
-            return wsdc_crud.new_result(details, result)
-        case _:  # pragma: no cover
-            assert_never(result)
 
 
 async def delete_result(

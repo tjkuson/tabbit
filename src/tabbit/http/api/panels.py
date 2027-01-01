@@ -9,7 +9,6 @@ from tabbit.database.operations import proposal as proposal_crud
 from tabbit.database.operations import round as round_crud
 from tabbit.database.operations.proposal import TabbitProposalOutOfDateError
 from tabbit.database.session import SessionDep
-from tabbit.debating.debates import DebateId
 from tabbit.debating.judges import JudgeId
 from tabbit.debating.judges import TabbitJudgesNotFoundError
 from tabbit.debating.panels import TabbitBallotsEnteredError
@@ -21,6 +20,7 @@ from tabbit.debating.panels import TabbitJudgesHaveBallotsError
 from tabbit.debating.panels import TabbitJudgesHaveFeedbackError
 from tabbit.debating.panels import TabbitJudgesUnavailableError
 from tabbit.debating.results import TabbitTeamWithdrewError
+from tabbit.debating.rounds import DebateId
 from tabbit.debating.rounds import TabbitOtherDrawError
 from tabbit.http.api.enums import Tags
 from tabbit.http.api.problems import BallotsEntered

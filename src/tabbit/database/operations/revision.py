@@ -3,7 +3,8 @@
 These are changes to its teams or their positions, its toss, and its result, and the
 withdrawal or return of a team in it. Whoever changes its teams, toss, or result says
 which revision of the debate they saw, so that nobody undoes a change without knowing.
-Its room and its judges have nothing to do with it.
+Who is in the chair counts too in a format where the chair settles level votes. Its room
+and its other judges do not.
 """
 
 from sqlalchemy import update

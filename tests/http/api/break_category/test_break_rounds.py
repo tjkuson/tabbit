@@ -13,7 +13,7 @@ def _add_category(client: TestClient) -> None:
         json={
             "name": "Manchester IV",
             "slug": "manchesteriv",
-            "format": "british_parliamentary",
+            "regulations": {"format": "british_parliamentary"},
         },
     )
     client.post("/api/v1/rooms", json={"name": "Room 3.204", "tournament_id": 1})
@@ -113,7 +113,10 @@ def test_category_is_not_created_without_its_rounds_and_teams(
         _add_category(client)
         for team in ("Manchester A", "Imperial A", "Oxford A", "Zagreb A"):
             client.post("/api/v1/teams", json={"name": team, "tournament_id": 1})
-        client.put("/api/v1/break-categories/1/break", json={"team_ids": [1, 2, 3, 4]})
+        client.put(
+            "/api/v1/break-categories/1/break",
+            json={"team_ids": [1, 2, 3, 4], "ties": [[1, 2, 3, 4]]},
+        )
         _add_elimination_round(client, "Open final", sequence=1)
         _add_elimination_round(client, "Novice final", sequence=2)
         client.patch("/api/v1/break-categories/1", json={"round_ids": [1]})
@@ -146,7 +149,10 @@ def test_drawn_round_cannot_be_left_out_of_its_break() -> None:
                 "/api/v1/teams",
                 json={"name": f"Manchester {team_id}", "tournament_id": 1},
             )
-        client.put("/api/v1/break-categories/1/break", json={"team_ids": [1, 2, 3, 4]})
+        client.put(
+            "/api/v1/break-categories/1/break",
+            json={"team_ids": [1, 2, 3, 4], "ties": [[1, 2, 3, 4]]},
+        )
         _add_elimination_round(client, "Final", sequence=1)
         _add_elimination_round(client, "Novice final", sequence=2)
         client.patch("/api/v1/break-categories/1", json={"round_ids": [1]})
@@ -169,7 +175,10 @@ def test_drawn_break_keeps_its_number_of_rounds() -> None:
                 "/api/v1/teams",
                 json={"name": f"Manchester {team_id}", "tournament_id": 1},
             )
-        client.put("/api/v1/break-categories/1/break", json={"team_ids": [1, 2, 3, 4]})
+        client.put(
+            "/api/v1/break-categories/1/break",
+            json={"team_ids": [1, 2, 3, 4], "ties": [[1, 2, 3, 4]]},
+        )
         _add_elimination_round(client, "Final", sequence=1)
         _add_elimination_round(client, "Grand final", sequence=2)
         client.patch("/api/v1/break-categories/1", json={"round_ids": [1]})
@@ -194,7 +203,10 @@ def test_category_cannot_take_a_round_that_another_has_drawn() -> None:
                 "/api/v1/teams",
                 json={"name": f"Manchester {team_id}", "tournament_id": 1},
             )
-        client.put("/api/v1/break-categories/1/break", json={"team_ids": [1, 2, 3, 4]})
+        client.put(
+            "/api/v1/break-categories/1/break",
+            json={"team_ids": [1, 2, 3, 4], "ties": [[1, 2, 3, 4]]},
+        )
         _add_elimination_round(client, "Final", sequence=1)
         client.patch("/api/v1/break-categories/1", json={"round_ids": [1]})
         client.post("/api/v1/rounds/1/draw").raise_for_status()

@@ -10,7 +10,11 @@ def _add_people(client: TestClient) -> None:
     """Add two judges, and speakers from Manchester and Zagreb."""
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester IV", "slug": "iv", "format": "british_parliamentary"},
+        json={
+            "name": "Manchester IV",
+            "slug": "iv",
+            "regulations": {"format": "british_parliamentary"},
+        },
     )
     client.post("/api/v1/teams", json={"name": "Composite A", "tournament_id": 1})
     client.post("/api/v1/institutions", json={"name": "Manchester", "tournament_id": 1})
@@ -363,7 +367,11 @@ def test_recorded_conflicts_are_listed_by_who_has_them(
         _add_people(client)
         client.post(
             "/api/v1/tournaments",
-            json={"name": "LSE Open", "slug": "lse", "format": "british_parliamentary"},
+            json={
+                "name": "LSE Open",
+                "slug": "lse",
+                "regulations": {"format": "british_parliamentary"},
+            },
         )
         for between in (
             {"type": "judge_and_institution", "judge_id": 1, "institution_id": 2},
@@ -460,7 +468,11 @@ def test_conflict_is_between_people_of_one_tournament(
         _add_people(client)
         client.post(
             "/api/v1/tournaments",
-            json={"name": "LSE Open", "slug": "lse", "format": "british_parliamentary"},
+            json={
+                "name": "LSE Open",
+                "slug": "lse",
+                "regulations": {"format": "british_parliamentary"},
+            },
         )
         client.post("/api/v1/institutions", json={"name": "LSE", "tournament_id": 2})
         client.post("/api/v1/teams", json={"name": "LSE A", "tournament_id": 2})
@@ -497,7 +509,11 @@ def test_conflicts_are_listed_for_one_tournament() -> None:
         _add_people(client)
         client.post(
             "/api/v1/tournaments",
-            json={"name": "LSE Open", "slug": "lse", "format": "british_parliamentary"},
+            json={
+                "name": "LSE Open",
+                "slug": "lse",
+                "regulations": {"format": "british_parliamentary"},
+            },
         )
         own = client.get("/api/v1/tournaments/1/conflicts").json()
         other = client.get("/api/v1/tournaments/2/conflicts").json()

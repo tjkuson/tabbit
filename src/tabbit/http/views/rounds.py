@@ -66,14 +66,13 @@ from tabbit.debating.announcements import Changes
 from tabbit.debating.announcements import DeletedTeam
 from tabbit.debating.announcements import SeatInRoom
 from tabbit.debating.announcements import Unannounced
-from tabbit.debating.debates import AnyPosition
-from tabbit.debating.debates import DebateId
 from tabbit.debating.elimination import NotReadyToDraw
 from tabbit.debating.elimination import ReadyToDraw
 from tabbit.debating.elimination import TabbitBreakRoundNotReadyError
 from tabbit.debating.elimination import TabbitRoundWithoutCategoryError
 from tabbit.debating.elimination import list_teams_in_multiple_debates
-from tabbit.debating.formats import TabbitNoPreparedRoundsError
+from tabbit.debating.format_rules import TabbitNoPreparedRoundsError
+from tabbit.debating.formats import AnyPosition
 from tabbit.debating.judges import JudgeId
 from tabbit.debating.judges import JudgeRole
 from tabbit.debating.judges import TabbitJudgesNotFoundError
@@ -81,6 +80,7 @@ from tabbit.debating.panel_sizes import TabbitEvenPanelError
 from tabbit.debating.positions import TabbitPositionsNotInFormatError
 from tabbit.debating.rooms import TabbitRoomShortageError
 from tabbit.debating.rounds import Adjudication
+from tabbit.debating.rounds import DebateId
 from tabbit.debating.rounds import DrawnInAdvance
 from tabbit.debating.rounds import DrawnRoundByRound
 from tabbit.debating.rounds import DrawSchedule
@@ -733,11 +733,7 @@ async def _describe_draw_to_come(
                 not_ready[planned_category.category.id] = plan
             case _:  # pragma: no cover
                 assert_never(plan)
-    ready_categories = [category for category in categories if category.id in ready]
-    overtaken = await breaks_crud.list_overtaken_breaks(
-        session,
-        [category.id for category in ready_categories],
-    )
+    overtaken = await breaks_crud.list_overtaken_breaks(session, round_.id)
     is_in_drawn_break = await crud.is_round_in_drawn_break(session, round_.id)
     teams = await team_crud.list_team_details(session, round_.tournament_id)
     in_multiple_debates = list_teams_in_multiple_debates(ready.values())
@@ -755,12 +751,13 @@ async def _describe_draw_to_come(
     return {
         "is_in_drawn_break": is_in_drawn_break,
         "overtaken_breaks": overtaken,
+        "team_names": {team.id: team.name for team in teams},
         "kept_breaks": [
             KeptBreak(
-                break_category_id=category_id,
-                team_ids=[team.id for team in made.teams],
+                break_category_id=entry.category.id,
+                team_ids=[*entry.made.team_ids],
             )
-            for category_id, made in overtaken.items()
+            for entry in overtaken
         ],
         "unfinished_rounds": unfinished_rounds,
         "categories": categories,

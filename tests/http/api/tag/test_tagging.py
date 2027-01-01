@@ -9,11 +9,19 @@ def _add_tags(client: TestClient) -> None:
     """Add two tags and two speakers, with a tag and a speaker in another tournament."""
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester IV", "slug": "iv", "format": "british_parliamentary"},
+        json={
+            "name": "Manchester IV",
+            "slug": "iv",
+            "regulations": {"format": "british_parliamentary"},
+        },
     )
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Zagreb Open", "slug": "open", "format": "british_parliamentary"},
+        json={
+            "name": "Zagreb Open",
+            "slug": "open",
+            "regulations": {"format": "british_parliamentary"},
+        },
     )
     for name, tournament_id in [("Novice", 1), ("ESL", 1), ("Novice", 2)]:
         client.post(

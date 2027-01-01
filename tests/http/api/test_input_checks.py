@@ -27,7 +27,7 @@ def test_spaces_around_a_name_are_removed() -> None:
             json={
                 "name": " Manchester IV ",
                 "slug": "manchesteriv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         tournament = client.get("/api/v1/tournaments/1").json()

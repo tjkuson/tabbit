@@ -34,7 +34,6 @@ from tabbit.database.schemas.team import TeamDetails
 from tabbit.database.session import SessionDep
 from tabbit.debating import judges
 from tabbit.debating import panels
-from tabbit.debating.debates import DebateId
 from tabbit.debating.judges import Availability
 from tabbit.debating.judges import ConflictLevel
 from tabbit.debating.judges import JudgeId
@@ -50,6 +49,7 @@ from tabbit.debating.panels import TabbitJudgesHaveFeedbackError
 from tabbit.debating.panels import TabbitJudgesUnavailableError
 from tabbit.debating.proposals import Proposal
 from tabbit.debating.results import TabbitTeamWithdrewError
+from tabbit.debating.rounds import DebateId
 from tabbit.debating.rounds import TabbitOtherDrawError
 from tabbit.http.api.schemas.fields import PositiveInt64
 from tabbit.http.api.schemas.panel import AcceptedConflict

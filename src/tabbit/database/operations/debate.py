@@ -1,4 +1,5 @@
 from collections.abc import Collection
+from collections.abc import Sequence
 from operator import attrgetter
 from typing import final
 
@@ -12,12 +13,12 @@ from sqlalchemy.orm import selectinload
 
 from tabbit.database import models
 from tabbit.database.operations.draw_schedule import get_draw_schedule
-from tabbit.database.operations.formats import operations_of
+from tabbit.database.operations.formats import loading_results
 from tabbit.database.operations.round import round_order
 from tabbit.database.schemas.debate import DebateDetails
 from tabbit.database.schemas.debate import ListDebatesQuery
-from tabbit.debating import debates
-from tabbit.debating.debates import DebateId
+from tabbit.debating import formats
+from tabbit.debating.rounds import DebateId
 from tabbit.debating.rounds import DebateStatus
 from tabbit.debating.rounds import DrawSchedule
 from tabbit.debating.rounds import RoundKind
@@ -120,7 +121,7 @@ async def list_elimination_debates(
     session: AsyncSession,
     category_id: int,
     round_id: int,
-) -> dict[int, debates.EliminationDebate]:
+) -> dict[int, formats.EliminationDebate]:
     """Give the debates of a category's round, by their number in it."""
     debate_models = await _load_debates(
         session,
@@ -132,7 +133,7 @@ async def list_elimination_debates(
         ),
     )
     return {
-        debate_model.break_debate.number: _to_elimination(
+        debate_model.break_debate.number: debate_model.round.tournament.to_elimination(
             debate_model,
             debate_model.break_debate,
         )
@@ -165,20 +166,12 @@ def _has_judge(judge_id: int) -> ColumnElement[bool]:
     return models.Debate.judges.any(models.DebateJudge.judge_id == judge_id)
 
 
-def _to_domain(debate_model: models.Debate, schedule: DrawSchedule) -> debates.Debate:
+def _to_domain(debate_model: models.Debate, schedule: DrawSchedule) -> formats.Debate:
+    tournament_model = debate_model.round.tournament
     if debate_model.break_debate is None:
-        operations = operations_of(debate_model.format)
-        return operations.to_preliminary(debate_model, schedule)
+        return tournament_model.to_preliminary(debate_model, schedule)
     else:
-        return _to_elimination(debate_model, debate_model.break_debate)
-
-
-def _to_elimination(
-    debate_model: models.Debate,
-    break_debate: models.BreakDebate,
-) -> debates.EliminationDebate:
-    operations = operations_of(debate_model.format)
-    return operations.to_elimination(debate_model, break_debate)
+        return tournament_model.to_elimination(debate_model, debate_model.break_debate)
 
 
 async def _list_details_by_id(
@@ -211,40 +204,34 @@ async def _list_details(
 async def _load_debates(
     session: AsyncSession,
     is_wanted: ColumnElement[bool],
-) -> list[models.Debate]:
-    """Load the debates of each format, in order of round and then of room.
+) -> Sequence[models.Debate]:
+    """Load debates, in order of round and then of room.
 
     Those that the session has already are loaded again, as they can have changed.
     """
-    formats = await session.scalars(
-        select(models.Debate.format).where(is_wanted).distinct(),
-    )
-    loaded: list[models.Debate] = []
-    for format_ in formats.all():
-        debate_models = await session.scalars(
-            select(models.Debate)
-            .join(models.Debate.round)
-            .join(models.Debate.debate_room)
-            .join(models.DebateRoom.room)
-            .where(is_wanted, models.Debate.format == format_)
-            .order_by(*round_order(), models.Room.sequence)
-            .options(
-                contains_eager(models.Debate.round),
-                contains_eager(models.Debate.debate_room).contains_eager(
-                    models.DebateRoom.room,
-                ),
-                selectinload(models.Debate.teams).options(
-                    joinedload(models.DebateTeam.position),
-                    joinedload(models.DebateTeam.team)
-                    .selectinload(models.Team.speakers)
-                    .selectinload(models.Speaker.tags),
-                ),
-                selectinload(models.Debate.judges),
-                joinedload(models.Debate.toss),
-                joinedload(models.Debate.break_debate),
-                *operations_of(format_).loading_results(),
-            )
-            .execution_options(populate_existing=True),
+    debate_models = await session.scalars(
+        select(models.Debate)
+        .join(models.Debate.round)
+        .join(models.Debate.debate_room)
+        .join(models.DebateRoom.room)
+        .where(is_wanted)
+        .order_by(*round_order(), models.Room.sequence)
+        .options(
+            contains_eager(models.Debate.round).joinedload(models.Round.tournament),
+            contains_eager(models.Debate.debate_room).contains_eager(
+                models.DebateRoom.room,
+            ),
+            selectinload(models.Debate.teams).options(
+                joinedload(models.DebateTeam.position),
+                joinedload(models.DebateTeam.team)
+                .selectinload(models.Team.speakers)
+                .selectinload(models.Speaker.tags),
+            ),
+            selectinload(models.Debate.judges),
+            joinedload(models.Debate.toss),
+            joinedload(models.Debate.break_debate),
+            loading_results(),
         )
-        loaded += debate_models
-    return loaded
+        .execution_options(populate_existing=True),
+    )
+    return debate_models.all()

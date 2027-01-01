@@ -34,7 +34,7 @@ def _make_break(client: TestClient) -> None:
         json={
             "name": "Manchester IV",
             "slug": "manchesteriv",
-            "format": "british_parliamentary",
+            "regulations": {"format": "british_parliamentary"},
         },
     )
     for team_id in (1, 2, 3, 4):
@@ -45,7 +45,7 @@ def _make_break(client: TestClient) -> None:
     _add_category(client, "Open", tournament_id=1, sequence=1)
     client.put(
         "/api/v1/break-categories/1/break",
-        json={"team_ids": [1, 2, 3, 4]},
+        json={"team_ids": [1, 2, 3, 4], "ties": [[1, 2, 3, 4]]},
     ).raise_for_status()
 
 
@@ -57,7 +57,7 @@ def test_categories_are_listed_in_the_order_that_their_breaks_are_made() -> None
             json={
                 "name": "Manchester IV",
                 "slug": "iv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         _add_category(client, "ESL", tournament_id=1, sequence=2)
@@ -77,7 +77,7 @@ def test_category_cannot_take_the_sequence_of_another() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "iv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         _add_category(client, "Open", tournament_id=1, sequence=1)
@@ -109,7 +109,7 @@ def test_each_tournament_can_have_an_open_break() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "iv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post(
@@ -117,7 +117,7 @@ def test_each_tournament_can_have_an_open_break() -> None:
             json={
                 "name": "Zagreb Open",
                 "slug": "open",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         _add_category(client, "Open", tournament_id=1, sequence=1)
@@ -144,7 +144,7 @@ def test_rule_cannot_have_a_tag_of_another_tournament() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "iv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post(
@@ -152,7 +152,7 @@ def test_rule_cannot_have_a_tag_of_another_tournament() -> None:
             json={
                 "name": "Zagreb Open",
                 "slug": "open",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post("/api/v1/tags", json={"name": "ESL", "tournament_id": 2})
@@ -186,7 +186,7 @@ def test_break_cannot_be_of_twenty_teams() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "iv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         _add_category(client, "Open", tournament_id=1, sequence=1)
@@ -217,7 +217,7 @@ def test_rule_about_tags_needs_a_tag() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "iv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         response = client.post(
@@ -287,7 +287,7 @@ def test_category_cannot_be_deleted_once_it_has_debates() -> None:
         (
             http.HTTPMethod.PUT,
             "/api/v1/break-categories/1/break",
-            {"team_ids": [1, 2, 3, 4]},
+            {"team_ids": [1, 2, 3, 4], "ties": []},
         ),
         (http.HTTPMethod.GET, "/api/v1/break-categories/1/break", None),
     ],
@@ -304,7 +304,7 @@ def test_missing_category_has_nothing_under_it(
             json={
                 "name": "Manchester IV",
                 "slug": "manchesteriv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post("/api/v1/teams", json={"name": "Manchester A", "tournament_id": 1})

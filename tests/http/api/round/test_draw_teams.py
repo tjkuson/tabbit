@@ -15,7 +15,11 @@ def _add_tournament(
     """Add a tournament whose teams have one speaker each, with the team's ID."""
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester Open", "slug": "manchester", "format": format_},
+        json={
+            "name": "Manchester Open",
+            "slug": "manchester",
+            "regulations": {"format": format_},
+        },
     ).raise_for_status()
     for team_id in range(1, teams + 1):
         client.post(
@@ -102,6 +106,7 @@ def _save_result(client: TestClient) -> None:
         json={
             "type": "british_parliamentary_preliminary",
             "revision": 0,
+            "ranking": [*points],
             "speeches": speeches,
         },
     ).raise_for_status()
@@ -375,43 +380,38 @@ def test_team_in_two_debates_at_once_is_invalid() -> None:
 
 
 @pytest.mark.parametrize(
-    ("team_ids", "loc"),
+    ("team_ids", "wrong"),
     [
         pytest.param(
             {"proposition": 1, "opposition": 1},
-            [],
+            [[]],
             id="team on both sides",
         ),
         pytest.param(
             {"proposition": 1},
-            ["wsdc", "opposition"],
+            [["wsdc", "opposition"]],
             id="side without a team",
         ),
         pytest.param(
-            {
-                "opening_government": 1,
-                "opening_opposition": 2,
-                "closing_government": 3,
-                "closing_opposition": 4,
-                "proposition": 5,
-            },
-            ["british_parliamentary", "proposition"],
-            id="positions of two formats",
+            {"proposition": 1, "negative": 2},
+            [["wsdc", "opposition"], ["wsdc", "negative"]],
+            id="sides of two formats",
         ),
-        pytest.param({"government": 1}, [], id="unknown position"),
+        pytest.param({"middle": 1}, [[]], id="side of no format"),
     ],
 )
 def test_teams_have_to_fill_the_positions_of_a_debate(
     team_ids: Mapping[str, int],
-    loc: list[str],
+    wrong: list[list[str]],
 ) -> None:
-    """The error is about one kind of debate, not every one that this could not be."""
+    """The errors are about one kind of debate, not every one that this is not."""
     with http_client() as client:
         response = _edit(client, {1: team_ids})
 
-    [error] = response.json()["errors"]
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
-    assert error["loc"] == ["body", "debates", 0, "team_ids", *loc]
+    assert [error["loc"] for error in response.json()["errors"]] == [
+        ["body", "debates", 0, "team_ids", *path] for path in wrong
+    ]
 
 
 def test_debate_cannot_be_edited_twice_at_once() -> None:
@@ -467,14 +467,13 @@ def _draw_final(client: TestClient, *, size: int) -> None:
         },
     ).raise_for_status()
     eligible = client.get("/api/v1/break-categories/1/eligible-teams").json()
-    contenders = [
-        entry["standing"]["team_id"]
-        for entry in eligible
-        if entry["type"] == "contender"
-    ]
+    proposal = client.get(
+        "/api/v1/break-categories/1/break/proposal",
+        params={"order": [entry["standing"]["team_id"] for entry in eligible]},
+    ).json()
     client.put(
         "/api/v1/break-categories/1/break",
-        json={"team_ids": contenders[:size]},
+        json={"team_ids": proposal["team_ids"], "ties": proposal["ties"]},
     ).raise_for_status()
     final = client.post(
         "/api/v1/rounds",
@@ -509,7 +508,7 @@ def _draw_forfeits(client: TestClient, *, debates: int) -> None:
     _add_tournament(client, teams=teams, rooms=debates, format_="wsdc")
     client.patch(
         "/api/v1/tournaments/1",
-        json={"draw_method": "round_by_round", "ballot_count": "every_ballot"},
+        json={"regulations": {"format": "wsdc", "draw_method": "round_by_round"}},
     ).raise_for_status()
     _draw_round(client, swing_team_ids=range(teams + 1, teams + debates + 1))
     for debate_id in range(1, debates + 1):

@@ -7,14 +7,14 @@ from typing import final
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
-from pydantic import field_validator
 
 from tabbit.database.schemas import breaks as db_schemas
 from tabbit.debating import breaks
 from tabbit.debating import elimination
+from tabbit.debating.formats import australs
+from tabbit.debating.formats import wsdc
 from tabbit.http.api.schemas.fields import StrictPositiveInt64
 from tabbit.http.api.schemas.standings import TeamStanding
-from tabbit.http.api.schemas.standings import team_standing_from_schema
 
 
 class EligibleTeamBase(BaseModel):
@@ -49,6 +49,28 @@ class TooManySubstitutes(EligibleTeamBase):
 
 
 @final
+class TooManyIronPersonRounds(EligibleTeamBase):
+    """An eligible team that cannot break, by the constitution of the Australs.
+
+    One speaker gave two of its main speeches in more preliminary rounds than the
+    tournament allows.
+    """
+
+    type: Literal["too_many_iron_person_rounds"]
+
+
+@final
+class IronPersonWithoutPermission(EligibleTeamBase):
+    """An eligible team that cannot break, by the constitution of the Australs.
+
+    One speaker gave two of its main speeches in a preliminary round, and nobody had
+    given permission for that.
+    """
+
+    type: Literal["iron_person_without_permission"]
+
+
+@final
 class Withdrew(EligibleTeamBase):
     """An eligible team that cannot break, as it withdrew from the tournament."""
 
@@ -67,20 +89,36 @@ class BreaksEarlier(EligibleTeamBase):
 
 
 type EligibleTeam = Annotated[
-    Contender | Excluded | TooManySubstitutes | Withdrew | BreaksEarlier,
+    Contender
+    | Excluded
+    | TooManySubstitutes
+    | TooManyIronPersonRounds
+    | IronPersonWithoutPermission
+    | Withdrew
+    | BreaksEarlier,
     Field(discriminator="type"),
 ]
 
 
 def eligible_team_from_schema(eligible: db_schemas.EligibleTeam) -> EligibleTeam:
-    standing = team_standing_from_schema(eligible.standing)
+    standing = TeamStanding.from_domain(eligible.standing)
     match eligible.prospect:
         case breaks.Contender():
             return Contender(type="contender", standing=standing)
         case breaks.Excluded():
             return Excluded(type="excluded", standing=standing)
-        case breaks.TooManySubstitutes():
+        case wsdc.TooManySubstitutes():
             return TooManySubstitutes(type="too_many_substitutes", standing=standing)
+        case australs.TooManyIronPersonRounds():
+            return TooManyIronPersonRounds(
+                type="too_many_iron_person_rounds",
+                standing=standing,
+            )
+        case australs.IronPersonWithoutPermission():
+            return IronPersonWithoutPermission(
+                type="iron_person_without_permission",
+                standing=standing,
+            )
         case breaks.Withdrew():
             return Withdrew(type="withdrew", standing=standing)
         case breaks.BreaksEarlier():
@@ -93,37 +131,91 @@ def eligible_team_from_schema(eligible: db_schemas.EligibleTeam) -> EligibleTeam
             assert_never(eligible.prospect)
 
 
-@final
-class BreakingTeams(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    team_ids: list[StrictPositiveInt64] = Field(
-        description=(
-            "The IDs of the teams that break, from the first seed. They are as many "
-            "of the best contenders as the size of the category, and those that "
-            "share a rank can be in any order."
-        ),
-        examples=[[3, 1, 4, 2]],
-    )
-
-    @field_validator("team_ids")
-    @classmethod
-    def check_for_repeats(cls, team_ids: list[int]) -> list[int]:
-        if len(set(team_ids)) < len(team_ids):
-            raise ValueError("A team can only break once.")
-        return team_ids
-
-
-@final
-class Break(BaseModel):
+class BreakBase(BaseModel):
     team_ids: list[int] = Field(
         description="The IDs of the teams that break, from the first seed.",
         examples=[[3, 1, 4, 2]],
     )
+    passed_over_team_ids: list[int] = Field(
+        description=(
+            "The IDs of the teams that the institution cap keeps out, from the best, "
+            "although a team that comes after them breaks."
+        ),
+        examples=[[6]],
+    )
+    ties: list[list[int]] = Field(
+        description=(
+            "Each group of level teams whose order decides who breaks or with which "
+            "seed, as team IDs in the order that the tab director chose."
+        ),
+        examples=[[[4, 2, 5]]],
+    )
+
+
+@final
+class ProposedBreak(BreakBase):
+    """Who breaks by the standings, the tournament's rules, and the order given."""
+
+    type: Literal["proposed_break"]
+
+
+@final
+class UndecidedTies(BaseModel):
+    """Groups of level teams that the tab director has to put in an order.
+
+    Who breaks, or with which seed, depends on it. Giving an order can make the order
+    of another group matter.
+    """
+
+    type: Literal["undecided_ties"]
+    ties: list[list[int]] = Field(
+        description="The IDs of the teams in each group.",
+        examples=[[[2, 4, 5]]],
+    )
+
+
+type BreakProposal = Annotated[
+    ProposedBreak | UndecidedTies,
+    Field(discriminator="type"),
+]
+
+
+def break_proposal_from_domain(proposal: breaks.BreakProposal) -> BreakProposal:
+    match proposal:
+        case breaks.Break():
+            return ProposedBreak(
+                type="proposed_break",
+                team_ids=[*proposal.team_ids],
+                passed_over_team_ids=[*proposal.passed_over_ids],
+                ties=[[*tie] for tie in proposal.ties],
+            )
+        case breaks.UndecidedTies():
+            return UndecidedTies(
+                type="undecided_ties",
+                ties=[[*tie] for tie in proposal.ties],
+            )
+        case _:  # pragma: no cover
+            assert_never(proposal)
+
+
+@final
+class BreakChoice(BaseModel):
+    """The break that the tab director wants, as it was proposed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    team_ids: list[StrictPositiveInt64] = Field(examples=[[3, 1, 4, 2]])
+    ties: list[list[StrictPositiveInt64]] = Field(examples=[[[4, 2, 5]]])
+
+
+@final
+class Break(BreakBase):
     follows_standings: bool = Field(
         description=(
-            "Whether these are still the best contenders, from the best. Once a round "
-            "of the category is drawn, the break stands even if they are not."
+            "Whether the break still follows the standings and the tournament's rules. "
+            "It does not if teams have become level since, as nobody has chosen "
+            "between them. Once a round of the category is drawn, the break stands "
+            "anyway."
         ),
         examples=[True],
     )
@@ -131,7 +223,9 @@ class Break(BaseModel):
     @classmethod
     def from_schema(cls, made: db_schemas.MadeBreak) -> Self:
         return cls(
-            team_ids=[team.id for team in made.teams],
+            team_ids=[*made.record.team_ids],
+            passed_over_team_ids=[*made.record.passed_over_ids],
+            ties=[[*tie] for tie in made.record.ties],
             follows_standings=made.follows_standings,
         )
 

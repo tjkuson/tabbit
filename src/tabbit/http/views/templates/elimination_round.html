@@ -37,8 +37,8 @@
 {% else %}
 <p>No break category has this round. <a href="{{ url_for('breaks_page', slug=tournament.slug) }}">Choose the rounds of each break</a>.</p>
 {% endif %}
-{% for category in categories if category.id in overtaken_breaks %}
-<p role="alert">The {{ category.name }} break ({{ overtaken_breaks[category.id].teams | map(attribute="name") | join(", ") }}) no longer has the best teams that can break. <a href="{{ url_for('break_category_page', slug=tournament.slug, category_id=category.id) }}">Make it again</a>.</p>
+{% for overtaken in overtaken_breaks if overtaken.category.id not in not_ready %}
+<p role="alert">The {{ overtaken.category.name }} break ({% for team_id in overtaken.made.team_ids %}{{ team_names[team_id] }}{% if not loop.last %}, {% endif %}{% endfor %}) no longer follows the standings and the tournament's rules. <a href="{{ url_for('break_category_page', slug=tournament.slug, category_id=overtaken.category.id) }}">Make it again</a>.</p>
 {% endfor %}
 {% for unfinished in unfinished_rounds %}
 <p><a href="{{ url_for('round_page', slug=tournament.slug, round_id=unfinished.id) }}">{{ unfinished.name }}</a> has to be finished first.</p>

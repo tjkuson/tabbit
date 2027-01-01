@@ -17,14 +17,19 @@ from pydantic import Field
 
 from tabbit.debating import judges
 from tabbit.debating import panels
+from tabbit.debating.formats import australs
 from tabbit.debating.judges import JudgeId
+from tabbit.debating.speeches import Speech
 from tabbit.http.api.schemas.announcement import Changes
+from tabbit.http.api.schemas.breaks import BreakProposal
 from tabbit.http.api.schemas.breaks import NotReadyCategory
 from tabbit.http.api.schemas.conflict import Conflict
 from tabbit.http.api.schemas.conflict import conflict_from_domain
 from tabbit.http.api.schemas.panel import CurrentPlace
 from tabbit.http.api.schemas.panel import place_from_domain
+from tabbit.http.api.schemas.positions import AustralsSide
 from tabbit.http.api.schemas.proposal import Proposal
+from tabbit.http.api.schemas.regulations import MarkRange
 
 # https://fastapi.tiangolo.com/advanced/additional-responses/
 type APIRouterResponses = dict[str | int, dict[str, object]]
@@ -60,7 +65,7 @@ class InvalidInput(BaseModel):
     loc: list[str | int] = Field(
         description=(
             "The part of the request, then the path to the value in it. Where a value "
-            "can be of several kinds, the kind that was sent comes before the field."
+            "can be of several kinds, the kind comes before the field."
         ),
         examples=[["body", "name"]],
     )
@@ -125,9 +130,9 @@ class SlugTaken(Refusal):
 
 
 @final
-class SettingNotInFormat(Refusal):
-    type: Literal["/problems/setting-not-in-format"] = "/problems/setting-not-in-format"
-    title: str = "The tournament's format does not have one of these settings."
+class OtherFormat(Refusal):
+    type: Literal["/problems/other-format"] = "/problems/other-format"
+    title: str = "The regulations are for a format that is not the tournament's."
 
 
 @final
@@ -381,7 +386,7 @@ class JudgesHaveBallots(Refusal):
     type: Literal["/problems/judges-have-ballots"] = "/problems/judges-have-ballots"
     title: str = (
         "Some of the judges have given ballots in the debate where they would lose "
-        "their vote."
+        "their vote, or the chair in which they settled it."
     )
     judge_ids: list[int] = Field(
         description="The IDs of those judges.",
@@ -507,12 +512,57 @@ class JudgesWithoutVote(Refusal):
 @final
 class JudgesWithoutBallot(Refusal):
     type: Literal["/problems/judges-without-ballot"] = "/problems/judges-without-ballot"
-    title: str = (
-        "Some judges with a vote have no ballot, and are not said to be absent."
-    )
+    title: str = "Some of the judges with a vote in the debate have no ballot."
     judge_ids: list[int] = Field(
-        description="The IDs of those judges.",
+        description=(
+            "The IDs of those judges. One who did not come can be taken off the debate, "
+            "or in WSDC, named as absent."
+        ),
         examples=[[1, 2]],
+    )
+
+
+@final
+class VotesLevel(Refusal):
+    type: Literal["/problems/votes-level"] = "/problems/votes-level"
+    title: str = "The votes are level, and nobody is in the chair to settle them."
+
+
+@final
+class RefusedMark(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    judge_id: int = Field(examples=[42])
+    side: AustralsSide
+    speech: Speech
+    mark: float = Field(examples=[81])
+    allowed: MarkRange = Field(description="What the judge can give that speech.")
+
+    @classmethod
+    def from_domain(cls, refused: australs.RefusedMark) -> Self:
+        return cls(
+            judge_id=refused.judge_id,
+            side=refused.side,
+            speech=refused.speech,
+            mark=float(refused.mark),
+            allowed=MarkRange.from_domain(refused.allowed),
+        )
+
+
+@final
+class MarksNotAllowed(Refusal):
+    type: Literal["/problems/marks-not-allowed"] = "/problems/marks-not-allowed"
+    title: str = "Some marks are not ones that the tournament's regulations allow."
+    marks: list[RefusedMark]
+
+
+@final
+class IronPersonTeam(Refusal):
+    type: Literal["/problems/iron-person-team"] = "/problems/iron-person-team"
+    title: str = "Each team needs all of its speakers in an elimination round."
+    team_ids: list[int] = Field(
+        description="The IDs of the teams that had fewer.",
+        examples=[[1]],
     )
 
 
@@ -558,6 +608,26 @@ class BallotCountInUse(Refusal):
         "An elimination round has teams that were ranked by how ballots are counted "
         "now."
     )
+
+
+@final
+class TotalsCannotDiffer(Refusal):
+    type: Literal["/problems/totals-cannot-differ"] = "/problems/totals-cannot-differ"
+    title: str = "Judges would have to give every team the same marks."
+
+
+@final
+class GivenMarksNotAllowed(Refusal):
+    type: Literal["/problems/given-marks-not-allowed"] = (
+        "/problems/given-marks-not-allowed"
+    )
+    title: str = "Judges have given marks that would not be on the scale."
+
+
+@final
+class BreakRuleInUse(Refusal):
+    type: Literal["/problems/break-rule-in-use"] = "/problems/break-rule-in-use"
+    title: str = "An elimination round has teams that broke by the current rules."
 
 
 @final
@@ -656,6 +726,12 @@ class AdvancingCountMismatch(Refusal):
 
 
 @final
+class NobodyWins(Refusal):
+    type: Literal["/problems/nobody-wins"] = "/problems/nobody-wins"
+    title: str = "The debate ranks its teams, so a ruling cannot say that one wins."
+
+
+@final
 class EliminationRound(Refusal):
     type: Literal["/problems/elimination-round"] = "/problems/elimination-round"
     title: str = "A team is in an elimination round by breaking or advancing."
@@ -700,9 +776,11 @@ class NoSeededRounds(Refusal):
 
 
 @final
-class TeamBreaks(Refusal):
-    type: Literal["/problems/team-breaks"] = "/problems/team-breaks"
-    title: str = "The team is in a break."
+class TeamInBreak(Refusal):
+    """The break names it as breaking, passed over, or in a tie."""
+
+    type: Literal["/problems/team-in-break"] = "/problems/team-in-break"
+    title: str = "A break names the team, and has to be deleted first."
 
 
 @final
@@ -765,11 +843,12 @@ class TooFewContenders(Refusal):
 
 
 @final
-class BreakNotFromStandings(Refusal):
-    type: Literal["/problems/break-not-from-standings"] = (
-        "/problems/break-not-from-standings"
+class BreakProposalOutOfDate(Refusal):
+    type: Literal["/problems/break-proposal-out-of-date"] = (
+        "/problems/break-proposal-out-of-date"
     )
-    title: str = "These are not the best teams that can break, from the best."
+    title: str = "This is not the break that is proposed now."
+    proposal: BreakProposal = Field(description="What is proposed now.")
 
 
 @final
@@ -805,11 +884,14 @@ class BreakRoundNotReady(Refusal):
 @final
 class BreaksOutOfDate(Refusal):
     type: Literal["/problems/breaks-out-of-date"] = "/problems/breaks-out-of-date"
-    title: str = "Some of the breaks no longer have the best teams that can break."
+    title: str = (
+        "Some of the breaks no longer follow the standings and the tournament's rules."
+    )
     break_category_ids: list[int] = Field(
         description=(
-            "The IDs of the categories. Make each break again, or give the break as it "
-            "is now in `kept_breaks`."
+            "The IDs of the categories. An earlier category than the round's is here if "
+            "one of those leaves out the teams that break in it. Make each break again, "
+            "or give the break as it is now in `kept_breaks`."
         ),
         examples=[[42]],
     )

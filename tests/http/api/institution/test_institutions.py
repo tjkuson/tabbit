@@ -29,7 +29,11 @@ def test_institution_is_kept_for_its_own_members(
         for tournament_id, slug in [(1, "manchesteriv"), (2, "zagrebopen")]:
             client.post(
                 "/api/v1/tournaments",
-                json={"name": "Open", "slug": slug, "format": "british_parliamentary"},
+                json={
+                    "name": "Open",
+                    "slug": slug,
+                    "regulations": {"format": "british_parliamentary"},
+                },
             )
             client.post(
                 "/api/v1/institutions",
@@ -64,7 +68,11 @@ def test_institution_is_not_added_twice(name: str, same_name: str) -> None:
     with http_client() as client:
         client.post(
             "/api/v1/tournaments",
-            json={"name": "LSE Open", "slug": "lse", "format": "british_parliamentary"},
+            json={
+                "name": "LSE Open",
+                "slug": "lse",
+                "regulations": {"format": "british_parliamentary"},
+            },
         )
         client.post("/api/v1/institutions", json={"name": name, "tournament_id": 1})
         client.post("/api/v1/institutions", json={"name": "Oxford", "tournament_id": 1})
@@ -88,7 +96,7 @@ def test_renamed_institution_gives_up_its_old_name() -> None:
             json={
                 "name": "Manchester IV",
                 "slug": "iv",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         client.post("/api/v1/institutions", json={"name": "Oxford", "tournament_id": 1})

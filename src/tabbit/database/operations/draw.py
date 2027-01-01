@@ -1,3 +1,4 @@
+import asyncio
 import secrets
 from collections.abc import Collection
 from collections.abc import Mapping
@@ -16,17 +17,18 @@ from tabbit.database.operations.breaks import list_overtaken_breaks
 from tabbit.database.operations.breaks import plan_round
 from tabbit.database.operations.debate import list_debates_in_rounds
 from tabbit.database.operations.draw_schedule import is_drawn_in_advance
-from tabbit.database.operations.formats import operations_of
+from tabbit.database.operations.draw_schedule import record_start
 from tabbit.database.operations.room_allocation import list_room_availability
 from tabbit.database.operations.round import TabbitLaterRoundDrawnError
 from tabbit.database.operations.round import TabbitRoundDrawnError
 from tabbit.database.operations.round import is_any_preliminary_round_unfinished
 from tabbit.database.operations.round import is_later_round_drawn
 from tabbit.database.operations.round import is_round_drawn
+from tabbit.database.operations.tab import load_tab
 from tabbit.database.operations.team_availability import list_team_availability
 from tabbit.database.schemas.debate import DebateDetails
-from tabbit.debating.debates import PreliminaryDebate
 from tabbit.debating.elimination import list_undrawn_debates
+from tabbit.debating.formats import PreliminaryDebate
 from tabbit.debating.rooms import give_out_rooms
 from tabbit.debating.rooms import take_first_rooms
 from tabbit.debating.rounds import RoundKind
@@ -77,8 +79,9 @@ async def create_draw(
             drawn yet.
         TabbitTeamInMultipleDebatesError: If a team would debate for more than one
             category.
-        TabbitBreaksOutOfDateError: If the round is the first of a category whose
-            break does not follow the standings, and is not one of `kept_breaks`.
+        TabbitBreaksOutOfDateError: If the round is the first of a category, and its
+            break or an earlier one that it depends on does not follow the standings,
+            and is not one of `kept_breaks`.
         TabbitTeamCountError: If the round is preliminary, and it would have no
             teams or some debates would be short of teams.
         TabbitTeamsUnseededError: If the round is seeded, and only some of the teams
@@ -112,15 +115,15 @@ async def _draw_preliminary_round(
     round_model: models.Round,
 ) -> list[models.Debate]:
     availability = await list_team_availability(session, round_model.id)
-    teams = [entry.team for entry in availability]
     available_ids = [entry.team.id for entry in availability if entry.is_available]
-    operations = operations_of(round_model.format)
-    debates = await operations.draw_preliminary_round(
-        session,
-        round_model,
-        teams,
+    tab = await load_tab(session, round_model.tournament_id)
+    debates = await asyncio.to_thread(
+        tab.draw_round,
+        round_model.rounds_before,
         available_ids,
+        secrets.SystemRandom(),
     )
+    await record_start(session, round_model.tournament_id)
     available_rooms = await list_available_rooms(session, round_model.id)
     return put_in_rooms(round_model, debates, available_rooms)
 
@@ -158,23 +161,22 @@ async def _draw_elimination_round(
     planned = await plan_round(session, round_model.id)
     plans = {entry.category.id: entry.plan for entry in planned}
     to_draw = list_undrawn_debates(plans)
-    overtaken = await list_overtaken_breaks(session, plans)
     out_of_date = [
-        category_id
-        for category_id, made in overtaken.items()
-        if kept_breaks.get(category_id) != [team.id for team in made.teams]
+        overtaken.category.id
+        for overtaken in await list_overtaken_breaks(session, round_model.id)
+        if kept_breaks.get(overtaken.category.id) != [*overtaken.made.team_ids]
     ]
     if len(out_of_date) > 0:
         raise TabbitBreaksOutOfDateError(out_of_date)
 
     available_rooms = await list_available_rooms(session, round_model.id)
     room_ids = take_first_rooms(len(to_draw), available_rooms)
-    operations = operations_of(round_model.format)
+    rules = round_model.format.rules
     return [
         models.Debate.from_draw(
             round_model,
             room_id,
-            operations.positions_for_elimination(debate.team_ids),
+            rules.place_in_elimination(debate.team_ids, secrets.SystemRandom()),
             break_debate=models.BreakDebate(
                 break_category_id=debate.category_id,
                 number=debate.number,

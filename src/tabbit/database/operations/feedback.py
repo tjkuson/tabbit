@@ -20,7 +20,6 @@ from tabbit.database.schemas.feedback import FeedbackScores
 from tabbit.database.schemas.feedback import ListFeedbackQuery
 from tabbit.database.schemas.feedback import MissingFeedback
 from tabbit.debating import feedback
-from tabbit.debating.debates import DebateId
 from tabbit.debating.feedback import Expectation
 from tabbit.debating.feedback import FeedbackExpectations
 from tabbit.debating.feedback import FromJudge
@@ -28,6 +27,7 @@ from tabbit.debating.feedback import FromTeam
 from tabbit.debating.feedback import Path
 from tabbit.debating.judges import JudgeId
 from tabbit.debating.judges import JudgeRole
+from tabbit.debating.rounds import DebateId
 from tabbit.exceptions import TabbitError
 from tabbit.sentinel import Unset
 
@@ -338,7 +338,7 @@ async def _load_debates(
     debate_rows = await session.execute(
         select(
             models.Debate.id,
-            models.is_decided(),
+            models.is_judged(),
             models.Round.kind,
             models.Round.adjudication,
         )
@@ -355,9 +355,9 @@ async def _load_debates(
             judged_by=judged_by.get(debate_id, set()),
             round_kind=round_kind,
             adjudication=adjudication,
-            is_decided=is_decided,
+            is_judged=is_judged,
         )
-        for debate_id, is_decided, round_kind, adjudication in debate_rows
+        for debate_id, is_judged, round_kind, adjudication in debate_rows
     }
 
 

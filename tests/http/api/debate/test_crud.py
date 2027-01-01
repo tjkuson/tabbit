@@ -14,7 +14,11 @@ def _draw_two_rounds(client: TestClient) -> None:
     ):
         client.post(
             "/api/v1/tournaments",
-            json={"name": name, "slug": slug, "format": "british_parliamentary"},
+            json={
+                "name": name,
+                "slug": slug,
+                "regulations": {"format": "british_parliamentary"},
+            },
         )
         for number in range(8):
             client.post(

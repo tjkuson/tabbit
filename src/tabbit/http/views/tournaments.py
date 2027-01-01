@@ -27,6 +27,7 @@ from tabbit.database.schemas.round import RoundDetails
 from tabbit.database.schemas.tournament import TournamentCreate
 from tabbit.database.session import SessionDep
 from tabbit.debating.formats import Format
+from tabbit.debating.formats import british_parliamentary
 from tabbit.debating.judges import PanelInstitutionRule
 from tabbit.debating.judges import SameInstitutionRule
 from tabbit.debating.panel_sizes import TabbitEvenPanelError
@@ -39,7 +40,6 @@ from tabbit.http.api.schemas.tournament import Slug
 from tabbit.http.views.dependencies import CurrentRoundDep
 from tabbit.http.views.dependencies import RoundsDep
 from tabbit.http.views.dependencies import TournamentDep
-from tabbit.http.views.formats import list_pages_of_format
 from tabbit.http.views.templating import templates
 
 tournaments_router: Final = APIRouter()
@@ -85,7 +85,7 @@ async def add_tournament(
         same_institution_rule=SameInstitutionRule.NEVER,
         panel_institution_rule=PanelInstitutionRule.AVOID,
         feedback_expectations=form.format.rules.usual_feedback,
-        regulations=form.format.rules.usual_regulations,
+        regulations=form.format.usual_regulations,
     )
     try:
         tournament = await crud.create_tournament(session, tournament_create)
@@ -152,7 +152,10 @@ async def tournament_page(
             "can_add_preliminary_round": can_add_preliminary_round,
             "next_elimination_sequence": _first_gap_after_drawn(elimination),
             "is_drawn_in_advance": schedule == DrawnInAdvance(),
-            "format_pages": list_pages_of_format(tournament.format, schedule),
+            "has_settings": not isinstance(
+                tournament.regulations,
+                british_parliamentary.Regulations,
+            ),
         },
     )
 

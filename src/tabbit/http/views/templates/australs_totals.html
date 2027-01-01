@@ -1,0 +1,7 @@
+{% for judge in judges %}
+<hx-partial hx-target="#totals-{{ judge.id }}">{% include "australs_ballot_totals.html" %}</hx-partial>
+{% endfor %}
+{% include "decision.html" %}
+{% for reason in reasons %}
+<p>{{ reason }}</p>
+{% endfor %}

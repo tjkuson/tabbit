@@ -3,6 +3,11 @@
 A table repeats a column of a row that it points to where a constraint needs it.
 """
 
+from tabbit.database.models._australs import AustralsIronPersonTeam
+from tabbit.database.models._australs import AustralsMark
+from tabbit.database.models._australs import AustralsPanelDecision
+from tabbit.database.models._australs import AustralsSpeech
+from tabbit.database.models._australs import AustralsTournament
 from tabbit.database.models._base import Base
 from tabbit.database.models._british_parliamentary import (
     BritishParliamentaryAdvancingTeam,
@@ -52,31 +57,37 @@ from tabbit.database.models._shared import JudgeJudgeConflict
 from tabbit.database.models._shared import JudgeScoreChange
 from tabbit.database.models._shared import JudgeSpeakerConflict
 from tabbit.database.models._shared import Motion
+from tabbit.database.models._shared import PanelDecision
 from tabbit.database.models._shared import PanelMember
+from tabbit.database.models._shared import PassedOverTeam
 from tabbit.database.models._shared import RecordedConflict
 from tabbit.database.models._shared import Room
 from tabbit.database.models._shared import Round
+from tabbit.database.models._shared import Ruling
+from tabbit.database.models._shared import RulingWinner
 from tabbit.database.models._shared import Speaker
 from tabbit.database.models._shared import SpeakerInstitutionConflict
 from tabbit.database.models._shared import SpeakerTag
 from tabbit.database.models._shared import Tag
 from tabbit.database.models._shared import Team
 from tabbit.database.models._shared import TeamWithdrawal
+from tabbit.database.models._shared import TiedTeam
 from tabbit.database.models._shared import Toss
 from tabbit.database.models._shared import Tournament
+from tabbit.database.models._shared import TournamentStart
 from tabbit.database.models._shared import UnavailableJudge
 from tabbit.database.models._shared import UnavailableRoom
 from tabbit.database.models._shared import UnavailableTeam
 from tabbit.database.models._shared import is_decided
 from tabbit.database.models._shared import is_forfeit
 from tabbit.database.models._shared import is_judge_taking_part
+from tabbit.database.models._shared import is_judged
 from tabbit.database.models._shared import is_withdrawn_from
 from tabbit.database.models._wsdc import WsdcAbsentTeam
 from tabbit.database.models._wsdc import WsdcAnnouncedSpeaker
 from tabbit.database.models._wsdc import WsdcMarks
 from tabbit.database.models._wsdc import WsdcPanelDecision
 from tabbit.database.models._wsdc import WsdcSpeech
-from tabbit.database.models._wsdc import WsdcStart
 from tabbit.database.models._wsdc import WsdcTournament
 from tabbit.database.models._wsdc import WsdcWalkover
 
@@ -92,6 +103,11 @@ __all__ = [
     "AnnouncedDraw",
     "AnnouncedJudge",
     "AnnouncedTeam",
+    "AustralsIronPersonTeam",
+    "AustralsMark",
+    "AustralsPanelDecision",
+    "AustralsSpeech",
+    "AustralsTournament",
     "Ballot",
     "Base",
     "BreakCategory",
@@ -124,18 +140,24 @@ __all__ = [
     "JudgeScoreChange",
     "JudgeSpeakerConflict",
     "Motion",
+    "PanelDecision",
     "PanelMember",
+    "PassedOverTeam",
     "RecordedConflict",
     "Room",
     "Round",
+    "Ruling",
+    "RulingWinner",
     "Speaker",
     "SpeakerInstitutionConflict",
     "SpeakerTag",
     "Tag",
     "Team",
     "TeamWithdrawal",
+    "TiedTeam",
     "Toss",
     "Tournament",
+    "TournamentStart",
     "UnavailableJudge",
     "UnavailableRoom",
     "UnavailableTeam",
@@ -144,11 +166,11 @@ __all__ = [
     "WsdcMarks",
     "WsdcPanelDecision",
     "WsdcSpeech",
-    "WsdcStart",
     "WsdcTournament",
     "WsdcWalkover",
     "is_decided",
     "is_forfeit",
     "is_judge_taking_part",
+    "is_judged",
     "is_withdrawn_from",
 ]

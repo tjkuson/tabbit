@@ -9,7 +9,11 @@ from tabbit.testing import http_client
 def _add_judge_and_rounds(client: TestClient) -> None:
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester IV", "slug": "iv", "format": "british_parliamentary"},
+        json={
+            "name": "Manchester IV",
+            "slug": "iv",
+            "regulations": {"format": "british_parliamentary"},
+        },
     )
     client.post(
         "/api/v1/judges",
@@ -115,7 +119,7 @@ def test_round_is_only_for_its_own_tournament(collection: str, id_field: str) ->
             json={
                 "name": "Zagreb Open",
                 "slug": "zg",
-                "format": "british_parliamentary",
+                "regulations": {"format": "british_parliamentary"},
             },
         )
         for tournament_id in (1, 2):

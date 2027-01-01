@@ -16,9 +16,10 @@ from tabbit.database.operations.room_allocation import replace_lost_rooms
 from tabbit.database.operations.round import TabbitLaterRoundDrawnError
 from tabbit.database.operations.round import TabbitRoundNotFoundError
 from tabbit.database.schemas.round import Round
-from tabbit.database.schemas.standings import DebateInRound
 from tabbit.database.schemas.withdrawal import Withdrawal
 from tabbit.debating.formats import Format
+from tabbit.debating.rounds import DebateId
+from tabbit.debating.rounds import DebateInRound
 from tabbit.debating.rounds import RoundKind
 from tabbit.debating.rounds import TabbitEliminationRoundError
 from tabbit.exceptions import TabbitError
@@ -185,7 +186,7 @@ async def _list_missed_debates(
         ),
     )
     return {
-        DebateInRound(round_id=round_id, debate_id=debate_id)
+        DebateInRound(round_id=round_id, debate_id=DebateId(debate_id))
         for round_id, debate_id in rows
     }
 

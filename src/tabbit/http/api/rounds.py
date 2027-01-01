@@ -36,7 +36,7 @@ from tabbit.database.session import SessionDep
 from tabbit.debating.elimination import TabbitBreakRoundNotReadyError
 from tabbit.debating.elimination import TabbitRoundWithoutCategoryError
 from tabbit.debating.feedback import TabbitDebateHasFeedbackError
-from tabbit.debating.formats import TabbitNoPreparedRoundsError
+from tabbit.debating.format_rules import TabbitNoPreparedRoundsError
 from tabbit.debating.judges import TabbitJudgesNotFoundError
 from tabbit.debating.panel_sizes import TabbitEvenPanelError
 from tabbit.debating.positions import TabbitPositionsNotInFormatError
@@ -286,8 +286,9 @@ async def create_draw(
 
     A preliminary round has every available team, drawn using earlier results. If the
     tournament draws all of those in advance, they cannot be drawn on their own. An
-    elimination round has the teams of each of its break categories. They are seated
-    by lot, or in WSDC tournaments, by their places in the bracket.
+    elimination round has the teams of each of its break categories. Their positions
+    are drawn by lot in British Parliamentary. In the other formats, the teams toss
+    for sides after the draw.
     """
     try:
         db_debates = await draw.create_draw(

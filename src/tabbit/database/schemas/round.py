@@ -2,6 +2,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import final
 
+from tabbit.debating.formats import Format
 from tabbit.debating.rounds import Adjudication
 from tabbit.debating.rounds import Preparation
 from tabbit.debating.rounds import PreparationChoice
@@ -31,6 +32,7 @@ class Round:
     sequence: int
     name: str
     abbreviation: str | None
+    format: Format
     kind: RoundKind
     adjudication: Adjudication
     preparation_choice: PreparationChoice

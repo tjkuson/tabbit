@@ -1,5 +1,5 @@
 import http
-from collections.abc import Sequence
+import json
 
 import httpx2
 import pytest
@@ -69,12 +69,12 @@ def _add_open_break(client: TestClient, *, size: int) -> httpx2.Response:
     )
 
 
-def _make_open_break(client: TestClient, team_ids: Sequence[int]) -> None:
+def _make_open_break(client: TestClient, team_ids: list[int]) -> None:
     """Have these teams break, in order of seed."""
     _add_open_break(client, size=len(team_ids))
     client.post(
         "/tournaments/schools/breaks/1/break",
-        data={"team_ids": team_ids},
+        data={"choice": json.dumps({"team_ids": team_ids, "ties": [team_ids]})},
     ).raise_for_status()
 
 
@@ -111,6 +111,7 @@ def _fill_in_ballot(client: TestClient) -> dict[str, object]:
         "speakers.2.gave.second": 5,
         "speakers.2.gave.third": 6,
         "speakers.2.gave.reply": 4,
+        "ballots.1.vote": 1,
         "ballots.1.marks.1.first.style": 30,
         "ballots.1.marks.1.first.content": 28,
         "ballots.1.marks.1.first.strategy": 14,
@@ -1026,11 +1027,11 @@ def test_standings_show_averages_with_replies_on_their_own_page() -> None:
         speakers = client.get("/tournaments/schools/speaker-standings")
         replies = client.get("/tournaments/schools/reply-standings")
 
-    assert "Average team score" in teams.text
-    assert "252.00" in teams.text
-    assert "72.00" in speakers.text
-    assert "36.00" in replies.text
-    assert "36.00" not in speakers.text
+    assert "Average score" in teams.text
+    assert "<td>252</td>" in teams.text
+    assert "<td>72</td>" in speakers.text
+    assert "<td>36</td>" in replies.text
+    assert "<td>36</td>" not in speakers.text
 
 
 def test_break_page_says_that_a_team_had_too_many_substitute_speeches() -> None:
@@ -1080,7 +1081,7 @@ def test_break_has_to_be_of_at_least_two_teams() -> None:
     assert "A break has to be of at least 2 teams." in response.text
 
 
-def test_british_parliamentary_tournament_does_not_have_these_pages() -> None:
+def test_british_parliamentary_tournament_has_no_links_to_these_pages() -> None:
     """Its rounds are drawn one at a time, and nobody gives a reply."""
     with http_client() as client:
         client.post(
@@ -1093,11 +1094,9 @@ def test_british_parliamentary_tournament_does_not_have_these_pages() -> None:
             },
         )
         tournament = client.get("/tournaments/iv")
-        draw = client.get("/tournaments/iv/preliminary-draw")
         replies = client.get("/tournaments/iv/reply-standings")
 
     assert "preliminary-draw" not in tournament.text
-    assert draw.status_code == http.HTTPStatus.NOT_FOUND
     assert replies.status_code == http.HTTPStatus.NOT_FOUND
 
 

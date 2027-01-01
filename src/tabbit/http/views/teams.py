@@ -28,7 +28,7 @@ from tabbit.database.operations.institution import TabbitInstitutionNotFoundErro
 from tabbit.database.operations.round import TabbitLaterRoundDrawnError
 from tabbit.database.operations.round import TabbitRoundNotFoundError
 from tabbit.database.operations.speaker import TabbitSpeakerHasSpokenError
-from tabbit.database.operations.team import TabbitTeamBreaksError
+from tabbit.database.operations.team import TabbitTeamInBreakError
 from tabbit.database.operations.team import TabbitTeamInDrawError
 from tabbit.database.operations.team import TabbitTeamNameTakenError
 from tabbit.database.operations.withdrawal import TabbitDebateCannotBeMissedError
@@ -45,8 +45,8 @@ from tabbit.database.schemas.team import TeamDetails
 from tabbit.database.schemas.team import TeamPatch
 from tabbit.database.schemas.tournament import Tournament
 from tabbit.database.session import SessionDep
-from tabbit.debating import debates
-from tabbit.debating.formats import TabbitNoSeededRoundsError
+from tabbit.debating.format_rules import TabbitNoSeededRoundsError
+from tabbit.debating.formats import AnyPosition
 from tabbit.debating.rooms import TabbitRoomShortageError
 from tabbit.debating.rounds import RoundKind
 from tabbit.debating.rounds import TabbitEliminationRoundError
@@ -95,7 +95,7 @@ type SpeakerDep = Annotated[Speaker, Depends(_get_speaker)]
 @dataclass(frozen=True, slots=True)
 class ShownDebate:
     round: Round
-    position: debates.AnyPosition
+    position: AnyPosition
     result: str
 
 
@@ -286,7 +286,7 @@ async def change_team_kind(
 ) -> Response:
     try:
         await crud.patch_team(session, team.id, TeamPatch(kind=form.kind))
-    except TabbitTeamBreaksError as exc:
+    except TabbitTeamInBreakError as exc:
         raise HTTPException(http.HTTPStatus.CONFLICT) from exc
 
     return RedirectResponse(
@@ -385,7 +385,7 @@ async def remove_team(
 ) -> Response:
     try:
         await crud.delete_team(session, team.id)
-    except (TabbitTeamInDrawError, TabbitTeamBreaksError) as exc:
+    except (TabbitTeamInDrawError, TabbitTeamInBreakError) as exc:
         raise HTTPException(http.HTTPStatus.CONFLICT) from exc
 
     return RedirectResponse(
@@ -513,6 +513,7 @@ async def _team_context(
         session, team.id
     )
     breaks_in = await breaks_crud.list_categories_team_breaks_in(session, team.id)
+    is_in_break = await crud.is_in_break(session, team.id)
     ids_in_results = await speaker_crud.list_speakers_in_results(session, team.id)
     return {
         "tournament": tournament,
@@ -521,6 +522,7 @@ async def _team_context(
         "kinds": kinds,
         "institution_conflicts": institution_conflicts,
         "breaks_in": breaks_in,
+        "is_in_break": is_in_break,
         "kinds_of_team": [*TeamKind],
         "seeding_groups": [*SeedingGroup],
         "debates": [

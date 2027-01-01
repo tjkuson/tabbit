@@ -2,9 +2,14 @@
 # are assignable to Mapped[T] but not subtypes of it.
 # ty: ignore[unsound-assignment]
 
-"""What tournaments of every format have."""
+"""Tournaments, and what they have in every format."""
 
 import abc
+from collections.abc import Callable
+from collections.abc import Collection
+from collections.abc import Mapping
+from collections.abc import Sequence
+from typing import Self
 from typing import final
 from typing import override
 
@@ -20,6 +25,7 @@ from sqlalchemy import ScalarSelect
 from sqlalchemy import SQLColumnExpression
 from sqlalchemy import UniqueConstraint
 from sqlalchemy import and_
+from sqlalchemy import cast
 from sqlalchemy import column
 from sqlalchemy import exists
 from sqlalchemy import func
@@ -69,32 +75,46 @@ from tabbit.database.schemas.team import Team as TeamSchema
 from tabbit.database.schemas.team import TeamDetails
 from tabbit.database.schemas.tournament import Tournament as TournamentSchema
 from tabbit.debating import breaks
-from tabbit.debating import debates
 from tabbit.debating import feedback
+from tabbit.debating import formats
 from tabbit.debating import judges
+from tabbit.debating import rulings
+from tabbit.debating.ballots import JudgeBallot
+from tabbit.debating.ballots import NoCastingVote
+from tabbit.debating.ballots import PanelBallots
+from tabbit.debating.ballots import TeamMarks
 from tabbit.debating.breaks import MultipleBreaks
 from tabbit.debating.breaks import Speakers
 from tabbit.debating.elimination import Bracket
 from tabbit.debating.feedback import Expectation
 from tabbit.debating.feedback import FeedbackExpectations
+from tabbit.debating.formats import Ballots
 from tabbit.debating.formats import Format
 from tabbit.debating.formats import Regulations
+from tabbit.debating.formats import ResultKind
 from tabbit.debating.judges import JUDGE_SCORES
 from tabbit.debating.judges import ConflictLevel
 from tabbit.debating.judges import JudgeId
 from tabbit.debating.judges import JudgeRole
 from tabbit.debating.judges import PanelInstitutionRule
 from tabbit.debating.judges import SameInstitutionRule
+from tabbit.debating.marks import MarkRange
 from tabbit.debating.panels import Attendance
+from tabbit.debating.positions import ByPosition
+from tabbit.debating.positions import OpposedSide
 from tabbit.debating.positions import TeamPositions
-from tabbit.debating.results import Ballots
-from tabbit.debating.results import ResultKind
+from tabbit.debating.regulations import Stage
 from tabbit.debating.rounds import Adjudication
+from tabbit.debating.rounds import DebateId
+from tabbit.debating.rounds import DrawSchedule
+from tabbit.debating.rounds import PreliminaryRound
 from tabbit.debating.rounds import Preparation
 from tabbit.debating.rounds import PreparationChoice
 from tabbit.debating.rounds import RoundKind
+from tabbit.debating.teams import Entrant
 from tabbit.debating.teams import SeedingGroup
 from tabbit.debating.teams import TeamKind
+from tabbit.debating.teams import institution_of_most
 
 
 class Tournament(Base):
@@ -201,6 +221,50 @@ class Tournament(Base):
     @abc.abstractmethod
     def regulations(self) -> Regulations: ...
 
+    @abc.abstractmethod
+    def change_regulations(self, regulations: Regulations, stage: Stage, /) -> None:
+        """Have the tournament go on by other regulations.
+
+        Raises:
+            TabbitOtherFormatError: If they are for another format.
+            TabbitDrawMethodInUseError: If some preliminary rounds are drawn, and the
+                others would be drawn in another way.
+            TabbitGivenMarksNotAllowedError: If judges have given marks that would not
+                be on the scale.
+            TabbitBallotCountInUseError: If an elimination round is drawn, from teams
+                that were ranked by how ballots are counted now.
+            TabbitBreakRuleInUseError: If an elimination round is drawn, from teams
+                that broke by the current rule.
+        """
+
+    @abc.abstractmethod
+    def to_preliminary(
+        self,
+        debate: Debate,
+        schedule: DrawSchedule,
+    ) -> formats.PreliminaryDebate:
+        """Convert a preliminary debate that was loaded with its result.
+
+        How the tournament draws its rounds can decide what a forfeit is worth.
+        """
+
+    @abc.abstractmethod
+    def to_elimination(
+        self,
+        debate: Debate,
+        break_debate: BreakDebate,
+    ) -> formats.EliminationDebate:
+        """Convert an elimination debate that was loaded with its result."""
+
+    @abc.abstractmethod
+    def to_tab(
+        self,
+        entrants: Mapping[int, Entrant],
+        rounds: Mapping[Round, Sequence[Debate]],
+        schedule: DrawSchedule,
+    ) -> formats.Tab:
+        """Convert the preliminary rounds, in order, with the debates of each."""
+
     def feedback_expectations(self) -> FeedbackExpectations:
         return FeedbackExpectations(
             from_teams=self.feedback_from_teams,
@@ -224,6 +288,27 @@ class Tournament(Base):
         self.feedback_from_trainee_on_chair = expectations.trainee_on_chair
         self.feedback_from_trainee_on_panellist = expectations.trainee_on_panellist
         self.feedback_from_trainee_on_trainee = expectations.trainee_on_trainee
+
+
+@final
+class TournamentStart(Base):
+    """How many teams a tournament started with, which some rules go by.
+
+    It counts the competing teams when the first draw was made, without any that had
+    withdrawn from Round 1. If that draw is deleted, the next first draw counts them
+    again.
+    """
+
+    __tablename__ = TableName.TOURNAMENT_START
+    __table_args__ = (
+        CheckConstraint("team_count >= 0", name="ck_tournament_start_team_count"),
+    )
+
+    tournament_id: Mapped[int] = mapped_column(
+        ForeignKey(f"{TableName.TOURNAMENT}.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    team_count: Mapped[int]
 
 
 @final
@@ -301,6 +386,14 @@ class Team(Base):
             kind=self.kind,
             seeding_group=self.seeding_group,
             speakers=[speaker.to_schema() for speaker in self.speakers],
+        )
+
+    def to_entrant(self) -> Entrant:
+        return Entrant(
+            seeding_group=self.seeding_group,
+            institution_id=institution_of_most(
+                [speaker.institution_id for speaker in self.speakers],
+            ),
         )
 
 
@@ -980,6 +1073,7 @@ class Round(Base):
             sequence=self.sequence,
             name=self.name,
             abbreviation=self.abbreviation,
+            format=self.format,
             kind=self.kind,
             adjudication=self.adjudication,
             preparation_choice=self.preparation_choice,
@@ -1208,7 +1302,7 @@ class Debate(Base):
     break_debate: Mapped[BreakDebate | None] = relationship(lazy="raise")
     result: Mapped[DebateResult | None] = relationship(lazy="raise", viewonly=True)
 
-    def to_details(self, debate: debates.Debate) -> DebateDetails:
+    def to_details(self, debate: formats.Debate) -> DebateDetails:
         teams = {team.team_id: team.team.to_details() for team in self.teams}
         return DebateDetails(
             id=self.id,
@@ -1229,7 +1323,7 @@ class Debate(Base):
         )
 
     @classmethod
-    def from_draw[P: debates.AnyPosition](
+    def from_draw[P: formats.AnyPosition](
         cls,
         round_model: Round,
         room_id: int,
@@ -1265,7 +1359,7 @@ class Debate(Base):
     def withdrawn(self) -> frozenset[int]:
         return frozenset(team.team_id for team in self.teams if team.has_withdrawn)
 
-    def positions_drawn[P: debates.AnyPosition](
+    def positions_drawn[P: formats.AnyPosition](
         self, kind: type[P]
     ) -> TeamPositions[P]:
         by_name = {team.position.position_name: team.team_id for team in self.teams}
@@ -1273,6 +1367,33 @@ class Debate(Base):
             kind,
             [by_name[position.name] for position in kind],
         )
+
+
+def list_rounds[Converted](
+    rounds: Mapping[Round, Sequence[Debate]],
+    to_preliminary: Callable[[Debate, DrawSchedule], Converted],
+    schedule: DrawSchedule,
+) -> list[PreliminaryRound[Converted]]:
+    """Convert preliminary rounds, in order, with the debates of each."""
+    return [
+        PreliminaryRound(
+            id=round_.id,
+            preparation=round_.preparation,
+            debates={
+                DebateId(debate.id): to_preliminary(debate, schedule)
+                for debate in debates
+            },
+        )
+        for round_, debates in rounds.items()
+    ]
+
+
+def is_allowed(mark: ColumnElement[float], range_: MarkRange) -> ColumnElement[bool]:
+    """Check a mark that a table keeps, down to the half marks that any range has."""
+    return and_(
+        mark.between(range_.lowest, range_.highest),
+        mark * 2 == cast(mark * 2, Integer),
+    )
 
 
 def is_forfeit() -> ColumnElement[bool]:
@@ -1287,7 +1408,16 @@ def is_decided() -> ColumnElement[bool]:
 
 def _is_called_off() -> ColumnElement[bool]:
     """Say whether a team missed a debate, in a query that has the debate."""
-    return or_(is_forfeit(), _has_result_with(Ballots.NOBODY))
+    absences = [kind for kind in ResultKind if kind.is_absence]
+    return or_(is_forfeit(), Debate.result.has(DebateResult.kind.in_(absences)))
+
+
+def is_judged() -> ColumnElement[bool]:
+    """Say whether a panel decided a debate, in a query that has the debate."""
+    return or_(
+        _has_result_with(Ballots.WHOLE_PANEL),
+        _has_result_with(Ballots.EACH_JUDGE),
+    )
 
 
 def is_judge_taking_part(seat: type[DebateJudge]) -> ColumnElement[bool]:
@@ -2007,10 +2137,7 @@ class DebateResult(Base):
                         column("format") == format_.name,
                         column("round_kind") == round_kind.name,
                         column("kind").in_(
-                            [
-                                kind.name
-                                for kind in format_.rules.results_taken(round_kind)
-                            ],
+                            [kind.name for kind in format_.results_taken(round_kind)],
                         ),
                     )
                     for format_ in Format
@@ -2028,6 +2155,164 @@ class DebateResult(Base):
     kind: Mapped[ResultKind] = mapped_column(Enum(ResultKind))
 
 
+@final
+class Ruling(DebateResult):
+    __tablename__ = TableName.RULING
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["debate_id", "result_kind"],
+            [f"{TableName.DEBATE_RESULT}.debate_id", f"{TableName.DEBATE_RESULT}.kind"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            f"result_kind = '{ResultKind.RULING.name}'",
+            name="ck_ruling_result_kind",
+        ),
+        CheckConstraint("trim(reason) != ''", name="ck_ruling_reason"),
+    )
+    __mapper_args__ = frozendict(polymorphic_identity=ResultKind.RULING)
+
+    debate_id: Mapped[int] = mapped_column(primary_key=True)
+    result_kind: Mapped[ResultKind] = mapped_column(Enum(ResultKind))
+    reason: Mapped[str]
+
+    winners: Mapped[list[RulingWinner]] = relationship(lazy="raise")
+
+    @classmethod
+    def from_domain(cls, details: DebateDetails, ruling: rulings.Ruling) -> Self:
+        return cls(
+            debate_id=details.id,
+            round_kind=details.round.kind,
+            format=details.round.format,
+            reason=ruling.reason,
+            winners=[
+                RulingWinner(team_id=team_id) for team_id in ruling.winning_team_ids
+            ],
+        )
+
+    def to_domain(self) -> rulings.Ruling:
+        return rulings.Ruling(
+            winning_team_ids=frozenset(winner.team_id for winner in self.winners),
+            reason=self.reason,
+        )
+
+
+@final
+class RulingWinner(Base):
+    """A team that a ruling has win its debate, or advance from it."""
+
+    __tablename__ = TableName.RULING_WINNER
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["debate_id", "team_id"],
+            [f"{TableName.DEBATE_TEAM}.debate_id", f"{TableName.DEBATE_TEAM}.team_id"],
+        ),
+    )
+
+    debate_id: Mapped[int] = mapped_column(
+        ForeignKey(f"{TableName.RULING}.debate_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    team_id: Mapped[int] = mapped_column(primary_key=True)
+
+
+class PanelDecision(DebateResult):
+    """The result of a debate where each judge gives a ballot of their own."""
+
+    __tablename__ = TableName.PANEL_DECISION
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["debate_id", "result_kind"],
+            [f"{TableName.DEBATE_RESULT}.debate_id", f"{TableName.DEBATE_RESULT}.kind"],
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint(
+            "debate_id",
+            "result_kind",
+            name="uq_panel_decision_debate_id_result_kind",
+        ),
+        CheckConstraint(
+            column("result_kind").in_(
+                [
+                    kind.name
+                    for kind in ResultKind
+                    if kind.ballots == Ballots.EACH_JUDGE
+                ],
+            ),
+            name="ck_panel_decision_result_kind",
+        ),
+    )
+    __mapper_args__ = frozendict(polymorphic_abstract=True)
+
+    debate_id: Mapped[int] = mapped_column(primary_key=True)
+    result_kind: Mapped[ResultKind] = mapped_column(Enum(ResultKind))
+
+    panel: Mapped[list[PanelMember]] = relationship(lazy="raise")
+
+    def record_panel(
+        self,
+        tournament_id: int,
+        gave: Collection[JudgeId],
+        absent: Collection[JudgeId],
+        casting_vote: JudgeId | NoCastingVote,
+    ) -> Mapping[JudgeId, Ballot]:
+        """Record who gave a ballot and who should have, and give the ballots."""
+        ballots = {
+            judge_id: Ballot(
+                tournament_id=tournament_id,
+                judge_id=judge_id,
+                has_casting_vote=judge_id == casting_vote,
+            )
+            for judge_id in gave
+        }
+        self.panel = [
+            *ballots.values(),
+            *(
+                AbsentJudge(tournament_id=tournament_id, judge_id=judge_id)
+                for judge_id in absent
+            ),
+        ]
+        return ballots
+
+    def absent(self) -> frozenset[JudgeId]:
+        return frozenset(
+            JudgeId(member.judge_id)
+            for member in self.panel
+            if isinstance(member, AbsentJudge)
+        )
+
+    @property
+    def casting_vote(self) -> JudgeId | NoCastingVote:
+        for member in self.panel:
+            if isinstance(member, Ballot) and member.has_casting_vote:
+                return JudgeId(member.judge_id)
+        return NoCastingVote
+
+    def to_ballots[Side: OpposedSide, Marks: TeamMarks](
+        self,
+        marks: ByPosition[Side, Mapping[JudgeId, Marks]],
+    ) -> PanelBallots[Side, Marks]:
+        """Put the ballots together from what each judge gave each side."""
+        judge_ids = sorted(
+            JudgeId(member.judge_id)
+            for member in self.panel
+            if isinstance(member, Ballot)
+        )
+        return PanelBallots(
+            by_judge=frozendict(
+                {
+                    judge_id: JudgeBallot(
+                        ByPosition.in_order(
+                            marks.kind,
+                            [marks.of(side)[judge_id] for side in marks.kind],
+                        ),
+                    )
+                    for judge_id in judge_ids
+                },
+            ),
+        )
+
+
 class PanelMember(Base):
     """A judge who should have given a ballot in a debate where each judge gives one.
 
@@ -2038,7 +2323,10 @@ class PanelMember(Base):
     __table_args__ = (
         ForeignKeyConstraint(
             ["debate_id", "result_kind"],
-            [f"{TableName.DEBATE_RESULT}.debate_id", f"{TableName.DEBATE_RESULT}.kind"],
+            [
+                f"{TableName.PANEL_DECISION}.debate_id",
+                f"{TableName.PANEL_DECISION}.result_kind",
+            ],
             ondelete="CASCADE",
         ),
         ForeignKeyConstraint(
@@ -2056,14 +2344,9 @@ class PanelMember(Base):
             name="uq_panel_member_debate_judge_attendance",
         ),
         CheckConstraint(
-            column("result_kind").in_(
-                [
-                    kind.name
-                    for kind in ResultKind
-                    if kind.ballots == Ballots.EACH_JUDGE
-                ],
-            ),
-            name="ck_panel_member_result_kind",
+            f"attendance = '{Attendance.GAVE_BALLOT.name}' "
+            f"OR result_kind = '{ResultKind.WSDC_PANEL_DECISION.name}'",
+            name="ck_panel_member_absent_judge",
         ),
     )
     __mapper_args__ = frozendict(polymorphic_on="attendance", polymorphic_abstract=True)
@@ -2106,17 +2389,27 @@ class Ballot(PanelMember):
             f"attendance = '{Attendance.GAVE_BALLOT.name}'",
             name="ck_ballot_attendance",
         ),
+        Index(
+            "uq_ballot_casting_vote",
+            "debate_id",
+            unique=True,
+            sqlite_where=column("has_casting_vote"),
+        ),
     )
-    __mapper_args__ = frozendict(polymorphic_identity=Attendance.GAVE_BALLOT)
+    __mapper_args__ = frozendict(
+        polymorphic_identity=Attendance.GAVE_BALLOT,
+        polymorphic_load="inline",
+    )
 
     debate_id: Mapped[int] = mapped_column(primary_key=True)
     judge_id: Mapped[int] = mapped_column(primary_key=True)
     attendance: Mapped[Attendance] = mapped_column(Enum(Attendance))
+    has_casting_vote: Mapped[bool]
 
 
 @final
 class AbsentJudge(PanelMember):
-    """A judge who did not give a ballot, and so can leave the debate."""
+    """A judge who missed a WSDC debate, and so can leave it."""
 
     __mapper_args__ = frozendict(polymorphic_identity=Attendance.ABSENT)
 
@@ -2322,7 +2615,77 @@ class BreakingTeam(Base):
     team_id: Mapped[int] = mapped_column(index=True)
     tournament_id: Mapped[int]
 
-    team: Mapped[Team] = relationship(lazy="raise", viewonly=True)
+
+@final
+class PassedOverTeam(Base):
+    """A team that the break rule kept out, although one that came after it broke.
+
+    The best of those in a break has place 1.
+    """
+
+    __tablename__ = TableName.PASSED_OVER_TEAM
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "break_category_id"],
+            [
+                f"{TableName.BREAK_CATEGORY}.tournament_id",
+                f"{TableName.BREAK_CATEGORY}.id",
+            ],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "team_id"],
+            [f"{TableName.TEAM}.tournament_id", f"{TableName.TEAM}.id"],
+        ),
+        UniqueConstraint(
+            "break_category_id",
+            "team_id",
+            name="uq_passed_over_team_break_category_team",
+        ),
+        CheckConstraint("place > 0", name="ck_passed_over_team_place"),
+    )
+
+    break_category_id: Mapped[int] = mapped_column(primary_key=True)
+    place: Mapped[int] = mapped_column(primary_key=True)
+    team_id: Mapped[int] = mapped_column(index=True)
+    tournament_id: Mapped[int]
+
+
+@final
+class TiedTeam(Base):
+    """A team's place in the order that the tab director chose for some level teams.
+
+    The best tie of a break has number 1.
+    """
+
+    __tablename__ = TableName.TIED_TEAM
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tournament_id", "break_category_id"],
+            [
+                f"{TableName.BREAK_CATEGORY}.tournament_id",
+                f"{TableName.BREAK_CATEGORY}.id",
+            ],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tournament_id", "team_id"],
+            [f"{TableName.TEAM}.tournament_id", f"{TableName.TEAM}.id"],
+        ),
+        UniqueConstraint(
+            "break_category_id",
+            "team_id",
+            name="uq_tied_team_break_category_team",
+        ),
+        CheckConstraint("tie_number > 0", name="ck_tied_team_tie_number"),
+        CheckConstraint("place > 0", name="ck_tied_team_place"),
+    )
+
+    break_category_id: Mapped[int] = mapped_column(primary_key=True)
+    tie_number: Mapped[int] = mapped_column(primary_key=True)
+    place: Mapped[int] = mapped_column(primary_key=True)
+    team_id: Mapped[int] = mapped_column(index=True)
+    tournament_id: Mapped[int]
 
 
 @final

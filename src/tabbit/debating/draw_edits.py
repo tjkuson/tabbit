@@ -7,12 +7,12 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from typing import final
 
-from tabbit.debating.debates import DebateId
-from tabbit.debating.debates import TeamPositions
 from tabbit.debating.feedback import TabbitDebateHasFeedbackError
+from tabbit.debating.formats import TeamPositions
 from tabbit.debating.positions import TabbitPositionsNotInFormatError
 from tabbit.debating.results import TabbitTeamWithdrewError
 from tabbit.debating.rooms import TabbitDebateHeldError
+from tabbit.debating.rounds import DebateId
 from tabbit.debating.rounds import DebateStatus
 from tabbit.debating.rounds import TabbitDebateChangedError
 from tabbit.debating.rounds import TabbitOtherDrawError

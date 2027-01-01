@@ -12,7 +12,11 @@ def _add_teams(client: TestClient) -> None:
     """Add Manchester with speakers 1 to 3, and Zagreb with speakers 4 to 6."""
     client.post(
         "/api/v1/tournaments",
-        json={"name": "Manchester Schools", "slug": "schools", "format": "wsdc"},
+        json={
+            "name": "Manchester Schools",
+            "slug": "schools",
+            "regulations": {"format": "wsdc"},
+        },
     )
     for team_id, team in ((1, "Manchester"), (2, "Zagreb")):
         client.post("/api/v1/teams", json={"name": team, "tournament_id": 1})
@@ -82,7 +86,9 @@ def _draw_final(client: TestClient) -> None:
             "eligibility": {"type": "every_team"},
         },
     )
-    client.put("/api/v1/break-categories/1/break", json={"team_ids": [2, 1]})
+    client.put(
+        "/api/v1/break-categories/1/break", json={"team_ids": [2, 1], "ties": [[2, 1]]}
+    )
     client.post(
         "/api/v1/rounds",
         json={
@@ -139,6 +145,7 @@ def _decision(
     manchester: Sequence[int] = (1, 2, 3),
     proposition_style: float = 29,
     opposition_style: float = 27,
+    vote: str = "proposition",
 ) -> dict[str, object]:
     """Fill in the same ballot for each judge. `manchester` gives its main speeches."""
     speakers = {
@@ -157,7 +164,10 @@ def _decision(
             "proposition": speakers[sides["proposition"]],
             "opposition": speakers[sides["opposition"]],
         },
-        "ballots": [{"judge_id": judge_id, "marks": marks} for judge_id in judge_ids],
+        "ballots": [
+            {"judge_id": judge_id, "vote": vote, "marks": marks}
+            for judge_id in judge_ids
+        ],
         "absent_judge_ids": [*absent],
     }
 
@@ -192,7 +202,9 @@ def test_result_goes_with_the_teams_when_their_sides_are_put_right() -> None:
         ).raise_for_status()
         result = client.get("/api/v1/debates/1/result").json()
 
-    corrected = _decision(debated, 1, 2, 3, proposition_style=27, opposition_style=29)
+    corrected = _decision(
+        debated, 1, 2, 3, proposition_style=27, opposition_style=29, vote="opposition"
+    )
     assert result == corrected | {"revision": 2}
 
 
@@ -203,6 +215,11 @@ def test_result_goes_with_the_teams_when_their_sides_are_put_right() -> None:
             _decision({"proposition": 1, "opposition": 2}, 1, opposition_style=29),
             ["wsdc_panel_decision", "ballots", 0],
             id="ballot with equal totals",
+        ),
+        pytest.param(
+            _decision({"proposition": 1, "opposition": 2}, 1, vote="opposition"),
+            ["wsdc_panel_decision", "ballots", 0],
+            id="ballot with a vote for the lower total",
         ),
         pytest.param(
             _decision({"proposition": 1, "opposition": 2}, 1, 2, 2),
@@ -543,6 +560,7 @@ def test_teams_toss_for_their_sides_before_a_final() -> None:
 
     assert response.status_code == http.HTTPStatus.OK
     assert drawn["team_ids"] == {"higher_place": 2, "lower_place": 1}
+    assert drawn["result_types"] == ["wsdc_walkover", "ruling"]
     assert tossed["team_ids"] == {"proposition": 1, "opposition": 2}
 
 
@@ -569,6 +587,7 @@ def test_marks_stay_with_the_teams_when_the_toss_is_corrected() -> None:
         1,
         proposition_style=27,
         opposition_style=29,
+        vote="opposition",
     )
     assert result == corrected | {"revision": 3}
 

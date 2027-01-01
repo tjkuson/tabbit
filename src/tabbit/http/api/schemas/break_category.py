@@ -88,7 +88,7 @@ class BreakCategoryCreate(BreakCategoryBase):
         description=(
             "The number of teams that break. In British Parliamentary tournaments, it "
             "is 4 or 6 times a power of 2, and with 6 times, the best third of the "
-            "teams miss the first elimination round. In WSDC tournaments, it is any "
+            "teams miss the first elimination round. In the other formats, it is any "
             "number from 2, and the best teams miss the first elimination round "
             "unless it is a power of 2."
         ),

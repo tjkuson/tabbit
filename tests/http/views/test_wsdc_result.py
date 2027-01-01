@@ -113,6 +113,7 @@ def _fill_in_ballots(
         "speakers.2.gave.reply": 4,
     }
     for judge_id in judge_ids:
+        form[f"ballots.{judge_id}.vote"] = 1
         form |= _mark_team(judge_id, 1, style=30) | _mark_team(judge_id, 2, style=28)
     return form
 
@@ -137,8 +138,8 @@ def test_saved_result_is_shown_with_the_round() -> None:
         _draw_round(client)
         response = _save_result(client, _fill_in_ballots(client))
 
-    assert "Manchester: won 3-0 (1-0 cast), 252.00 points" in response.text
-    assert "Zagreb: lost 0-3 (0-1 cast), 245.00 points" in response.text
+    assert "Manchester: won 3-0 (1-0 cast), 252 points" in response.text
+    assert "Zagreb: lost 0-3 (0-1 cast), 245 points" in response.text
 
 
 def test_saved_result_opens_for_correction() -> None:
@@ -172,12 +173,12 @@ def test_page_points_at_each_mark_to_put_right() -> None:
 
     assert response.status_code == http.HTTPStatus.UNPROCESSABLE_CONTENT
     assert (
-        "Dorothy Hodgkin, Manchester, second speech: content is &#34;3O&#34;, not 24 "
-        "to 32 in steps of 0.5, strategy is missing."
+        "Dorothy Hodgkin, Manchester, second speech: content is &#34;3O&#34;, not from "
+        "24 to 32, in whole or half marks, strategy is missing."
     ) in response.text
     assert (
-        "Dorothy Hodgkin, Zagreb, reply: style is &#34;31&#34;, not 12 to 16 in steps "
-        "of 0.5."
+        "Dorothy Hodgkin, Zagreb, reply: style is &#34;31&#34;, not from 12 to 16, in "
+        "whole or half marks."
     ) in response.text
     assert 'value="3O"' in response.text
     assert response.text.count('aria-invalid="true"') == 3
@@ -192,13 +193,23 @@ def test_page_points_at_each_mark_to_put_right() -> None:
             id="tied ballot",
         ),
         pytest.param(
+            {"ballots.1.vote": 2},
+            "Dorothy Hodgkin votes for Zagreb, but gives Manchester more marks.",
+            id="vote for the team with fewer marks",
+        ),
+        pytest.param(
+            {"ballots.1.vote": ""},
+            "The ballot of Dorothy Hodgkin needs a winner.",
+            id="ballot without a winner",
+        ),
+        pytest.param(
             {
                 "ballots.1.marks.1.first.style": 32,
                 "ballots.1.marks.1.first.content": 32,
                 "ballots.1.marks.1.first.strategy": 16,
                 "ballots.1.marks.1.first.points_of_information": 1,
             },
-            "Dorothy Hodgkin, Manchester, first speech: adds up to 81, not 60 to 80.",
+            "Dorothy Hodgkin, Manchester, first speech: adds up to 81, not from 60 to 80, in whole or half marks.",
             id="speech over 80",
         ),
         pytest.param(
@@ -218,7 +229,7 @@ def test_page_points_at_each_mark_to_put_right() -> None:
         ),
         pytest.param(
             {"ballots.1.is_absent": "true"},
-            "Dorothy Hodgkin is ticked as absent, but has marks.",
+            "Dorothy Hodgkin is ticked as absent, but has a ballot.",
             id="absent judge with marks",
         ),
         pytest.param(
@@ -255,7 +266,11 @@ def test_senior_judge_decides_when_the_ballots_are_evenly_split() -> None:
     with http_client() as client:
         _draw_round(client)
         _add_panellist(client, 2, "Rosalind Franklin")
-        split = _fill_in_ballots(client, judge_ids=[1, 2]) | _mark_team(2, 2, style=32)
+        split = (
+            _fill_in_ballots(client, judge_ids=[1, 2])
+            | _mark_team(2, 2, style=32)
+            | {"ballots.2.vote": 2}
+        )
         refused = _save_result(client, split)
         saved = _save_result(client, split | {"senior_judge_id": 2})
         page = client.get("/tournaments/schools/debates/1/wsdc-result")
@@ -287,7 +302,7 @@ def test_totals_can_be_checked_before_saving() -> None:
 
     assert '<hx-partial hx-target="#totals-1">' in totals.text
     assert "Votes for: Manchester" in totals.text
-    assert "Manchester: won 3-0 (1-0 cast), 252.00 points" in totals.text
+    assert "Manchester: won 3-0 (1-0 cast), 252 points" in totals.text
     assert result.status_code == http.HTTPStatus.NOT_FOUND
 
 
@@ -309,7 +324,7 @@ def test_team_has_a_total_once_its_marks_are_in() -> None:
     ("marks", "reason"),
     [
         pytest.param(
-            _mark_team(2, 2, style=32),
+            _mark_team(2, 2, style=32) | {"ballots.2.vote": 2},
             "The ballots are evenly split",
             id="even split",
         ),
@@ -381,7 +396,7 @@ def test_result_saved_elsewhere_is_shown_beside_the_one_typed() -> None:
         typed = (
             _fill_in_ballots(client)
             | _mark_team(1, 2, style=32)
-            | {"ballots.2.is_absent": "true"}
+            | {"ballots.1.vote": 2, "ballots.2.is_absent": "true"}
         )
         refused = _save_result(client, typed)
         replaced = _save_result(client, typed | {"revision": 1})
@@ -402,7 +417,7 @@ def test_result_saved_elsewhere_is_shown_beside_the_one_typed() -> None:
     )
     assert "Replace the saved result</button>" in refused.text
     assert 'name="revision" value="1"' in refused.text
-    assert "Zagreb: won 3-0 (1-0 cast), 259.00 points" in replaced.text
+    assert "Zagreb: won 3-0 (1-0 cast), 259 points" in replaced.text
 
 
 def test_comparison_shows_a_difference_in_only_the_senior_judge() -> None:
@@ -463,6 +478,7 @@ def test_page_names_the_judges_who_changed_since_it_opened() -> None:
             _fill_in_ballots(client)
             | _mark_team(2, 1, style=28)
             | _mark_team(2, 2, style=30)
+            | {"ballots.2.vote": 2}
             | {"ballots.3.marks.1.first.style": ""}
         )
         client.post("/tournaments/schools/debates/1/judges/2/delete").raise_for_status()
@@ -567,7 +583,9 @@ def test_result_keeps_an_absent_judge_who_was_taken_off_the_debate() -> None:
         _save_result(client, form)
         client.post("/tournaments/schools/debates/1/judges/2/delete").raise_for_status()
         page = client.get("/tournaments/schools/debates/1/wsdc-result")
-        correction = form | _mark_team(1, 2, style=32) | {"revision": 1}
+        correction = (
+            form | _mark_team(1, 2, style=32) | {"ballots.1.vote": 2, "revision": 1}
+        )
         _save_result(client, correction).raise_for_status()
         result = client.get("/api/v1/debates/1/result").json()
 
@@ -604,7 +622,7 @@ def test_walkover_does_not_replace_ballots_saved_since_the_page_opened() -> None
         )
 
     assert response.status_code == http.HTTPStatus.CONFLICT
-    assert "<td>won 3-0 (1-0 cast), 252.00 points</td>" in response.text
+    assert "<td>won 3-0 (1-0 cast), 252 points</td>" in response.text
     assert "<td>lost 0-3 by walkover</td>" in response.text
     assert '<button form="walkover">Replace the saved result</button>' in response.text
 
@@ -621,7 +639,7 @@ def test_ballots_do_not_replace_a_walkover_saved_since_the_page_opened() -> None
 
     assert response.status_code == http.HTTPStatus.CONFLICT
     assert "<td>lost 0-3 by walkover</td>" in response.text
-    assert "<td>won 3-0 (1-0 cast), 252.00 points</td>" in response.text
+    assert "<td>won 3-0 (1-0 cast), 252 points</td>" in response.text
     assert "votes for" not in response.text
 
 

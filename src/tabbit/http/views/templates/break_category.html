@@ -8,71 +8,75 @@
 <p role="alert">{{ refusal }}</p>
 {% endif %}
 
+{% macro break_as(break) %}
+<ol>
+    {% for team_id in break.team_ids %}
+    <li><a href="{{ url_for('team_page', slug=tournament.slug, team_id=team_id) }}">{{ team_names[team_id] }}</a>{% if team_id not in contender_ids %} (can no longer break here){% endif %}</li>
+    {% endfor %}
+</ol>
+{% if break.passed_over_ids %}
+<p>Kept out by the institution cap: {% for team_id in break.passed_over_ids %}{{ team_names[team_id] }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+{% endif %}
+{% endmacro %}
 <h2>Break</h2>
 {% if is_made %}
 {% if not made.follows_standings %}
-<p role="alert">These are no longer the best teams that can break.{% if not is_drawn %} Make the break again below.{% endif %}</p>
+<p role="alert">This break no longer follows the standings and the tournament's rules.{% if not is_drawn %} Make the break again below.{% endif %}</p>
 {% endif %}
-<ol>
-    {% for team in made.teams %}
-    <li><a href="{{ url_for('team_page', slug=tournament.slug, team_id=team.id) }}">{{ team.name }}</a>{% if team.id not in contender_ids %} (can no longer break here){% endif %}</li>
+{{ break_as(made.record) }}
+{% endif %}
+{% if can_be_made %}
+{% if ties %}
+<form method="get" action="{{ page }}">
+    {% for team_id in other_choices %}
+    <input type="hidden" name="order" value="{{ team_id }}">
     {% endfor %}
-</ol>
-{% endif %}
-{% if not is_drawn %}
-{% if unfinished_rounds %}
-{% for round in unfinished_rounds %}
-<p><a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a> has to be finished first.</p>
-{% endfor %}
-{% elif is_waiting_for_earlier_break %}
-<p>The break of every earlier category has to be made first.</p>
-{% elif contender_ids | length < category.bracket.team_count %}
-<p>{{ count(contender_ids | length, "team") }} can break, but the break is of {{ category.bracket.team_count }}.</p>
-{% else %}
-<form method="post" action="{{ url_for('make_break', slug=tournament.slug, category_id=category.id) }}">
-    <table>
-        <thead>
-            <tr>
-                <th scope="col">Seed</th>
-                <th scope="col">Team</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for seed in seeds %}
-            <tr>
-                {% if seed.level_teams | length == 1 %}
-                <th scope="row">{{ loop.index }}</th>
-                <td>
-                    <input type="hidden" name="team_ids" value="{{ seed.team.id }}">
-                    {{ seed.team.name }}
-                </td>
-                {% else %}
-                <th scope="row"><label for="seed-{{ loop.index }}">{{ loop.index }}</label></th>
-                <td>
-                    <select id="seed-{{ loop.index }}" name="team_ids" required>
-                        {% if not are_ties_decided %}
-                        <option value="">Choose between the level teams</option>
-                        {% endif %}
-                        {% for team in seed.level_teams %}
-                        <option value="{{ team.id }}"{% if are_ties_decided and team.id == seed.team.id %} selected{% endif %}>{{ team.name }}</option>
-                        {% endfor %}
-                    </select>
-                </td>
+    {% for tie in ties %}
+    <fieldset>
+        <legend>Teams level at rank {{ tie.rank }}</legend>
+        {% for team in tie.teams %}
+        {% set place = tie.rank + loop.index0 %}
+        <p>
+            <label for="place-{{ place }}">{{ place }}</label>
+            <select id="place-{{ place }}" name="order" required>
+                {% if not tie.is_decided %}
+                <option value="">Choose between the level teams</option>
                 {% endif %}
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+                {% for level_team in tie.teams %}
+                <option value="{{ level_team.id }}"{% if tie.is_decided and level_team.id == team.id %} selected{% endif %}>{{ level_team.name }}</option>
+                {% endfor %}
+            </select>
+        </p>
+        {% endfor %}
+    </fieldset>
+    {% endfor %}
+    <button>Check who breaks</button>
+</form>
+{% endif %}
+{% if is_decided and not (is_made and made.record == proposed) %}
+<h3>{{ "New break" if is_made else "Proposed break" }}</h3>
+{{ break_as(proposed) }}
+<form method="post" action="{{ url_for('make_break', slug=tournament.slug, category_id=category.id) }}">
+    <input type="hidden" name="choice" value="{{ choice.model_dump_json() }}">
     <button>{{ "Make the break again" if is_made else "Make the break" }}</button>
 </form>
 {% endif %}
-{% if is_made %}
+{% elif not is_drawn %}
+{% for round in unfinished_rounds %}
+<p><a href="{{ url_for('round_page', slug=tournament.slug, round_id=round.id) }}">{{ round.name }}</a> has to be finished first.</p>
+{% endfor %}
+{% if is_waiting_for_earlier_break %}
+<p>The break of every earlier category has to be made first.</p>
+{% elif contender_ids | length < category.bracket.team_count %}
+<p>{{ count(contender_ids | length, "team") }} can break, but the break is of {{ category.bracket.team_count }}.</p>
+{% endif %}
+{% endif %}
+{% if is_made and not is_drawn %}
 {{ delete_form(
     url_for("remove_break", slug=tournament.slug, category_id=category.id),
     "Delete the break",
     "You can make the break again later."
 ) }}
-{% endif %}
 {% endif %}
 
 <h2>Eligible teams</h2>
@@ -82,6 +86,7 @@
         <tr>
             <th scope="col">Rank</th>
             <th scope="col">Team</th>
+            <th scope="col">Debates</th>
             {% for score_name in scores[eligible[0].team.id] %}
             <th scope="col">{{ score_name }}</th>
             {% endfor %}
@@ -93,6 +98,7 @@
         <tr>
             <td>{{ entry.standing.rank }}</td>
             <th scope="row"><a href="{{ url_for('team_page', slug=tournament.slug, team_id=entry.team.id) }}">{{ entry.team.name }}</a></th>
+            <td>{{ entry.standing.record.debate_count }}</td>
             {% for score in scores[entry.team.id].values() %}
             <td>{{ score }}</td>
             {% endfor %}
